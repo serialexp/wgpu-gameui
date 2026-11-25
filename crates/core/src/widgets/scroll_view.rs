@@ -460,7 +460,7 @@ impl ScrollView {
     }
 
     /// Take a docked bar's width from the theme's `ScrollbarWidth`, so the
-    /// gutter [`reserve`](Self::reserve)d, the step keys and the thumb all
+    /// gutter it reserves, the step keys and the thumb all
     /// follow the active theme. An overlay bar is unaffected.
     pub fn themed(mut self, style: &StyleResolver) -> Self {
         self.bar_thickness = style.scalar(StyleKey::ScrollbarWidth);
