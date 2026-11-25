@@ -5069,6 +5069,74 @@ fn render_gallery(
                 );
             }
 
+            // An item heading nested items (a steering session and its
+            // sub-sessions): its fold in the gutter, theirs on a rail.
+            let family = [
+                GroupRow::Header(
+                    GroupHeader::new("agent-ui")
+                        .count("4")
+                        .asking("1")
+                        .thumb(Thumb::new().name("agent-ui")),
+                ),
+                GroupRow::Item(
+                    GroupItem::new("Ship steering sessions")
+                        .notice("@keen-heron · pick a migration order")
+                        .chip_tone("steers 3", BadgeTone::Hue(230.0))
+                        .meta("now")
+                        .status(Status::Running)
+                        .fold(true),
+                ),
+                GroupRow::Item(
+                    GroupItem::new("Sidebar families")
+                        .subtitle("@calm-otter · running")
+                        .meta("now")
+                        .status(Status::Running)
+                        .depth(1)
+                        .rail(false),
+                ),
+                GroupRow::Item(
+                    GroupItem::new("Migrations")
+                        .notice("@keen-heron · needs you")
+                        .meta("2m")
+                        .status(Status::Asking)
+                        .depth(1)
+                        .rail(false),
+                ),
+                GroupRow::Item(
+                    GroupItem::new("Server routes")
+                        .subtitle("@warm-fox · done")
+                        .chip_tone("gothab", BadgeTone::Draft)
+                        .meta("1h")
+                        .depth(1)
+                        .rail(true),
+                ),
+                GroupRow::Item(
+                    GroupItem::new("Release notes")
+                        .subtitle("2 done")
+                        .chip_tone("steers 2", BadgeTone::Hue(230.0))
+                        .meta("1d")
+                        .fold(false),
+                ),
+            ];
+            let layout = GroupLayout::from_kinds(family.iter().map(GroupRow::kind));
+            let r = flow.cell(
+                list,
+                "Nested · fold · rail · neutral chip",
+                272.0,
+                layout.height(),
+            );
+            list.rounded_rect(r, 0.0, [0.06, 0.07, 0.085, 1.0]);
+            GroupList::new().draw(
+                r,
+                &layout,
+                Some(3),
+                &mut GroupListState::new(),
+                list,
+                &s,
+                &mut InputState::default(),
+                |i| family[i],
+            );
+
             flow.section(
                 list,
                 Category::Data,

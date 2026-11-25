@@ -51,6 +51,8 @@ const META_CY: f32 = 26.0;
 /// The hover `⋯` key: its size, and how far it reaches past the right padding.
 const KEY_SIZE: f32 = 15.0;
 const KEY_OVERHANG: f32 = 3.0;
+/// The gap between the end of a tree rail's tick and the dot it points at.
+const RAIL_GAP: f32 = 2.0;
 /// Width of a "more" row's leading `…` column.
 const MORE_MARK_W: f32 = 6.0;
 /// The carve under header names (`--carve`).
@@ -263,8 +265,8 @@ pub struct GroupItem<'a> {
     /// What the item asks the user, in the subtitle's place: amber sans,
     /// selected or not. Empty for nothing.
     pub notice: &'a str,
-    /// A hue-tinted chip on the right: its text and hue in degrees.
-    pub chip: Option<(&'a str, f32)>,
+    /// A chip on the right: its text and tone.
+    pub chip: Option<(&'a str, BadgeTone)>,
     /// The meta under the chip (an age), replaced by the `⋯` key on hover.
     pub meta: &'a str,
     /// The dot before the title.
@@ -275,11 +277,21 @@ pub struct GroupItem<'a> {
     pub menu: bool,
     /// Nesting depth; each step indents by [`GROUP_DEPTH_INDENT`].
     pub depth: u8,
+    /// Whether the item heads rows nested under it, and if so whether they
+    /// show: a disclosure triangle in the gutter left of its dot, which
+    /// asks to toggle them ([`GroupListOutput::toggle`]) when clicked or
+    /// with `←` / `→`. `None` for an item that heads nothing.
+    pub fold: Option<bool>,
+    /// Draw a tree rail from the row's top, under the dot of the item one
+    /// depth up, with a tick across to this item's dot: `Some(last)`, where
+    /// the last item under its parent stops the rail at the tick. `None`
+    /// for no rail; it has no effect at depth 0.
+    pub rail: Option<bool>,
 }
 
 impl<'a> GroupItem<'a> {
-    /// An idle, undimmed item at depth 0 with a menu, no subtitle, chip or
-    /// meta.
+    /// An idle, undimmed item at depth 0 with a menu, no subtitle, chip,
+    /// meta, fold or rail.
     pub fn new(title: &'a str) -> Self {
         Self {
             title,
@@ -291,6 +303,8 @@ impl<'a> GroupItem<'a> {
             dim: false,
             menu: true,
             depth: 0,
+            fold: None,
+            rail: None,
         }
     }
 
@@ -310,8 +324,15 @@ impl<'a> GroupItem<'a> {
 
     /// Show a chip with `text`, tinted by `hue`.
     #[must_use]
-    pub fn chip(mut self, text: &'a str, hue: f32) -> Self {
-        self.chip = Some((text, hue));
+    pub fn chip(self, text: &'a str, hue: f32) -> Self {
+        self.chip_tone(text, BadgeTone::Hue(hue))
+    }
+
+    /// Show a chip with `text` in `tone` ([`BadgeTone::Draft`] for a
+    /// neutral one).
+    #[must_use]
+    pub fn chip_tone(mut self, text: &'a str, tone: BadgeTone) -> Self {
+        self.chip = Some((text, tone));
         self
     }
 
@@ -349,6 +370,34 @@ impl<'a> GroupItem<'a> {
         self.depth = depth;
         self
     }
+
+    /// Head rows nested under the item, shown when `open`. See
+    /// [`fold`](Self::fold).
+    #[must_use]
+    pub fn fold(mut self, open: bool) -> Self {
+        self.fold = Some(open);
+        self
+    }
+
+    /// Hang the item on a tree rail; `last` for the last one under its
+    /// parent. See [`rail`](Self::rail).
+    #[must_use]
+    pub fn rail(mut self, last: bool) -> Self {
+        self.rail = Some(last);
+        self
+    }
+}
+
+/// The left edge of `item`'s dot in `row`.
+fn item_left(row: Rect, item: &GroupItem) -> f32 {
+    row.x + ITEM_PAD_LEFT + f32::from(item.depth) * GROUP_DEPTH_INDENT
+}
+
+/// The gutter left of a folding item's dot that holds its disclosure
+/// triangle and takes the clicks that toggle it.
+fn fold_gutter(row: Rect, item: &GroupItem) -> Rect {
+    let left = item_left(row, item);
+    Rect::new(left - ITEM_PAD_LEFT, row.y, ITEM_PAD_LEFT, row.height)
 }
 
 /// A "more" row. See [`GroupList`].
@@ -420,7 +469,7 @@ pub struct GroupListOutput {
     pub select: Option<usize>,
     /// An item opened: double-clicked, or `Enter` while focused.
     pub open: Option<usize>,
-    /// A header to open or close.
+    /// A header, or a folding item ([`GroupItem::fold`]), to open or close.
     pub toggle: Option<usize>,
     /// A "more" row to expand.
     pub more: Option<usize>,
@@ -528,7 +577,10 @@ impl GroupListState {
 ///   age). An item that asks the user something says what in amber sans in
 ///   the sub line's place. While hovered, the meta gives way to a ghost `⋯`
 ///   key that asks for the item's menu. The selected item wears the held accent
-///   chip, dark enough that its status dot still reads.
+///   chip, dark enough that its status dot still reads. An item can head
+///   rows nested under it ([`GroupItem::fold`]: a disclosure triangle in the
+///   gutter left of its dot), and a nested item can hang on a tree rail
+///   ([`GroupItem::rail`]).
 /// - **More** ([`GroupMore`], 23 px): a quiet mono "… 3 older" row with a
 ///   meta on the right. Clicking it asks to show what it hides.
 ///
@@ -545,8 +597,8 @@ impl GroupListState {
 /// a menu for an item (with the point to open it at). While
 /// [`focused`](GroupList::focused), the arrow keys walk every row: landing on
 /// an item selects it, `Enter` opens an item, toggles a header or expands a
-/// "more" row, and `←` / `→` fold and unfold a header (`←` on an item jumps to
-/// its header).
+/// "more" row, and `←` / `→` fold and unfold a header or a folding item (`←`
+/// on any other item jumps to its header).
 ///
 /// Gated behind the `phosphor-icons` feature.
 ///
@@ -656,6 +708,12 @@ impl GroupList {
                 _ => None,
             };
             let key_hot = key.is_some_and(|k| k.contains(mouse.0, mouse.1));
+            let on_fold = match r {
+                GroupRow::Item(item) if item.fold.is_some() && is_hovered => {
+                    fold_gutter(screen, &item).contains(mouse.0, mouse.1)
+                }
+                _ => false,
+            };
             let paint = RowPaint {
                 rect: world,
                 hovered: is_hovered,
@@ -665,7 +723,7 @@ impl GroupList {
                 key_down: key_hot && input.mouse_down,
             };
             if is_hovered {
-                self.click(r, i, selected, key_hot, input, state, &mut out);
+                self.click(r, i, selected, key_hot, on_fold, input, state, &mut out);
             }
             // Each row is a scope of its own, named for what it shows, so a
             // test can point at one row out of the list.
@@ -695,6 +753,7 @@ impl GroupList {
         i: usize,
         selected: Option<usize>,
         on_key: bool,
+        on_fold: bool,
         input: &InputState,
         state: &mut GroupListState,
         out: &mut GroupListOutput,
@@ -705,6 +764,9 @@ impl GroupList {
                 // The `⋯` key only exists on items with a menu.
                 if (item.menu && input.mouse_right_clicked) || (input.mouse_clicked && on_key) {
                     out.menu = Some(GroupMenuRequest { row: i, at });
+                } else if input.mouse_clicked && on_fold {
+                    state.cursor = Some(i);
+                    out.toggle = Some(i);
                 } else if input.mouse_clicked {
                     state.cursor = Some(i);
                     if selected != Some(i) {
@@ -750,6 +812,7 @@ impl GroupList {
             Some(c) if keys.left || keys.right => {
                 match row(c) {
                     GroupRow::Header(h) if h.open == keys.left => out.toggle = Some(c),
+                    GroupRow::Item(item) if item.fold == Some(keys.left) => out.toggle = Some(c),
                     GroupRow::Item(_) | GroupRow::More(_) if keys.left => {
                         // Jump to the group's header.
                         return self.move_to(
@@ -927,13 +990,42 @@ fn draw_item(list: &mut DrawList, s: &StyleResolver, item: &GroupItem, p: RowPai
     }
     row_rule(list, s, r);
 
-    let left = r.x + ITEM_PAD_LEFT + f32::from(item.depth) * GROUP_DEPTH_INDENT;
-    status_dot(
-        list,
-        s,
-        (left + STATUS_DOT_SIZE * 0.5, r.y + ITEM_BODY * 0.5),
-        item.status,
-    );
+    let left = item_left(r, item);
+    let dot_cy = r.y + ITEM_BODY * 0.5;
+    if let Some(last) = item.rail
+        && item.depth > 0
+    {
+        let rail = chrome.rail;
+        let x = (left - GROUP_DEPTH_INDENT + (STATUS_DOT_SIZE - rail.thickness) * 0.5).round();
+        let bottom = if last { dot_cy } else { r.bottom() };
+        list.quad(x, r.y, rail.thickness, bottom - r.y, rail.color);
+        let tick_y = (dot_cy - rail.thickness * 0.5).round();
+        let tick_end = left - RAIL_GAP;
+        list.quad(
+            x,
+            tick_y,
+            (tick_end - x).max(0.0),
+            rail.thickness,
+            rail.color,
+        );
+    }
+    if let Some(open) = item.fold {
+        let gutter = fold_gutter(r, item);
+        let ink = if p.selected {
+            chrome.selected_sub_ink
+        } else {
+            s.ink(Ink::Body2)
+        };
+        draw_disclosure(
+            list,
+            gutter.x + gutter.width * 0.5,
+            dot_cy,
+            CARET_HALF,
+            open,
+            ink,
+        );
+    }
+    status_dot(list, s, (left + STATUS_DOT_SIZE * 0.5, dot_cy), item.status);
     let text_x = left + STATUS_DOT_SIZE + ITEM_GAP;
     let right = r.right() - ITEM_PAD_RIGHT;
     let (title_ink, sub_ink) = if p.selected {
@@ -947,14 +1039,10 @@ fn draw_item(list: &mut DrawList, s: &StyleResolver, item: &GroupItem, p: RowPai
     // The right column: the chip over the meta (or, hovered, the key).
     let meta_size = s.text_size(TextSize::Meta);
     let mut column = 0.0f32;
-    if let Some((text, hue)) = item.chip {
-        let chip = Badge::new(BadgeTone::Hue(hue)).compact().draw_right(
-            list,
-            s,
-            right,
-            r.y + CHIP_TOP,
-            text,
-        );
+    if let Some((text, tone)) = item.chip {
+        let chip = Badge::new(tone)
+            .compact()
+            .draw_right(list, s, right, r.y + CHIP_TOP, text);
         column = column.max(chip.width);
     }
     const { assert!(CHIP_TOP + BADGE_COMPACT_HEIGHT < META_CY) };
@@ -1404,6 +1492,150 @@ mod tests {
         double.mouse_double_clicked = true;
         let (_, out) = frame(&rows, GroupList::new(), Some(1), &mut state, &mut double);
         assert_eq!(out.open, Some(1));
+    }
+
+    /// A header, an item heading two nested items on a rail, and another
+    /// header; `open` is whether the nested items show.
+    fn family(open: bool) -> Vec<GroupRow<'static>> {
+        let mut rows = vec![
+            GroupRow::Header(GroupHeader::new("agent-ui").count("3")),
+            GroupRow::Item(
+                GroupItem::new("Ship steering")
+                    .subtitle("1 running · 1 done")
+                    .chip_tone("steers 2", BadgeTone::Hue(230.0))
+                    .fold(open),
+            ),
+        ];
+        if open {
+            rows.push(GroupRow::Item(
+                GroupItem::new("Sidebar")
+                    .subtitle("@calm-otter · running")
+                    .depth(1)
+                    .rail(false),
+            ));
+            rows.push(GroupRow::Item(
+                GroupItem::new("Server")
+                    .subtitle("@warm-fox · done")
+                    .chip_tone("gothab", BadgeTone::Draft)
+                    .depth(1)
+                    .rail(true),
+            ));
+        }
+        rows.push(GroupRow::Header(GroupHeader::new("dotfiles").count("1")));
+        rows
+    }
+
+    /// The solid quads drawn in `color`, as `[x, y, width, height]`.
+    fn quads_of(list: &DrawList, color: [f32; 4]) -> Vec<[f32; 4]> {
+        (0..list.chrome_instance_count())
+            .filter_map(|i| list.chrome_instance(i))
+            .filter(|q| q.bg == color && q.bg2 == color)
+            .map(|q| q.rect)
+            .collect()
+    }
+
+    #[test]
+    fn a_folding_item_toggles_from_its_gutter_and_selects_elsewhere() {
+        let rows = family(true);
+        let mut state = GroupListState::new();
+        let click = |x: f32, y: f32| InputState {
+            mouse_down: true,
+            mouse_clicked: true,
+            ..at(x, y)
+        };
+        let y = GROUP_HEADER_HEIGHT + 10.0;
+        let (_, out) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut state,
+            &mut click(5.0, y),
+        );
+        assert_eq!(out.toggle, Some(1), "the gutter folds it");
+        assert_eq!(out.select, None, "without selecting it");
+        let (_, out) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut state,
+            &mut click(100.0, y),
+        );
+        assert_eq!(out.select, Some(1), "the rest of the row selects it");
+        assert_eq!(out.toggle, None);
+        // An item that heads nothing has no gutter to click.
+        let y = GROUP_HEADER_HEIGHT + GROUP_ITEM_HEIGHT + 10.0;
+        let (_, out) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut state,
+            &mut click(5.0, y),
+        );
+        assert_eq!((out.select, out.toggle), (Some(2), None));
+    }
+
+    #[test]
+    fn the_arrow_keys_fold_and_unfold_a_folding_item() {
+        let open = family(true);
+        let mut state = GroupListState::new();
+        state.set_cursor(Some(1));
+        let out = press(&mut state, &open, Some(1), |i| i.nav.left = true);
+        assert_eq!(out.toggle, Some(1), "← folds an open item");
+        let out = press(&mut state, &open, Some(1), |i| i.nav.right = true);
+        assert_eq!(out.toggle, None, "→ on an open item does nothing");
+        let closed = family(false);
+        let out = press(&mut state, &closed, Some(1), |i| i.nav.right = true);
+        assert_eq!(out.toggle, Some(1), "→ unfolds a folded item");
+        let out = press(&mut state, &closed, Some(1), |i| i.nav.left = true);
+        assert_eq!(out.toggle, None);
+        assert_eq!(
+            state.cursor(),
+            Some(0),
+            "← on a folded item jumps to the header"
+        );
+    }
+
+    #[test]
+    fn nested_items_hang_on_a_rail_that_stops_at_the_last() {
+        let rows = family(true);
+        let (list, _) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut GroupListState::new(),
+            &mut at(-1.0, -1.0),
+        );
+        let theme = Theme::forge();
+        let rail = StyleResolver::new(&theme).group_list().rail;
+        let quads = quads_of(&list, rail.color);
+        assert_eq!(
+            quads.len(),
+            4,
+            "a run and a tick per nested item: {quads:?}"
+        );
+        let first = GROUP_HEADER_HEIGHT + GROUP_ITEM_HEIGHT;
+        let second = first + GROUP_ITEM_HEIGHT;
+        // Under the parent's dot, which sits at depth 0.
+        let x = (ITEM_PAD_LEFT + (STATUS_DOT_SIZE - rail.thickness) * 0.5).round();
+        let runs: Vec<_> = quads.iter().filter(|q| q[2] == rail.thickness).collect();
+        assert_eq!(runs.len(), 2);
+        assert_eq!(*runs[0], [x, first, rail.thickness, GROUP_ITEM_HEIGHT]);
+        assert_eq!(
+            *runs[1],
+            [x, second, rail.thickness, ITEM_BODY * 0.5],
+            "the last one's rail stops at its tick"
+        );
+        let ticks: Vec<_> = quads.iter().filter(|q| q[3] == rail.thickness).collect();
+        let dot_left = ITEM_PAD_LEFT + GROUP_DEPTH_INDENT;
+        for tick in ticks {
+            assert_eq!(tick[0], x);
+            assert_eq!(
+                tick[0] + tick[2],
+                dot_left - RAIL_GAP,
+                "it ends short of the dot"
+            );
+        }
+        assert!(has_text(&list, "gothab"), "a neutral chip draws its label");
     }
 
     #[test]

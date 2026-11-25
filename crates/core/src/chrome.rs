@@ -278,6 +278,8 @@ pub struct GroupListChrome {
     pub selected_ink: [f32; 4],
     /// Sub-line and meta ink on a selected item.
     pub selected_sub_ink: [f32; 4],
+    /// The tree rail a nested item hangs on ([`GroupItem::rail`](crate::GroupItem::rail)).
+    pub rail: EdgeStyle,
 }
 
 impl GroupListChrome {
@@ -913,6 +915,7 @@ impl ChromeTheme {
                     selected_shade: edge(oklch(0.3, 0.06, HUE_ACCENT, 1.0)),
                     selected_ink: oklch(0.93, 0.08, HUE_ACCENT, 1.0),
                     selected_sub_ink: oklch(0.84, 0.05, HUE_ACCENT, 1.0),
+                    rail: edge(oklch(0.42, 0.025, 230.0, 1.0)),
                 }
             },
             timeline: {
@@ -1343,6 +1346,7 @@ impl Visit for GroupListChrome {
             selected_shade,
             selected_ink,
             selected_sub_ink,
+            rail,
         } = self;
         header.visit(v);
         header_highlight.visit(v);
@@ -1356,6 +1360,7 @@ impl Visit for GroupListChrome {
         selected_shade.visit(v);
         selected_ink.visit(v);
         selected_sub_ink.visit(v);
+        rail.visit(v);
     }
 }
 
