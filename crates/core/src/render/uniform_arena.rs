@@ -55,7 +55,14 @@ impl UniformArena {
         slot_size: u64,
         visibility: wgpu::ShaderStages,
     ) -> Self {
-        let alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(slot_size);
+        // One slot per pass: the stride must be a multiple of the adapter's
+        // dynamic-offset alignment AND hold `slot_size` bytes. Rounding `slot_size`
+        // up to the alignment satisfies both. Taking `max(slot_size, alignment)`
+        // instead would stride 80-byte uniforms by 80 on a 32-byte-aligned device,
+        // and a dynamic offset of 80 is invalid (80 % 32 != 0).
+        let alignment =
+            (slot_size.div_ceil(device.limits().min_uniform_buffer_offset_alignment as u64))
+                * (device.limits().min_uniform_buffer_offset_alignment as u64).max(1);
         // Start at four slots: enough for the common frame, small enough to not care.
         let capacity = alignment * 4;
         let buffer = Self::make_buffer(device, label, capacity);
@@ -189,5 +196,21 @@ mod tests {
     fn a_zero_alignment_does_not_divide_by_zero() {
         assert_eq!(aligned_slot(0, 0), 0);
         assert_eq!(aligned_slot(64, 0), 64);
+    }
+
+    /// The renderer's ortho uniform is 80 bytes. On an adapter whose
+    /// `min_uniform_buffer_offset_alignment` is 32, a naive `max(slot_size, alignment)`
+    /// stride of 80 produced dynamic offsets (80, 160, …) that violate the limit
+    /// — wgpu rejected the whole encoder ("dynamic binding index 0 … with value 80").
+    /// The stride must be slot_size rounded UP to the adapter alignment.
+    #[test]
+    fn slot_stride_stays_within_the_adapter_offset_alignment() {
+        // 80-byte uniforms on a 32-byte-aligned device: 0 and 96, both multiples of 32.
+        assert_eq!(aligned_slot(0, 32), 0);
+        assert_eq!(aligned_slot(80, 32), 96);
+        assert_eq!(aligned_slot(96, 32), 96);
+        assert_eq!(aligned_slot(176, 32), 192);
+        // A slot_size smaller than the alignment still strides by the alignment.
+        assert_eq!(aligned_slot(64, 256), 256);
     }
 }
