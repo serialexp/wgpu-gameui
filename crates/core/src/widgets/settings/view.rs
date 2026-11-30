@@ -275,6 +275,8 @@ struct Placed {
     /// is at its default.
     settings: Vec<(String, Rect, Rect)>,
     restore: Option<Rect>,
+    /// The pane the page scrolls in.
+    page: Option<Rect>,
     nav: Vec<Rect>,
     tabs: bool,
     search: Option<Rect>,
@@ -335,6 +337,13 @@ impl SettingsState {
         query.clone_into(&mut self.query);
         self.scroll.reset();
         self.nav_scroll.reset();
+    }
+
+    /// Scroll the custom row `row_id` into view the next time it is planned:
+    /// what [`CustomFrame::reveal`] asks from inside a page, asked from
+    /// outside it.
+    pub fn reveal(&mut self, row_id: u64) {
+        self.reveal = Some(row_id);
     }
 
     /// The key of the binding waiting for a key.
@@ -407,6 +416,11 @@ impl SettingsState {
     /// page list.
     pub fn search_rect(&self) -> Option<Rect> {
         self.placed.search
+    }
+
+    /// Where the last frame drew the pane the page scrolls in.
+    pub fn page_rect(&self) -> Option<Rect> {
+        self.placed.page
     }
 
     /// How far the page is scrolled: a custom row's
@@ -2066,6 +2080,7 @@ fn draw_page<'a>(
     state.placed.settings.clear();
     state.placed.restore = None;
     let rect = layout.page;
+    state.placed.page = Some(rect);
     if plan.searching && plan.nav.is_empty() {
         draw_nothing_found(state.query.trim(), rect, list, styles);
         return out;

@@ -968,3 +968,27 @@ fn the_page_scroll_maps_a_custom_row_onto_the_screen() {
         "{on_screen}"
     );
 }
+
+#[test]
+fn the_app_can_ask_a_custom_row_into_view() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Tall {
+        revealed: true,
+        tops: Vec::new(),
+    };
+    let pad = GamepadNav::default();
+    assert!(h.state.show_page(&HOOKED, "servers"));
+    h.state.reveal(40);
+    for _ in 0..60 {
+        hooks.tops.clear();
+        h.frame_hooked(InputState::default(), pad, &mut hooks);
+    }
+    let scroll = h.state.page_scroll();
+    assert!(scroll > 0.0, "the reveal scrolled the page");
+    let (_, top) = *hooks.tops.iter().find(|(id, _)| *id == 40).expect("drawn");
+    let page = h.state.page_rect().expect("the page was drawn");
+    assert!(
+        top - scroll + 40.0 <= page.bottom(),
+        "{top} {scroll} {page:?}"
+    );
+}
