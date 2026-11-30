@@ -237,6 +237,11 @@ impl Button {
         self
     }
 
+    /// The id set by [`focusable`](Self::focusable), if any.
+    pub(crate) fn focus_id(&self) -> Option<FocusId> {
+        self.focus_id
+    }
+
     /// Enable/disable the button (disabled => dimmed, no hover/click).
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;

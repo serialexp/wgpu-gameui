@@ -41,6 +41,11 @@ impl Toggle {
         self
     }
 
+    /// The id set by [`focusable`](Self::focusable), if any.
+    pub(crate) fn focus_id(&self) -> Option<FocusId> {
+        self.focus_id
+    }
+
     /// Draw a label to the right of the switch.
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());

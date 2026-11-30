@@ -1,0 +1,862 @@
+//! Headless frames of the settings view: what a click, a key and a pad
+//! press do to the values and to focus.
+
+use super::*;
+use crate::layout::Rect;
+use crate::widgets::binding::{Binding, KeyCode, PadButton};
+use crate::{
+    DrawList, FocusId, GamepadNav, InputState, Theme, UiContext, UiState, map_gamepad, map_keyboard,
+};
+
+const QUALITY: &[SettingOption] = &[
+    SettingOption::new("low", "Low"),
+    SettingOption::new("medium", "Medium"),
+    SettingOption::new("high", "High"),
+];
+const MODES: &[SettingOption] = &[
+    SettingOption::new("window", "Windowed"),
+    SettingOption::new("fullscreen", "Fullscreen"),
+];
+static VIDEO: &[Setting] = &[
+    Setting::toggle("video.vsync", "VSync", true)
+        .describe("Wait for the display before showing a frame.")
+        .keywords(&["tearing"]),
+    Setting::slider("video.gamma", "Gamma", 1.0, 0.5, 2.0).decimals(2),
+    Setting::choice("video.quality", "Quality", "medium", QUALITY),
+    Setting::dropdown("video.mode", "Mode", "window", MODES),
+    Setting::number("video.fps", "Frame cap", 60.0, 30.0, 240.0, 10.0),
+];
+static KEYS: &[Setting] = &[
+    Setting::binding("input.jump", "Jump", Binding::Key(KeyCode::Space)),
+    Setting::action("input.reset", "Key bindings", "Reset all"),
+];
+static SCHEMA: SettingsSchema = SettingsSchema::new(&[
+    SettingsTab::new(
+        "game",
+        "Game",
+        &[SettingsPage::new(
+            "video",
+            "Video",
+            &[SettingsSection::new("Display", VIDEO)],
+        )],
+    ),
+    SettingsTab::new(
+        "input",
+        "Input",
+        &[SettingsPage::new(
+            "keys",
+            "Keys",
+            &[SettingsSection::new("", KEYS)],
+        )],
+    ),
+]);
+
+const RECT: Rect = Rect {
+    x: 0.0,
+    y: 0.0,
+    width: 760.0,
+    height: 520.0,
+};
+
+/// A view, its values and its screen, driven one frame at a time.
+struct Harness {
+    schema: SettingsSchema<'static>,
+    values: SettingsValues,
+    state: SettingsState,
+    ui: UiState,
+    theme: Theme,
+}
+
+impl Harness {
+    fn new(schema: SettingsSchema<'static>) -> Self {
+        let mut ui = UiState::new();
+        ui.set_screen(800.0, 600.0);
+        Self {
+            schema,
+            values: SettingsValues::new(schema),
+            state: SettingsState::new(),
+            ui,
+            theme: Theme::default(),
+        }
+    }
+
+    /// One frame with `input` and `pad`.
+    fn frame_with(&mut self, input: InputState, pad: GamepadNav) -> SettingsOutput<'static> {
+        self.frame_hooked(input, pad, &mut Plain)
+    }
+
+    /// One frame with `input` and `pad`, asking `hooks`.
+    fn frame_hooked(
+        &mut self,
+        mut input: InputState,
+        pad: GamepadNav,
+        hooks: &mut dyn SettingsHooks,
+    ) -> SettingsOutput<'static> {
+        let nav = |input: &mut InputState| {
+            map_keyboard(input);
+            map_gamepad(input, &pad);
+        };
+        self.ui
+            .begin_frame(&mut input, &self.theme, 1.0 / 60.0, &nav);
+        let mut list = DrawList::new();
+        let frame =
+            SettingsFrame::new(&mut list, &input, &mut self.ui, &self.theme).with_pad(Some(pad));
+        let out = SettingsView::new(self.schema).hooks(hooks).draw(
+            RECT,
+            &mut self.values,
+            &mut self.state,
+            frame,
+        );
+        self.ui.end_frame(&[]);
+        out
+    }
+
+    /// Hover `(x, y)` for a frame, then click it, asking `hooks`.
+    fn click_hooked(&mut self, x: f32, y: f32, hooks: &mut dyn SettingsHooks) {
+        let pad = GamepadNav::default();
+        let at = InputState {
+            mouse_x: x,
+            mouse_y: y,
+            ..InputState::default()
+        };
+        self.frame_hooked(at.clone(), pad, hooks);
+        self.frame_hooked(
+            InputState {
+                mouse_down: true,
+                mouse_clicked: true,
+                ..at.clone()
+            },
+            pad,
+            hooks,
+        );
+        self.frame_hooked(
+            InputState {
+                mouse_released: true,
+                ..at
+            },
+            pad,
+            hooks,
+        );
+    }
+
+    fn frame(&mut self, input: InputState) -> SettingsOutput<'static> {
+        self.frame_with(input, GamepadNav::default())
+    }
+
+    fn idle(&mut self) -> SettingsOutput<'static> {
+        self.frame(InputState::default())
+    }
+
+    fn pad(&mut self, pad: GamepadNav) -> SettingsOutput<'static> {
+        self.frame_with(InputState::default(), pad)
+    }
+
+    /// Hover `(x, y)` for a frame, then click it.
+    fn click(&mut self, x: f32, y: f32) -> SettingsOutput<'static> {
+        self.frame(InputState {
+            mouse_x: x,
+            mouse_y: y,
+            ..InputState::default()
+        });
+        self.frame(InputState {
+            mouse_x: x,
+            mouse_y: y,
+            mouse_down: true,
+            mouse_clicked: true,
+            ..InputState::default()
+        });
+        self.frame(InputState {
+            mouse_x: x,
+            mouse_y: y,
+            mouse_released: true,
+            ..InputState::default()
+        })
+    }
+
+    fn focused(&self) -> Option<FocusId> {
+        self.ui.focus.focused()
+    }
+
+    fn field(&self, key: &str) -> FocusId {
+        self.state.field_id(&self.schema, key).expect("a setting")
+    }
+
+    fn focus(&mut self, key: &str) {
+        let id = self.field(key);
+        self.ui.focus.focus(id);
+    }
+}
+
+fn centre(rect: Rect) -> (f32, f32) {
+    (rect.x + rect.width / 2.0, rect.y + rect.height / 2.0)
+}
+
+fn changed_of(outs: &[SettingsOutput<'static>]) -> Vec<&'static str> {
+    outs.iter()
+        .flat_map(|out| out.changed.iter().copied())
+        .collect()
+}
+
+#[test]
+fn clicking_a_toggle_sets_its_value() {
+    let mut h = Harness::new(SCHEMA);
+    h.idle();
+    let control = h.state.control_rect("video.vsync").expect("drawn");
+    let out = h.click(control.right() - 6.0, control.y + control.height / 2.0);
+    assert!(!h.values.flag("video.vsync"));
+    let _ = out;
+    assert!(h.values.is_changed("video.vsync"));
+}
+
+#[test]
+fn a_changed_setting_has_a_reset_key_that_puts_it_back() {
+    let mut h = Harness::new(SCHEMA);
+    h.values.set("video.vsync", SettingValue::Flag(false));
+    h.idle();
+    let reset = h.state.reset_rect("video.vsync").expect("a reset key");
+    assert!(h.state.reset_rect("video.gamma").is_none());
+    let (x, y) = centre(reset);
+    let outs = [h.click(x, y)];
+    assert!(h.values.flag("video.vsync"));
+    let _ = outs;
+    h.idle();
+    assert!(h.state.reset_rect("video.vsync").is_none());
+}
+
+#[test]
+fn restore_defaults_resets_the_page() {
+    let mut h = Harness::new(SCHEMA);
+    h.values.set("video.vsync", SettingValue::Flag(false));
+    h.values.set("video.fps", SettingValue::Number(120.0));
+    h.idle();
+    let (x, y) = centre(h.state.restore_rect().expect("a restore key"));
+    h.frame(InputState {
+        mouse_x: x,
+        mouse_y: y,
+        ..InputState::default()
+    });
+    let pressed = h.frame(InputState {
+        mouse_x: x,
+        mouse_y: y,
+        mouse_down: true,
+        mouse_clicked: true,
+        ..InputState::default()
+    });
+    let released = h.frame(InputState {
+        mouse_x: x,
+        mouse_y: y,
+        mouse_released: true,
+        ..InputState::default()
+    });
+    assert_eq!(h.values.changed_count(), 0);
+    let mut changed = changed_of(&[pressed, released]);
+    changed.sort_unstable();
+    assert_eq!(changed, ["video.fps", "video.vsync"]);
+}
+
+#[test]
+fn a_search_shows_only_what_matched() {
+    let mut h = Harness::new(SCHEMA);
+    h.state.show_search("gamma");
+    h.idle();
+    assert!(h.state.control_rect("video.gamma").is_some());
+    assert!(h.state.control_rect("video.vsync").is_none());
+    assert!(h.state.nav_rect(0).is_some());
+    assert!(h.state.nav_rect(1).is_none());
+    // A keyword finds its setting too, across tabs.
+    h.state.show_search("tearing");
+    h.idle();
+    assert!(h.state.control_rect("video.vsync").is_some());
+    h.state.show_search("jump");
+    h.idle();
+    assert!(h.state.control_rect("input.jump").is_some());
+    assert_eq!(h.state.tab(), 0);
+}
+
+#[test]
+fn a_search_that_finds_nothing_draws_no_rows() {
+    let mut h = Harness::new(SCHEMA);
+    h.state.show_search("zzz");
+    h.idle();
+    assert!(h.state.control_rect("video.vsync").is_none());
+    assert!(h.state.nav_rect(0).is_none());
+}
+
+#[test]
+fn the_shoulders_switch_tabs_and_wrap() {
+    let mut h = Harness::new(SCHEMA);
+    h.idle();
+    assert!(h.state.tabs_shown());
+    let r1 = GamepadNav {
+        right_shoulder: true,
+        ..GamepadNav::default()
+    };
+    let l1 = GamepadNav {
+        left_shoulder: true,
+        ..GamepadNav::default()
+    };
+    h.pad(r1);
+    assert_eq!(h.state.tab(), 1);
+    h.pad(r1);
+    assert_eq!(h.state.tab(), 0);
+    h.pad(l1);
+    assert_eq!(h.state.tab(), 1);
+    // Ctrl+Tab does the same from the keyboard.
+    h.frame(InputState {
+        key_tab: true,
+        control_down: true,
+        ..InputState::default()
+    });
+    assert_eq!(h.state.tab(), 0);
+}
+
+#[test]
+fn switching_tabs_ends_a_search() {
+    let mut h = Harness::new(SCHEMA);
+    h.state.show_search("gamma");
+    h.idle();
+    h.pad(GamepadNav {
+        right_shoulder: true,
+        ..GamepadNav::default()
+    });
+    assert_eq!(h.state.query(), "");
+    assert_eq!(h.state.tab(), 1);
+}
+
+#[test]
+fn a_gamepad_walks_the_list_the_page_and_back_out() {
+    let mut h = Harness::new(SCHEMA);
+    h.idle();
+    let down = GamepadNav {
+        dpad_down: true,
+        ..GamepadNav::default()
+    };
+    let right = GamepadNav {
+        dpad_right: true,
+        ..GamepadNav::default()
+    };
+    let a = GamepadNav {
+        south: true,
+        ..GamepadNav::default()
+    };
+    let b = GamepadNav {
+        east: true,
+        ..GamepadNav::default()
+    };
+    h.pad(down);
+    assert_eq!(h.focused(), Some(h.state.nav_id(0)));
+    h.pad(right);
+    assert_eq!(h.focused(), Some(h.field("video.vsync")));
+    h.pad(a);
+    assert!(!h.values.flag("video.vsync"));
+    // A changed setting's reset key sits to its right.
+    h.pad(right);
+    let reset = h.focused().expect("focus");
+    assert_ne!(reset, h.field("video.vsync"));
+    h.pad(a);
+    assert!(h.values.flag("video.vsync"));
+    assert_eq!(h.focused(), Some(h.field("video.vsync")));
+    h.pad(down);
+    assert_eq!(h.focused(), Some(h.field("video.gamma")));
+    let out = h.pad(b);
+    assert!(!out.close);
+    assert_eq!(h.focused(), Some(h.state.nav_id(0)));
+    let out = h.pad(b);
+    assert!(out.close);
+}
+
+#[test]
+fn a_choice_and_a_number_step_from_the_pad() {
+    let mut h = Harness::new(SCHEMA);
+    h.idle();
+    let left = GamepadNav {
+        dpad_left: true,
+        ..GamepadNav::default()
+    };
+    let right = GamepadNav {
+        dpad_right: true,
+        ..GamepadNav::default()
+    };
+    h.focus("video.quality");
+    h.pad(right);
+    assert_eq!(h.values.text("video.quality"), "high");
+    h.pad(left);
+    h.pad(left);
+    assert_eq!(h.values.text("video.quality"), "low");
+    // At its first option, left steps back to the page list.
+    h.pad(left);
+    assert_eq!(h.focused(), Some(h.state.nav_id(0)));
+
+    h.focus("video.fps");
+    h.pad(right);
+    assert_eq!(h.values.number("video.fps"), 70.0);
+    h.pad(left);
+    h.pad(left);
+    assert_eq!(h.values.number("video.fps"), 50.0);
+}
+
+#[test]
+fn a_dropdown_pick_sets_its_setting() {
+    let h = Harness::new(SCHEMA);
+    let mut values = SettingsValues::new(SCHEMA);
+    let view = SettingsView::new(SCHEMA);
+    let id = h.field("video.mode");
+    assert_eq!(
+        view.picked(id, 1, &mut values, &h.state),
+        Some("video.mode")
+    );
+    assert_eq!(values.text("video.mode"), "fullscreen");
+    assert_eq!(view.picked(id, 1, &mut values, &h.state), None);
+    assert_eq!(
+        view.picked(h.field("video.vsync"), 0, &mut values, &h.state),
+        None
+    );
+}
+
+/// Open the Keys page, focus Jump and press it, so it waits for a key.
+fn arm_jump(h: &mut Harness) {
+    assert!(h.state.show_page(&SCHEMA, "keys"));
+    h.idle();
+    h.focus("input.jump");
+    let out = h.frame(InputState {
+        enter_pressed: true,
+        ..InputState::default()
+    });
+    assert_eq!(out.listening, Some("input.jump"));
+}
+
+#[test]
+fn a_binding_takes_the_next_key() {
+    let mut h = Harness::new(SCHEMA);
+    arm_jump(&mut h);
+    let out = h.frame(InputState {
+        text_input: "k".into(),
+        ..InputState::default()
+    });
+    assert_eq!(out.changed, ["input.jump"]);
+    assert_eq!(out.listening, None);
+    assert_eq!(
+        h.values.binding("input.jump"),
+        Some(Binding::Char {
+            c: 'k',
+            ctrl: false,
+            shift: false,
+            alt: false
+        })
+    );
+}
+
+#[test]
+fn escape_cancels_a_binding_without_closing() {
+    let mut h = Harness::new(SCHEMA);
+    arm_jump(&mut h);
+    let out = h.frame(InputState {
+        key_escape: true,
+        ..InputState::default()
+    });
+    assert!(!out.close);
+    assert_eq!(out.listening, None);
+    assert!(!h.values.is_changed("input.jump"));
+    assert_eq!(h.focused(), Some(h.field("input.jump")));
+}
+
+#[test]
+fn a_binding_takes_a_pad_button_even_b() {
+    let mut h = Harness::new(SCHEMA);
+    arm_jump(&mut h);
+    let out = h.pad(GamepadNav {
+        east: true,
+        ..GamepadNav::default()
+    });
+    assert!(!out.close);
+    assert_eq!(
+        h.values.binding("input.jump"),
+        Some(Binding::Pad(PadButton::East))
+    );
+    assert_eq!(h.state.tab(), 1);
+}
+
+#[test]
+fn an_action_reports_its_key() {
+    let mut h = Harness::new(SCHEMA);
+    assert!(h.state.show_page(&SCHEMA, "keys"));
+    h.idle();
+    h.focus("input.reset");
+    let out = h.frame(InputState {
+        enter_pressed: true,
+        ..InputState::default()
+    });
+    assert_eq!(out.activated, Some("input.reset"));
+}
+
+#[test]
+fn one_tab_draws_no_strip_and_one_page_no_list() {
+    static ONE_PAGE: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
+        "all",
+        "All",
+        &[SettingsPage::new(
+            "video",
+            "Video",
+            &[SettingsSection::new("", VIDEO)],
+        )],
+    )]);
+    static TWO_PAGES: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
+        "all",
+        "All",
+        &[
+            SettingsPage::new("video", "Video", &[SettingsSection::new("", VIDEO)]),
+            SettingsPage::new("keys", "Keys", &[SettingsSection::new("", KEYS)]),
+        ],
+    )]);
+    let mut h = Harness::new(ONE_PAGE);
+    h.idle();
+    assert!(!h.state.tabs_shown());
+    assert!(h.state.nav_rect(0).is_none());
+    assert!(h.state.control_rect("video.vsync").is_some());
+    // With no page list, B asks to close straight from a setting.
+    h.focus("video.vsync");
+    let out = h.pad(GamepadNav {
+        east: true,
+        ..GamepadNav::default()
+    });
+    assert!(out.close);
+
+    let mut h = Harness::new(TWO_PAGES);
+    h.idle();
+    assert!(!h.state.tabs_shown());
+    assert!(h.state.nav_rect(1).is_some());
+}
+
+#[test]
+fn walking_the_page_list_opens_each_page() {
+    static TWO_PAGES: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
+        "all",
+        "All",
+        &[
+            SettingsPage::new("video", "Video", &[SettingsSection::new("", VIDEO)]),
+            SettingsPage::new("keys", "Keys", &[SettingsSection::new("", KEYS)]),
+        ],
+    )]);
+    let mut h = Harness::new(TWO_PAGES);
+    h.idle();
+    let down = GamepadNav {
+        dpad_down: true,
+        ..GamepadNav::default()
+    };
+    h.pad(down);
+    h.pad(down);
+    assert_eq!(h.state.page(0), 1);
+    assert!(h.state.control_rect("input.jump").is_some());
+    let _ = Rect::default();
+}
+
+#[test]
+fn clicking_a_page_row_opens_it() {
+    let mut h = Harness::new(SCHEMA);
+    h.pad(GamepadNav {
+        right_shoulder: true,
+        ..GamepadNav::default()
+    });
+    h.idle();
+    assert_eq!(h.state.tab(), 1);
+    let (x, y) = centre(h.state.nav_rect(0).expect("a page row"));
+    h.click(x, y);
+    assert_eq!(h.state.page(1), 0);
+}
+
+const SCREEN: Rect = Rect {
+    x: 0.0,
+    y: 0.0,
+    width: 800.0,
+    height: 600.0,
+};
+
+/// One frame of the window, drawn the way a host draws it: into its modal
+/// layer, with that layer's input.
+fn window_frame(
+    h: &mut Harness,
+    window: &mut SettingsWindowState,
+    mut input: InputState,
+    pad: GamepadNav,
+) -> SettingsOutput<'static> {
+    let nav = |input: &mut InputState| {
+        map_keyboard(input);
+        map_gamepad(input, &pad);
+    };
+    h.ui.begin_frame(&mut input, &h.theme, 1.0 / 60.0, &nav);
+    let mut layers = crate::LayerStack::new();
+    let out = match window.push_layer(&mut layers, SCREEN) {
+        Some(layer) => {
+            let input = layers.input_for_layer(layer, &input);
+            let list = &mut layers.layers_mut()[layer].list;
+            let frame = SettingsFrame::new(list, &input, &mut h.ui, &h.theme)
+                .on_layer(layer)
+                .with_pad(Some(pad));
+            SettingsWindow::new(h.schema, "Settings").draw(SCREEN, &mut h.values, window, frame)
+        }
+        None => SettingsOutput::default(),
+    };
+    h.ui.end_frame(layers.layers());
+    out
+}
+
+#[test]
+fn a_closed_window_pushes_no_layer_and_draws_nothing() {
+    let window = SettingsWindowState::new();
+    let mut layers = crate::LayerStack::new();
+    assert!(!window.is_open());
+    assert_eq!(window.push_layer(&mut layers, SCREEN), None);
+    assert!(layers.layers().is_empty());
+}
+
+#[test]
+fn the_window_opens_centred_and_b_closes_it() {
+    let mut h = Harness::new(SCHEMA);
+    let mut window = SettingsWindowState::new();
+    window.open();
+    window_frame(
+        &mut h,
+        &mut window,
+        InputState::default(),
+        GamepadNav::default(),
+    );
+    let rect = window.window_rect().expect("placed");
+    assert_eq!(rect.width, SETTINGS_WINDOW_SIZE[0]);
+    assert_eq!(rect.x, (SCREEN.width - SETTINGS_WINDOW_SIZE[0]) / 2.0);
+    assert!(window.view.control_rect("video.vsync").is_some());
+    let out = window_frame(
+        &mut h,
+        &mut window,
+        InputState::default(),
+        GamepadNav {
+            east: true,
+            ..GamepadNav::default()
+        },
+    );
+    assert!(out.close);
+    assert!(!window.is_open());
+}
+
+#[test]
+fn the_window_opens_on_a_page() {
+    let mut h = Harness::new(SCHEMA);
+    let mut window = SettingsWindowState::new();
+    assert!(!window.show_page(&SCHEMA, "nope"));
+    assert!(!window.is_open());
+    assert!(window.show_page(&SCHEMA, "keys"));
+    assert!(window.is_open());
+    window_frame(
+        &mut h,
+        &mut window,
+        InputState::default(),
+        GamepadNav::default(),
+    );
+    assert!(window.view.control_rect("input.jump").is_some());
+}
+
+#[test]
+fn escape_while_listening_cancels_without_closing_the_window() {
+    let mut h = Harness::new(SCHEMA);
+    let mut window = SettingsWindowState::new();
+    assert!(window.show_page(&SCHEMA, "keys"));
+    let idle = GamepadNav::default();
+    window_frame(&mut h, &mut window, InputState::default(), idle);
+    let jump = window
+        .view
+        .field_id(&SCHEMA, "input.jump")
+        .expect("a setting");
+    h.ui.focus.focus(jump);
+    let out = window_frame(
+        &mut h,
+        &mut window,
+        InputState {
+            enter_pressed: true,
+            ..InputState::default()
+        },
+        idle,
+    );
+    assert_eq!(out.listening, Some("input.jump"));
+    let out = window_frame(
+        &mut h,
+        &mut window,
+        InputState {
+            key_escape: true,
+            ..InputState::default()
+        },
+        idle,
+    );
+    assert!(!out.close);
+    assert!(window.is_open());
+    assert_eq!(out.listening, None);
+    assert!(!h.values.is_changed("input.jump"));
+}
+
+/// The hooks of a test that needs none.
+struct Plain;
+
+impl SettingsHooks for Plain {}
+
+const PROVIDERS: u32 = 1;
+const SERVERS: u32 = 7;
+static NETWORK: &[Setting] = &[
+    Setting::toggle("net.sync", "Sync", true),
+    Setting::dropdown_from("net.provider", "Provider", "local", PROVIDERS),
+];
+/// A schema leaning on its hooks: options from the app, and a page the app
+/// draws.
+static HOOKED: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
+    "net",
+    "Network",
+    &[
+        SettingsPage::new(
+            "general",
+            "General",
+            &[SettingsSection::new("Sync", NETWORK)],
+        ),
+        SettingsPage::custom("servers", "Servers", SERVERS),
+    ],
+)]);
+
+/// Hooks that answer for [`HOOKED`] and record what the view asked of them.
+#[derive(Default)]
+struct Recorder {
+    /// Whether Sync is locked.
+    locked: bool,
+    /// How many servers differ from their default.
+    changed: usize,
+    /// The custom rows drawn, in order.
+    drawn: Vec<u64>,
+    /// The custom pages restored.
+    restored: Vec<u32>,
+}
+
+impl SettingsHooks for Recorder {
+    fn options(&self, tag: u32) -> Vec<SettingOption<'_>> {
+        match tag {
+            PROVIDERS => vec![
+                SettingOption::new("local", "Local"),
+                SettingOption::new("cloud", "Cloud"),
+            ],
+            _ => Vec::new(),
+        }
+    }
+
+    fn unavailable(&self, setting: &Setting) -> Option<&str> {
+        (self.locked && setting.key == "net.sync").then_some("Set by your administrator")
+    }
+
+    fn custom_changed(&self, tag: u32) -> usize {
+        if tag == SERVERS { self.changed } else { 0 }
+    }
+
+    fn custom_restore(&self, tag: u32) -> Option<bool> {
+        (tag == SERVERS).then_some(self.changed > 0)
+    }
+
+    fn restore_custom(&mut self, tag: u32) {
+        self.restored.push(tag);
+        self.changed = 0;
+    }
+
+    fn plan_custom(
+        &mut self,
+        _tag: u32,
+        query: Option<&str>,
+        _layout: &CustomLayout,
+        _list: &mut DrawList,
+    ) -> CustomPlan {
+        let rows: Vec<CustomRow> = [(1, "alpha"), (2, "beta")]
+            .into_iter()
+            .filter(|(_, name)| query.is_none_or(|query| name.contains(query)))
+            .map(|(id, _)| CustomRow {
+                id,
+                height: 30.0,
+                focus: None,
+            })
+            .collect();
+        CustomPlan {
+            count: rows.len(),
+            rows,
+        }
+    }
+
+    fn draw_custom(
+        &mut self,
+        _tag: u32,
+        row: &PlacedRow,
+        _frame: &mut CustomFrame,
+        _ui: &mut UiContext,
+    ) {
+        self.drawn.push(row.id);
+    }
+}
+
+#[test]
+fn an_unavailable_setting_ignores_a_click() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Recorder {
+        locked: true,
+        ..Recorder::default()
+    };
+    let pad = GamepadNav::default();
+    h.frame_hooked(InputState::default(), pad, &mut hooks);
+    let control = h.state.control_rect("net.sync").expect("drawn");
+    h.click_hooked(
+        control.right() - 6.0,
+        control.y + control.height / 2.0,
+        &mut hooks,
+    );
+    assert!(!h.values.is_changed("net.sync"));
+    // Unlocked, the same click sets it.
+    hooks.locked = false;
+    h.click_hooked(
+        control.right() - 6.0,
+        control.y + control.height / 2.0,
+        &mut hooks,
+    );
+    assert!(h.values.is_changed("net.sync"));
+}
+
+#[test]
+fn a_dropdown_from_picks_among_the_hooks_options() {
+    let h = Harness::new(HOOKED);
+    let mut hooks = Recorder::default();
+    let mut values = SettingsValues::new(HOOKED);
+    let id = h.field("net.provider");
+    let view = SettingsView::new(HOOKED).hooks(&mut hooks);
+    assert_eq!(
+        view.picked(id, 1, &mut values, &h.state),
+        Some("net.provider")
+    );
+    assert_eq!(values.text("net.provider"), "cloud");
+    assert_eq!(view.picked(id, 2, &mut values, &h.state), None);
+}
+
+#[test]
+fn a_custom_page_draws_its_rows_and_restores_through_the_hooks() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Recorder::default();
+    let pad = GamepadNav::default();
+    assert!(h.state.show_page(&HOOKED, "servers"));
+    h.frame_hooked(InputState::default(), pad, &mut hooks);
+    assert_eq!(hooks.drawn, [1, 2]);
+    let restore = h.state.restore_rect().expect("a restore key");
+    // Nothing changed yet: the key is there but does nothing.
+    let (x, y) = centre(restore);
+    h.click_hooked(x, y, &mut hooks);
+    assert!(hooks.restored.is_empty());
+    hooks.changed = 2;
+    h.click_hooked(x, y, &mut hooks);
+    assert_eq!(hooks.restored, [SERVERS]);
+}
+
+#[test]
+fn a_search_reaches_into_custom_pages() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Recorder::default();
+    h.state.show_search("beta");
+    h.frame_hooked(InputState::default(), GamepadNav::default(), &mut hooks);
+    assert_eq!(hooks.drawn, [2]);
+    assert!(h.state.nav_rect(0).is_some());
+    assert!(h.state.nav_rect(1).is_none());
+}

@@ -317,6 +317,10 @@ pub struct Theme {
     pub row_held: [f32; 4],
     /// Deep sunken surface (empty-state boxes).
     pub well_deep: [f32; 4],
+    /// A side column set a little below its panel (a settings page list).
+    pub side_fill: [f32; 4],
+    /// The thin rule between stacked rows.
+    pub row_rule: [f32; 4],
     /// Hard black edge around sunken boxes.
     pub edge_hard: [f32; 4],
     /// A healthy or running state (status dots, a connected light).
@@ -606,6 +610,8 @@ impl Theme {
             row_hover: [1.0, 1.0, 1.0, 0.055],
             row_held: [1.0, 1.0, 1.0, 0.1],
             well_deep: [0.0, 0.0, 0.0, 0.4],
+            side_fill: [0.0, 0.0, 0.0, 0.18],
+            row_rule: [0.0, 0.0, 0.0, 0.35],
             edge_hard: [0.0, 0.0, 0.0, 0.65],
             status_ok: oklch(0.7, 0.14, 145.0, 1.0),
             warn_meta: oklch(0.82, 0.13, 75.0, 1.0),
@@ -961,6 +967,8 @@ impl Theme {
             RowHover => StyleValue::Color(self.row_hover),
             RowHeld => StyleValue::Color(self.row_held),
             WellDeep => StyleValue::Color(self.well_deep),
+            SideFill => StyleValue::Color(self.side_fill),
+            RowRule => StyleValue::Color(self.row_rule),
             EdgeHard => StyleValue::Color(self.edge_hard),
             StatusOk => StyleValue::Color(self.status_ok),
             WarnMeta => StyleValue::Color(self.warn_meta),
@@ -1124,6 +1132,8 @@ impl Theme {
             (RowHover, StyleValue::Color(c)) => self.row_hover = c,
             (RowHeld, StyleValue::Color(c)) => self.row_held = c,
             (WellDeep, StyleValue::Color(c)) => self.well_deep = c,
+            (SideFill, StyleValue::Color(c)) => self.side_fill = c,
+            (RowRule, StyleValue::Color(c)) => self.row_rule = c,
             (EdgeHard, StyleValue::Color(c)) => self.edge_hard = c,
             (StatusOk, StyleValue::Color(c)) => self.status_ok = c,
             (WarnMeta, StyleValue::Color(c)) => self.warn_meta = c,

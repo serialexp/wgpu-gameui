@@ -15,6 +15,23 @@ still open.
 
 ---
 
+## Settings window follow-ups (2026-11-30)
+
+- [ ] **`SpanTabs` hard-codes its colours** (`widgets/span_tabs.rs`, the
+      `STRIP_*`, `RULE`, `ACTIVE_*`, `IDLE*` and `HOVER` constants), so a
+      theme can't restyle the strip the settings view draws its tabs with.
+      Move them onto `StyleKey`s.
+- [ ] **`SpanTabs` takes no focus.** Its tabs can be clicked but not reached
+      with Tab or a gamepad; the settings view gets by with L1/R1
+      (Ctrl+Tab), but a strip used on its own can't be driven from a pad.
+- [ ] **`NumberInput`'s stepper separator is a hard-coded black**
+      (`widgets/number_input.rs`, `[0.0, 0.0, 0.0, 0.6]`). Read it from the
+      theme.
+- [ ] **The settings search placeholder clips in Overlay.** The page list is
+      158 px wide (agent-ui's design); Overlay's larger text cuts "Search
+      settings" to "Search setting" with no ellipsis. Either size the column
+      from the theme or ellipsize placeholders.
+
 ## GPU tests (2026-11-22)
 
 - [ ] **P2 — One headless setup for the GPU tests.** About twenty files in
@@ -182,9 +199,6 @@ New benchmark scenarios proposed: see `bench/ui-compare/README.md` (scenarios se
       the siting in `YuvColour` and offset the colour planes' UV.
 - [ ] **Refuse a nine-slice of a YUV sprite when it is registered.** Today
       `register_nine_slice` accepts it and the draw is skipped with a warning.
-- [ ] **Settings key capture reads the raw Escape key** (`widgets/settings.rs`,
-      `key_escape`), so one Escape both cancels a capture and reaches anything
-      else that takes `nav.cancel` (a full-screen owner, focus).
 
 ## Video phase 4 follow-ups (2026-10-16)
 
@@ -446,8 +460,9 @@ harden those foundations rather than create parallel replacements.
       trailing-action patterns, plus compact/application/game-menu density
       presets. Add standard text, icon, and icon+text button variants and generate
       the Phosphor enum/codepoint mapping from bundled-font metadata.
-      *(First slice landed 2026-09-16: `SettingsSpec`/`SettingsForm` covers
-      label|control rows, `Section` headers, and game-menu usage; text/color
+      *(First slice landed 2026-09-16: `SettingsSpec`/`SettingsForm` covered
+      label|control rows, `Section` headers, and game-menu usage; on
+      2026-11-30 that folded into the schema-driven `SettingsView`; text/color
       fields, `InlineError`, density presets, and generic `FormGrid` remain.)*
 
 - [ ] **P2 — Add optional host integrations.** Provide a winit input adapter for

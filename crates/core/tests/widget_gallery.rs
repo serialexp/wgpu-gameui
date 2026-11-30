@@ -309,6 +309,144 @@ fn hud_sections(
     }
 }
 
+/// The settings view's schema: two tabs, so the strip and the page list show.
+mod gallery_settings {
+    use wgpu_gameui::{
+        Binding, KeyCode, Setting, SettingOption, SettingsPage, SettingsSchema, SettingsSection,
+        SettingsTab,
+    };
+
+    const QUALITY: &[SettingOption] = &[
+        SettingOption::new("low", "Low"),
+        SettingOption::new("medium", "Medium"),
+        SettingOption::new("high", "High"),
+    ];
+    const MODES: &[SettingOption] = &[
+        SettingOption::new("windowed", "Windowed"),
+        SettingOption::new("borderless", "Borderless"),
+        SettingOption::new("fullscreen", "Fullscreen"),
+    ];
+    const DISPLAY: &[Setting] = &[
+        Setting::dropdown("mode", "Window mode", "borderless", MODES),
+        Setting::toggle("vsync", "VSync", true).describe("Waits for the display; stops tearing"),
+        Setting::number("fps", "Frame cap", 120.0, 30.0, 240.0, 10.0),
+    ];
+    const IMAGE: &[Setting] = &[
+        Setting::slider("gamma", "Gamma", 2.2, 1.6, 2.8).decimals(1),
+        Setting::choice("quality", "Texture quality", "medium", QUALITY),
+    ];
+    const VOLUME: &[Setting] = &[
+        Setting::slider("master", "Master", 0.8, 0.0, 1.0).decimals(2),
+        Setting::toggle("mute_unfocused", "Mute when unfocused", false),
+    ];
+    const MOVEMENT: &[Setting] = &[
+        Setting::binding("jump", "Jump", Binding::Key(KeyCode::Space)),
+        Setting::binding(
+            "crouch",
+            "Crouch",
+            Binding::Char {
+                c: 'c',
+                ctrl: false,
+                shift: false,
+                alt: false,
+            },
+        ),
+        Setting::action("reset", "Bindings", "Reset all"),
+    ];
+    const GAME: &[SettingsPage] = &[
+        SettingsPage::new(
+            "video",
+            "Video",
+            &[
+                SettingsSection::new("Display", DISPLAY),
+                SettingsSection::new("Image", IMAGE),
+            ],
+        ),
+        SettingsPage::new("audio", "Audio", &[SettingsSection::new("Volume", VOLUME)]),
+    ];
+    const INPUT: &[SettingsPage] = &[SettingsPage::new(
+        "keys",
+        "Keys",
+        &[SettingsSection::new("Movement", MOVEMENT)],
+    )];
+    pub(super) const SCHEMA: SettingsSchema = SettingsSchema::new(&[
+        SettingsTab::new("game", "Game", GAME),
+        SettingsTab::new("input", "Input", INPUT),
+    ]);
+}
+
+/// The settings view in its states, and the window that hosts it over a
+/// screen.
+fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
+    use gallery_settings::SCHEMA;
+    use wgpu_gameui::{
+        KeyboardNav, SettingsFrame, SettingsState, SettingsValues, SettingsView, SettingsWindow,
+        SettingsWindowState,
+    };
+
+    // Two settings off their defaults, so the dots, reset keys, live Restore
+    // Defaults key and footer count show.
+    let values = || {
+        let mut values = SettingsValues::new(SCHEMA);
+        values.set("vsync", false.into());
+        values.set("quality", "high".into());
+        values
+    };
+    let frame_input = |ui_state: &mut UiState, input: &mut InputState| {
+        ui_state.set_screen(W as f32, 600.0);
+        ui_state.begin_frame(input, theme, 0.0, &KeyboardNav);
+    };
+
+    flow.section(
+        list,
+        Category::Settings,
+        "SettingsView",
+        "tabs, page list and search over one schema",
+    );
+    type Setup = fn(&mut SettingsState);
+    let cases: [(&str, Setup); 3] = [
+        ("Video page · two changed", |_| {}),
+        ("Search \"mute\" across tabs", |state| {
+            state.show_search("mute")
+        }),
+        ("Input tab", |state| {
+            state.show_page(&SCHEMA, "keys");
+        }),
+    ];
+    for (label, setup) in cases {
+        let r = flow.cell(list, label, 560.0, 340.0);
+        let mut values = values();
+        let mut state = SettingsState::new();
+        setup(&mut state);
+        let mut ui_state = UiState::new();
+        let mut input = InputState::default();
+        frame_input(&mut ui_state, &mut input);
+        let frame = SettingsFrame::new(list, &input, &mut ui_state, theme);
+        let out = SettingsView::new(SCHEMA).draw(r, &mut values, &mut state, frame);
+        assert!(out.changed.is_empty(), "an idle view writes nothing");
+        ui_state.end_frame(&[]);
+    }
+
+    flow.section(
+        list,
+        Category::Settings,
+        "SettingsWindow",
+        "the view in a movable window over a scrim",
+    );
+    let r = flow.cell(list, "Open over a screen", 760.0, 580.0);
+    dialog_stage(list, &StyleResolver::new(theme), r, "Game");
+    let mut values = values();
+    let mut state = SettingsWindowState::new();
+    state.open();
+    let mut ui_state = UiState::new();
+    let mut input = InputState::default();
+    frame_input(&mut ui_state, &mut input);
+    let frame = SettingsFrame::new(list, &input, &mut ui_state, theme);
+    let out = SettingsWindow::new(SCHEMA, "Settings").draw(r, &mut values, &mut state, frame);
+    assert!(!out.close, "an idle window stays open");
+    ui_state.end_frame(&[]);
+}
+
 /// The ViewGizmo section: orbit and axis views over a stand-in scene, and the
 /// two hover states (a positive knob, a negative knob showing its name).
 fn view_gizmo_section(flow: &mut Flow, list: &mut DrawList, focus: &mut FocusState, theme: &Theme) {
@@ -8028,6 +8166,8 @@ fn render_gallery(
             );
             label(&mut dctx, out.body, "(body area)");
         }
+
+        settings_sections(&mut flow, list, &theme);
 
         // --- Backdrop blur (UiBlur) ----------------------------------------
         // Reserve a cell; the blur samples an app-provided "scene" texture into

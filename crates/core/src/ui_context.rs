@@ -1821,8 +1821,10 @@ impl<'a> UiContext<'a> {
 
     /// Draw `button` as built (its tone, enabled state, travel…) and report
     /// whether it was clicked this frame; a disabled button never is. Sizing
-    /// and focus are as for [`text_button`](Self::text_button). Auto-advances
-    /// by the button height.
+    /// is as for [`text_button`](Self::text_button). A button built with
+    /// [`Button::focusable`] keeps that focus id, so a caller can steer focus
+    /// to it; otherwise it gets an auto-assigned one. Auto-advances by the
+    /// button height.
     pub fn button(&mut self, button: Button, w: Option<f32>, h: Option<f32>) -> bool {
         let (input, theme) = match self.interactive_refs() {
             Some(v) => v,
@@ -1843,13 +1845,17 @@ impl<'a> UiContext<'a> {
         let world = self.place_rect(width, height);
         let inv = self.backend.list_mut().current_transform().inverse();
         let (local, local_input) = self.localize(inv, world, input);
-        // Auto-assign a focus id so the button is Tab-reachable + Space/Enter
-        // activatable without changing the verb's signature.
-        let fid = self
-            .state
-            .as_mut()
-            .map(|s| s.auto_id())
-            .expect("text_button requires interactive state");
+        // Keep the caller's focus id, or auto-assign one so the button is
+        // Tab-reachable + Space/Enter activatable without changing the verb's
+        // signature.
+        let fid = match button.focus_id() {
+            Some(id) => id,
+            None => self
+                .state
+                .as_mut()
+                .map(|s| s.auto_id())
+                .expect("text_button requires interactive state"),
+        };
         let clicked = {
             let list = self.backend.list_mut();
             let state = self
@@ -1984,6 +1990,45 @@ impl<'a> UiContext<'a> {
         let out = HitZone::new().test(world, &local_input);
         self.advance(h);
         out
+    }
+
+    /// Draw raw widgets (anything taking a [`DrawContext`]) with this
+    /// context's state: its focus ring, layer, style scope, enabled scope,
+    /// cursor and hit geometry. Rects inside `body` are in the current local
+    /// frame (after `translate` and any scroll transform), and the pointer is
+    /// mapped into that frame, so a widget drawn at a rect is clicked where
+    /// it appears. Nothing is advanced. On a draw-only context `body` is not
+    /// run and `None` comes back.
+    ///
+    /// For a widget with no verb of its own, or a row that registers its own
+    /// focus id so the caller can steer focus to it.
+    pub fn with_draw_context<R>(&mut self, body: impl FnOnce(&mut DrawContext) -> R) -> Option<R> {
+        let (input, theme) = self.interactive_refs()?;
+        let inv = self.backend.list_mut().current_transform().inverse();
+        let [mx, my] = inv.transform_point([input.mouse_x, input.mouse_y]);
+        let mut local_input = self.effective_input(input);
+        local_input.mouse_x = mx;
+        local_input.mouse_y = my;
+        let enabled = !self.input_disabled;
+        let layer = self.drawing_layers.last().copied();
+        let list = self.backend.list_mut();
+        let state = self.state.as_mut()?;
+        let UiState {
+            focus,
+            anim,
+            interactions,
+            screen,
+            cursor,
+            ..
+        } = &mut **state;
+        let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
+            .with_enabled(enabled)
+            .with_active_layer(layer)
+            .with_style(self.style_stack.last().expect("style stack is never empty"))
+            .with_cursor(cursor)
+            .with_animations(anim)
+            .with_interactions(interactions);
+        Some(body(&mut ctx))
     }
 
     /// Sense pointer interaction over an explicit **screen-space** `rect`,
@@ -3003,11 +3048,19 @@ impl<'a> UiContext<'a> {
     /// the user clicks the switch or presses Enter/Space while focused).
     /// Auto-advances by the toggle's intrinsic height.
     pub fn toggle(&mut self, label: &str, on: bool) -> bool {
+        self.toggle_with(Toggle::new().label(label), on)
+    }
+
+    /// Draw `toggle` as built and return the **new** on/off state, as
+    /// [`toggle`](Self::toggle) does. A toggle built with
+    /// [`Toggle::focusable`] keeps that focus id, so a caller can steer focus
+    /// to it; otherwise it gets an auto-assigned one. Auto-advances by the
+    /// toggle's intrinsic height.
+    pub fn toggle_with(&mut self, toggle: Toggle, on: bool) -> bool {
         let (input, theme) = match self.interactive_refs() {
             Some(v) => v,
             None => return on,
         };
-        let toggle = Toggle::new().label(label);
         let styles = StyleResolver::with_overlay(
             theme,
             self.style_stack.last().expect("style stack is never empty"),
@@ -3016,11 +3069,14 @@ impl<'a> UiContext<'a> {
         let world = self.place_rect(width, height);
         let inv = self.backend.list_mut().current_transform().inverse();
         let (local, local_input) = self.localize(inv, world, input);
-        let fid = self
-            .state
-            .as_mut()
-            .map(|s| s.auto_id())
-            .expect("toggle requires interactive state");
+        let fid = match toggle.focus_id() {
+            Some(id) => id,
+            None => self
+                .state
+                .as_mut()
+                .map(|s| s.auto_id())
+                .expect("toggle requires interactive state"),
+        };
         let new_state = {
             let list = self.backend.list_mut();
             let state = self
@@ -4403,6 +4459,84 @@ mod tests {
             focused.push(state.focus.focused());
         }
         assert_eq!(focused, [Some(AUTO_ID_BASE), Some(AUTO_ID_BASE + 3)]);
+    }
+
+    /// A raw widget drawn through `with_draw_context` under a translate is
+    /// clicked where it appears and joins the focus ring.
+    #[test]
+    fn a_raw_widget_drawn_in_the_context_is_clicked_where_it_appears() {
+        let theme = Theme::default();
+        let clicked = |x: f32, y: f32| {
+            after_a_frame(&theme, click_at(x, y), |ui| {
+                ui.translate(50.0, 40.0);
+                ui.with_draw_context(|ctx| {
+                    Button::new("Raw")
+                        .focusable(77)
+                        .draw(Rect::new(0.0, 0.0, 40.0, 20.0), ctx)
+                })
+                .unwrap()
+            })
+            .0
+        };
+        assert!(clicked(60.0, 50.0), "a click inside its drawn rect lands");
+        assert!(
+            !clicked(10.0, 10.0),
+            "a click inside its untranslated rect misses"
+        );
+    }
+
+    /// A caller that steers focus itself (a gamepad moving down a list) needs
+    /// ids that do not shift when an earlier widget comes or goes, so a
+    /// button or toggle built with `.focusable(id)` keeps that id.
+    #[test]
+    fn a_focusable_button_and_toggle_keep_their_own_ids() {
+        let theme = Theme::default();
+        let mut state = UiState::new();
+        let mut results = Vec::new();
+        for frame in 0..2 {
+            let mut input = InputState::default();
+            if frame == 1 {
+                input.nav.confirm = true;
+            }
+            state.begin_frame(&mut input, &theme, 0.0, &crate::KeyboardNav);
+            if frame == 1 {
+                state.focus.focus(42);
+            }
+            let mut list = DrawList::new();
+            let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
+            ui.text_button("Auto", Some(100.0), Some(30.0));
+            let clicked = ui.button(Button::new("Fixed").focusable(42), Some(100.0), Some(30.0));
+            let on = ui.toggle_with(Toggle::new().focusable(43), false);
+            drop(ui);
+            state.end_frame(&[]);
+            results.push((clicked, on, state.focus.focused()));
+        }
+        assert_eq!(results[0], (false, false, None));
+        assert_eq!(
+            results[1],
+            (true, false, Some(42)),
+            "confirm presses the focused id"
+        );
+
+        // And the toggle answers to its own id the same way.
+        let mut on = false;
+        for frame in 0..2 {
+            let mut input = InputState::default();
+            if frame == 1 {
+                input.nav.confirm = true;
+            }
+            state.begin_frame(&mut input, &theme, 0.0, &crate::KeyboardNav);
+            if frame == 1 {
+                state.focus.focus(43);
+            }
+            let mut list = DrawList::new();
+            let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
+            ui.button(Button::new("Fixed").focusable(42), Some(100.0), Some(30.0));
+            on = ui.toggle_with(Toggle::new().focusable(43), on);
+            drop(ui);
+            state.end_frame(&[]);
+        }
+        assert!(on, "confirm flips the toggle focused by its id");
     }
 
     #[test]

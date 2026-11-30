@@ -7,6 +7,17 @@ then the dated batches in the order they were written.
 
 ---
 
+## Settings window (2026-11-30, `docs/design/settings-window.md`)
+
+- [x] **Settings key capture reads the raw Escape key**, so one Escape both
+      cancelled a capture and reached anything else that takes `nav.cancel`.
+      **Done 2026-11-30.** `SettingsView` takes a listening binding's frame
+      whole: it consumes the input, clears `nav`, and claims Escape, Tab and
+      the click from focus; hosts that read input themselves check
+      `SettingsOutput::listening` / `SettingsState::listening`. Tests:
+      `escape_cancels_a_binding_without_closing`,
+      `escape_while_listening_cancels_without_closing_the_window`.
+
 ## Overlay, the default theme (2026-11-20)
 
 - [x] **P1 — Selection plate token.** Selected and highlighted rows filled

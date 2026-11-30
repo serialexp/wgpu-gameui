@@ -7,11 +7,13 @@
 //! ```
 //! Writes `test_output/menu_gallery.png`.
 
-use wgpu_gameui::layout::{Anchor, MainAlign, Positioned, Rect, Size, VStack};
+use wgpu_gameui::layout::{Anchor, Positioned, Rect, Size, VStack};
+use wgpu_gameui::{Binding, KeyCode};
 use wgpu_gameui::{
-    ArrowFocusNav, Button, DrawContext, FocusState, Image, ImageFit, InputState, KeyboardNav,
-    LayerStack, MenuList, Placement, SettingsForm, SettingsFormState, SettingsSpec, StyleResolver,
-    Theme, UiRenderer, default_values, draw_scrim, map_gamepad,
+    Button, DrawContext, FocusState, Image, ImageFit, InputState, KeyboardNav, LayerStack,
+    MenuList, Placement, Setting, SettingOption, SettingsFrame, SettingsPage, SettingsSchema,
+    SettingsSection, SettingsState, SettingsTab, SettingsValues, SettingsView, StyleResolver,
+    Theme, UiRenderer, UiState, draw_scrim,
 };
 
 const W: u32 = 640;
@@ -236,45 +238,56 @@ fn render_menu_gallery() {
     wgpu_gameui::write_png("test_output/menu_gallery.png", &pixels, (W, H))
         .expect("write menu gallery png");
     eprintln!("wrote test_output/menu_gallery.png ({W}x{H})");
-
-    let _ = map_gamepad as fn(&mut InputState, &wgpu_gameui::GamepadNav);
-    let _ = ArrowFocusNav::over(KeyboardNav);
-    let _ = MainAlign::Start;
-    let _ = map_gamepad as fn(&mut InputState, &wgpu_gameui::GamepadNav);
 }
 
-/// ---- 5. Settings form: declarative spec + values slice --------------------
-/// Drawn in its own function so the section above stays readable.
+/// ---- 5. Settings: a one-tab, one-page schema --------------------------
+/// The plain options-screen case of the settings view: no tab strip and no
+/// page list, only the page and its footer. Drawn in its own function so the
+/// section above stays readable.
 fn draw_settings_section(list: &mut wgpu_gameui::DrawList, theme: &Theme, input: &InputState) {
+    const QUALITY: &[SettingOption] = &[
+        SettingOption::new("low", "Low"),
+        SettingOption::new("medium", "Medium"),
+        SettingOption::new("high", "High"),
+    ];
+    static VIDEO: &[Setting] = &[
+        Setting::toggle("vsync", "VSync", true),
+        Setting::slider("brightness", "Brightness", 0.7, 0.0, 1.0).decimals(2),
+        Setting::choice("quality", "Quality", "medium", QUALITY),
+    ];
+    static CONTROLS: &[Setting] = &[
+        Setting::binding("jump", "Jump", Binding::Key(KeyCode::Space)),
+        Setting::action("reset", "Key bindings", "Reset all"),
+    ];
+    static SCHEMA: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
+        "options",
+        "Options",
+        &[SettingsPage::new(
+            "options",
+            "Options",
+            &[
+                SettingsSection::new("Video", VIDEO),
+                SettingsSection::new("Controls", CONTROLS),
+            ],
+        )],
+    )]);
+
     list.text(
-        wgpu_gameui::TextBlock::new("SettingsForm (spec + values slice)", 20.0, 736.0)
+        wgpu_gameui::TextBlock::new("SettingsView (one tab, one page)", 20.0, 736.0)
             .with_size(11.0)
             .with_color(150, 160, 180),
     );
-
-    let spec = SettingsSpec::new()
-        .section("Video")
-        .toggle("VSync")
-        .slider("Brightness", 0.0..=1.0)
-        .choice("Quality", &["Low", "Medium", "High"])
-        .section("Controls")
-        .binding("Jump")
-        .action("Reset to defaults");
-    let mut values = default_values(
-        &spec,
-        &[(0, true.into()), (1, 0.7.into()), (2, 1usize.into())],
-    );
-    // The binding row shows a custom capture: field 3 listening (armed last
-    // frame, grace passed) with a pad button in this frame's snapshot — the
-    // PNG shows the "press a key…" state resolving to "D-Up".
-    let mut state = SettingsFormState::new();
-    state.listening = None; // show bound labels, not the capture hint
-    let mut focus = FocusState::new();
-    focus.begin_frame(input);
-    let mut ctx = DrawContext::new(list, &mut focus, theme, input, W as f32, H as f32);
-    let rect = Rect::new(20.0, 752.0, 280.0, 220.0);
-    let out = SettingsForm::new(&spec).draw(&mut values, rect, &mut state, &mut ctx);
-    assert!(out.changed.is_empty(), "idle form writes nothing");
+    let mut values = SettingsValues::new(SCHEMA);
+    values.set("quality", "high".into());
+    let mut state = SettingsState::new();
+    let mut ui_state = UiState::new();
+    ui_state.set_screen(W as f32, H as f32);
+    let mut input = input.clone();
+    ui_state.begin_frame(&mut input, theme, 0.0, &KeyboardNav);
+    let rect = Rect::new(20.0, 752.0, 600.0, 220.0);
+    let frame = SettingsFrame::new(list, &input, &mut ui_state, theme);
+    let out = SettingsView::new(SCHEMA).draw(rect, &mut values, &mut state, frame);
+    assert!(out.changed.is_empty(), "an idle view writes nothing");
 }
 
 /// Minimal stand-in for a corner "settings" button (kept local; the point of

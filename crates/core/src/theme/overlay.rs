@@ -312,6 +312,8 @@ impl Theme {
         t.row_hover = white(0.06);
         t.row_held = white(0.1);
         t.well_deep = black(0.42);
+        t.side_fill = black(0.2);
+        t.row_rule = black(0.35);
         t.edge_hard = black(0.6);
 
         // Geometry and type: `--h-row` 34, `--key` 36, `--h-field` 34;

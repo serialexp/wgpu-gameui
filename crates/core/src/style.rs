@@ -393,6 +393,11 @@ style_keys! {
     RowHeld("row_held", Color),
     /// Deep sunken surface, e.g. an empty-state box (`--well-deep`).
     WellDeep("well_deep", Color),
+    /// A side column set a little below its panel, e.g. a settings page
+    /// list beside the page it picks.
+    SideFill("side_fill", Color),
+    /// The thin rule between stacked rows, e.g. settings under a section.
+    RowRule("row_rule", Color),
     /// Hard black edge around sunken boxes (`--edge-hard`).
     EdgeHard("edge_hard", Color),
     /// A healthy or running state: a status dot, a connected light (`--ok`).

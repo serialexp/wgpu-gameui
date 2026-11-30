@@ -377,8 +377,17 @@ impl NumberInput {
             }
         }
 
-        // 2. When not editing (or just stepped), the value owns the text.
-        if !was_focused || stepped {
+        // 2. When not editing (or just stepped), the value owns the text. So
+        //    it does while editing when the value moved since the text last
+        //    read as it: the app set it (a reset, a gamepad step), and the
+        //    field shows what it holds now rather than writing its old text
+        //    back over it. Text that does not parse yet is a mid-edit state
+        //    and is left alone.
+        let moved = was_focused
+            && self.parse_value(&ti.value).is_some_and(|shown| {
+                self.display_value(self.clamp(shown)) != self.display_value(value)
+            });
+        if !was_focused || stepped || moved {
             let formatted = self.display_value(value);
             if ti.value != formatted {
                 ti.value = formatted;
@@ -451,6 +460,15 @@ mod tests {
         let theme = Theme::default();
         let mut ctx = DrawContext::new(&mut list, focus, &theme, input, 800.0, 600.0);
         ni.draw(value, id, ti, rect, &mut ctx)
+    }
+
+    /// A frame typing `text` into the focused field. Typing goes through
+    /// the field, so the text before it still reads as the value given.
+    fn typed(text: &str) -> InputState {
+        InputState {
+            text_input: text.to_string(),
+            ..InputState::default()
+        }
     }
 
     fn rect() -> Rect {
@@ -603,13 +621,26 @@ mod tests {
         let mut ti = TextInput::new(0.0, 0.0, 96.0, 24.0);
         let mut focus = FocusState::new();
         focus.focus(0);
-        // Simulate the user having typed "999" into the focused field.
-        ti.value = "999".to_string();
-        ti.cursor_pos = 3;
-        let input = InputState::default();
+        let input = typed("999");
         let out = draw_number(&ni, 0.0, 0, &mut ti, rect(), &mut focus, &input);
         assert_eq!(out.value, 100.0, "parsed 999 clamps to max 100");
         assert_eq!(ti.value, "999", "text is NOT reformatted mid-edit");
+    }
+
+    #[test]
+    fn a_value_set_from_outside_while_focused_replaces_the_text() {
+        let ni = NumberInput::new().with_range(0.0, 100.0);
+        let mut ti = TextInput::new(0.0, 0.0, 96.0, 24.0);
+        let mut focus = FocusState::new();
+        focus.focus(0);
+        ti.value = "50".to_string();
+        ti.cursor_pos = 2;
+        let input = InputState::default();
+        // The app reset the value to 60 while the field showed 50.
+        let out = draw_number(&ni, 60.0, 0, &mut ti, rect(), &mut focus, &input);
+        assert_eq!(out.value, 60.0, "the field does not write 50 back");
+        assert!(!out.changed);
+        assert_eq!(ti.value, "60");
     }
 
     #[test]
@@ -662,9 +693,7 @@ mod tests {
         let mut ti = TextInput::new(0.0, 0.0, 96.0, 24.0);
         let mut focus = FocusState::new();
         focus.focus(0);
-        ti.value = "3.50000".to_string();
-        ti.cursor_pos = ti.value.len();
-        let mut input = InputState::default();
+        let mut input = typed("3.50000");
         input.enter_pressed = true;
         let out = draw_number(&ni, 0.0, 0, &mut ti, rect(), &mut focus, &input);
         assert_eq!(out.value, 3.5);
@@ -731,9 +760,7 @@ mod tests {
         let mut ti = TextInput::new(0.0, 0.0, 96.0, 24.0);
         let mut focus = FocusState::new();
         focus.focus(0);
-        ti.value = "09".to_string(); // user typed zero-padded value
-        ti.cursor_pos = ti.value.len();
-        let input = InputState::default();
+        let input = typed("09"); // the user types a zero-padded value
         let out = draw_number(&ni, 0.0, 0, &mut ti, rect(), &mut focus, &input);
         assert_eq!(out.value, 9.0, "default parse handles zero-padded input");
     }
@@ -746,9 +773,7 @@ mod tests {
         let mut ti = TextInput::new(0.0, 0.0, 96.0, 24.0);
         let mut focus = FocusState::new();
         focus.focus(0);
-        ti.value = "9".to_string();
-        ti.cursor_pos = ti.value.len();
-        let mut input = InputState::default();
+        let mut input = typed("9");
         input.enter_pressed = true;
         let out = draw_number(&ni, 0.0, 0, &mut ti, rect(), &mut focus, &input);
         assert_eq!(out.value, 9.0);
@@ -780,9 +805,7 @@ mod tests {
         let mut ti = TextInput::new(0.0, 0.0, 96.0, 24.0);
         let mut focus = FocusState::new();
         focus.focus(0);
-        ti.value = "3h".to_string();
-        ti.cursor_pos = ti.value.len();
-        let input = InputState::default();
+        let input = typed("3h");
         let out = draw_number(&ni, 0.0, 0, &mut ti, rect(), &mut focus, &input);
         assert_eq!(out.value, 3.0, "custom parser extracts the numeric value");
         assert_eq!(ti.value, "3h", "text is not mangled by sanitize");
