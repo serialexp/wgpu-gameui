@@ -1,6 +1,6 @@
 # Settings window
 
-**Status:** Accepted
+**Status:** In progress
 **Last updated:** 2026-11-30
 
 ## Implementation status
@@ -9,15 +9,14 @@ Tracking the gap between this design and what's on the main branch.
 
 ### Done
 
-(nothing yet)
+- [x] Tab-switch intents: `NavInput::tab_next` / `tab_prev`, filled by L1/R1 and Ctrl+Tab / Ctrl+Shift+Tab; shoulders stop cycling focus (72c05f2)
 
 ### Outstanding
 
-- [ ] Tab-switch intents: `NavInput::tab_next` / `tab_prev`, filled by L1/R1 and Ctrl+Tab / Ctrl+Shift+Tab; shoulders stop cycling focus
 - [ ] Settings schema types: tabs → pages → sections → settings, with keys, defaults, descriptions, keywords
 - [ ] Sparse value store (`SettingsValues`): only non-default values kept; changed counts per page and tab
 - [ ] Setting kinds: text, toggle, number, slider, choice (segmented), dropdown (static and caller-supplied options), key binding, action button
-- [ ] `SettingsWindow` widget: window, bottom tab strip with changed dots, page nav column, scrolling page, footer
+- [ ] `SettingsWindow` widget: window, tab strip along the top with changed dots, page nav column, scrolling page, footer
 - [ ] Per-setting changed dot, reset button, unavailable state; per-page Restore Defaults
 - [ ] Search across every tab, with results replacing the nav list
 - [ ] Custom pages: a caller hook that draws a whole page in the page area
@@ -32,7 +31,7 @@ Tracking the gap between this design and what's on the main branch.
 
 ## Why this exists
 
-agent-ui has a good Preferences window: tabs along the bottom, a list of pages on the left, sections
+agent-ui has a good Preferences window: tabs along the top, a list of pages on the left, sections
 of settings on the right, a dot on everything that differs from its default, one-click reset, and a
 search that reaches every tab. All of it lives in agent-ui's own code
 (`agent-ui/crates/desktop/src/preferences_dialog.rs`, about 1600 lines, plus the schema in
@@ -74,7 +73,7 @@ that"), with gamepad tab switching, and then moving agent-ui and cross-notifier 
 - `SettingsForm` / `SettingsSpec` / `SettingValue` in `crates/core/src/widgets/settings.rs`. Values
   are a `Vec<SettingValue>` the caller owns, indexed by field order.
 - Building blocks agent-ui's window already uses, all in gameui: `Window`/`WindowState`,
-  `DockPanel` + `DockTab::dirty()` (the bottom tab strip with dots), `SpanTabs`, `ScrollView`,
+  `DockPanel` + `DockTab::dirty()` (the tab strip with dots; `DockSide::Bottom` puts its header row at the top of the panel), `SpanTabs`, `ScrollView`,
   `SearchField`, `LayerStack::push_modal`, and `UiContext` verbs (`text_input_with`, `toggle`,
   `number_input`, `slider`, `dropdown`, `button`, `enabled_scope`).
 - Gamepad input in `crates/core/src/nav.rs`: `GamepadNav` is filled by the game, and `map_gamepad`
