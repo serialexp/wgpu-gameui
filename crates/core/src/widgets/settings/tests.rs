@@ -311,6 +311,26 @@ fn the_shoulders_switch_tabs_and_wrap() {
 }
 
 #[test]
+fn clicking_a_tab_chip_opens_its_tab() {
+    let mut h = Harness::new(SCHEMA);
+    h.idle();
+    assert!(h.state.tab_rect(2).is_none());
+    let (x, y) = centre(h.state.tab_rect(1).expect("the second chip"));
+    h.click(x, y);
+    assert_eq!(h.state.tab(), 1);
+    assert!(h.state.control_rect("input.jump").is_some());
+}
+
+#[test]
+fn clicking_the_search_field_focuses_it() {
+    let mut h = Harness::new(SCHEMA);
+    h.idle();
+    let (x, y) = centre(h.state.search_rect().expect("a search field"));
+    h.click(x, y);
+    assert_eq!(h.focused(), Some(h.state.search_id()));
+}
+
+#[test]
 fn switching_tabs_ends_a_search() {
     let mut h = Harness::new(SCHEMA);
     h.state.show_search("gamma");
@@ -511,6 +531,8 @@ fn one_tab_draws_no_strip_and_one_page_no_list() {
     let mut h = Harness::new(ONE_PAGE);
     h.idle();
     assert!(!h.state.tabs_shown());
+    assert!(h.state.tab_rect(0).is_none());
+    assert!(h.state.search_rect().is_none());
     assert!(h.state.nav_rect(0).is_none());
     assert!(h.state.control_rect("video.vsync").is_some());
     // With no page list, B asks to close straight from a setting.
@@ -859,4 +881,73 @@ fn a_search_reaches_into_custom_pages() {
     assert_eq!(hooks.drawn, [2]);
     assert!(h.state.nav_rect(0).is_some());
     assert!(h.state.nav_rect(1).is_none());
+}
+
+/// A custom page taller than the view, revealing its last row.
+struct Tall {
+    /// Whether the last row was asked into view yet.
+    revealed: bool,
+    /// Each drawn row's top, in the page's scrolled space.
+    tops: Vec<(u64, f32)>,
+}
+
+impl SettingsHooks for Tall {
+    fn plan_custom(
+        &mut self,
+        _tag: u32,
+        _query: Option<&str>,
+        _layout: &CustomLayout,
+        _list: &mut DrawList,
+    ) -> CustomPlan {
+        let rows: Vec<CustomRow> = (1..=40)
+            .map(|id| CustomRow {
+                id,
+                height: 40.0,
+                focus: None,
+            })
+            .collect();
+        CustomPlan {
+            count: rows.len(),
+            rows,
+        }
+    }
+
+    fn draw_custom(
+        &mut self,
+        _tag: u32,
+        row: &PlacedRow,
+        frame: &mut CustomFrame,
+        _ui: &mut UiContext,
+    ) {
+        if !self.revealed {
+            self.revealed = true;
+            frame.reveal(40);
+        }
+        self.tops.push((row.id, row.top));
+    }
+}
+
+#[test]
+fn the_page_scroll_maps_a_custom_row_onto_the_screen() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Tall {
+        revealed: false,
+        tops: Vec::new(),
+    };
+    let pad = GamepadNav::default();
+    assert!(h.state.show_page(&HOOKED, "servers"));
+    assert_eq!(h.state.page_scroll(), 0.0);
+    h.frame_hooked(InputState::default(), pad, &mut hooks);
+    for _ in 0..60 {
+        hooks.tops.clear();
+        h.frame_hooked(InputState::default(), pad, &mut hooks);
+    }
+    let scroll = h.state.page_scroll();
+    assert!(scroll > 0.0, "the reveal scrolled the page");
+    let (_, top) = *hooks.tops.iter().find(|(id, _)| *id == 40).expect("drawn");
+    let on_screen = top - scroll;
+    assert!(
+        on_screen > 0.0 && on_screen + 40.0 <= RECT.y + RECT.height,
+        "{on_screen}"
+    );
 }

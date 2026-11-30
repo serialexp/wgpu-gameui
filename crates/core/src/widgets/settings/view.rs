@@ -275,6 +275,7 @@ struct Placed {
     restore: Option<Rect>,
     nav: Vec<Rect>,
     tabs: bool,
+    search: Option<Rect>,
 }
 
 impl Default for SettingsState {
@@ -389,6 +390,27 @@ impl SettingsState {
     /// Whether the last frame drew the tab strip.
     pub fn tabs_shown(&self) -> bool {
         self.placed.tabs
+    }
+
+    /// Where the last frame drew tab `index`'s chip; `None` when it drew no
+    /// tab strip.
+    pub fn tab_rect(&self, index: usize) -> Option<Rect> {
+        self.placed
+            .tabs
+            .then(|| self.dock.tab_rect(index))
+            .flatten()
+    }
+
+    /// Where the last frame drew the search field; `None` when it drew no
+    /// page list.
+    pub fn search_rect(&self) -> Option<Rect> {
+        self.placed.search
+    }
+
+    /// How far the page is scrolled: a custom row's
+    /// [`PlacedRow::top`] less this is where it is on the screen.
+    pub fn page_scroll(&self) -> f32 {
+        self.scroll.offset[1]
     }
 
     fn open(&mut self, schema: &SettingsSchema, tab: usize, page: usize) {
@@ -1224,8 +1246,10 @@ impl<'v, 'a> SettingsView<'v, 'a> {
                 state.scroll.content_size = [layout.page.width, plan.content_height()];
             }
             picked = draw_nav(state, &plan, &layout, &styles, &steered, &mut ui);
+            state.placed.search = Some(layout.search);
         } else {
             state.placed.nav.clear();
+            state.placed.search = None;
         }
 
         let page = draw_page(

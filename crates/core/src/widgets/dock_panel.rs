@@ -102,6 +102,8 @@ pub struct DockPanelState {
     pub max_size: f32,
     /// Index of the active tab.
     pub active_tab: usize,
+    /// Where the last draw put each tab chip, by index.
+    tab_rects: Vec<Rect>,
 }
 
 impl DockPanelState {
@@ -113,7 +115,14 @@ impl DockPanelState {
             min_size: 100.0,
             max_size: 600.0,
             active_tab: 0,
+            tab_rects: Vec::new(),
         }
+    }
+
+    /// Where the last draw put tab `index`'s chip; `None` when it drew no
+    /// such tab.
+    pub fn tab_rect(&self, index: usize) -> Option<Rect> {
+        self.tab_rects.get(index).copied()
     }
 
     /// Set the allowed size range (builder pattern).
@@ -258,6 +267,7 @@ impl<'a> DockPanel<'a> {
         }
 
         // --- Tab buttons ---
+        state.tab_rects.clear();
         // The design sizes each tab chip to its label with the theme's
         // horizontal padding (7px in Forge), not to equal shares of the header width.
         if !self.tabs.is_empty() {
@@ -289,6 +299,7 @@ impl<'a> DockPanel<'a> {
             for (i, tab) in self.tabs.iter().enumerate() {
                 let tab_w = tab_widths[i];
                 let tab_rect = Rect::new(tx, rect.y + (tab_h - 18.0) * 0.5, tab_w, 18.0);
+                state.tab_rects.push(tab_rect);
                 let is_active = i == state.active_tab;
                 let tab_hovered =
                     tab_rect.contains(input.mouse_x, input.mouse_y) && !input.mouse_consumed;
@@ -443,6 +454,45 @@ mod tests {
             &mut ctx(&mut list, &mut focus, &theme, &input),
         );
         assert_eq!(out.tab_clicked, Some(1));
+    }
+
+    #[test]
+    fn the_state_keeps_where_each_chip_was_drawn() {
+        let theme = Theme::forge();
+        let ts = tabs();
+        let rect = Rect::new(0.0, 0.0, 300.0, 150.0);
+        let mut state = DockPanelState::new(300.0);
+        let mut list = DrawList::new();
+        let mut focus = FocusState::new();
+        let idle = InputState::default();
+        DockPanel::new(DockSide::Left, &ts).draw(
+            rect,
+            &mut state,
+            &mut ctx(&mut list, &mut focus, &theme, &idle),
+        );
+        assert!(state.tab_rect(3).is_none());
+        let last = state.tab_rect(2).expect("the third chip");
+        assert!(last.x > state.tab_rect(1).unwrap().right());
+        let input = InputState {
+            mouse_x: last.x + last.width / 2.0,
+            mouse_y: last.y + last.height / 2.0,
+            mouse_clicked: true,
+            mouse_down: true,
+            ..Default::default()
+        };
+        let out = DockPanel::new(DockSide::Left, &ts).draw(
+            rect,
+            &mut state,
+            &mut ctx(&mut list, &mut focus, &theme, &input),
+        );
+        assert_eq!(out.tab_clicked, Some(2));
+        // No tabs, no chips.
+        DockPanel::new(DockSide::Left, &[]).draw(
+            rect,
+            &mut state,
+            &mut ctx(&mut list, &mut focus, &theme, &idle),
+        );
+        assert!(state.tab_rect(0).is_none());
     }
 
     #[test]
