@@ -16,7 +16,8 @@
 //! silently forget to wire navigation. Pick one:
 //!
 //! - [`KeyboardNav`] — the default binding: arrows → directional, `Tab` /
-//!   `Shift+Tab` → next/prev, `Enter`/`Space` → confirm, `Escape` → cancel.
+//!   `Shift+Tab` → next/prev, `Ctrl+Tab` / `Ctrl+Shift+Tab` → next/prev tab,
+//!   `Enter`/`Space` → confirm, `Escape` → cancel.
 //! - A closure / `fn(&mut InputState)` — combine devices, e.g.
 //!   `|i| { map_keyboard(i); map_gamepad(i, &pad); }`.
 //! - [`ManualNav`] — a no-op: you've already set `input.nav` yourself (or you
@@ -67,10 +68,17 @@ pub struct NavInput {
     pub confirm: bool,
     /// Back out / dismiss — B / Circle or `Escape`.
     pub cancel: bool,
-    /// Focus the next widget in the ring — right shoulder or `Tab`.
+    /// Focus the next widget in the ring — `Tab`.
     pub next: bool,
-    /// Focus the previous widget in the ring — left shoulder or `Shift+Tab`.
+    /// Focus the previous widget in the ring — `Shift+Tab`.
     pub prev: bool,
+    /// Switch a tabbed widget to its next tab — right shoulder (RB / R1) or
+    /// `Ctrl+Tab`. Read by whichever tabbed widget owns the screen (a settings
+    /// window, a tab strip); focus ignores it.
+    pub tab_next: bool,
+    /// Switch a tabbed widget to its previous tab — left shoulder (LB / L1) or
+    /// `Ctrl+Shift+Tab`.
+    pub tab_prev: bool,
 }
 
 /// A game-filled snapshot of the gamepad buttons that matter for UI navigation.
@@ -94,9 +102,9 @@ pub struct GamepadNav {
     pub south: bool,
     /// East face button (B / Circle) → [`NavInput::cancel`].
     pub east: bool,
-    /// Left shoulder (LB / L1) → [`NavInput::prev`].
+    /// Left shoulder (LB / L1) → [`NavInput::tab_prev`].
     pub left_shoulder: bool,
-    /// Right shoulder (RB / R1) → [`NavInput::next`].
+    /// Right shoulder (RB / R1) → [`NavInput::tab_next`].
     pub right_shoulder: bool,
     /// Left stick pushed up (caller-deadzoned edge) → [`NavInput::up`].
     pub stick_up: bool,
@@ -119,7 +127,8 @@ pub trait NavMap {
 }
 
 /// The default keyboard binding: arrows → directional, `Tab` / `Shift+Tab` →
-/// next/prev, `Enter`/`Space` → confirm, `Escape` → cancel. See [`map_keyboard`].
+/// next/prev, `Ctrl+Tab` / `Ctrl+Shift+Tab` → next/prev tab, `Enter`/`Space` →
+/// confirm, `Escape` → cancel. See [`map_keyboard`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct KeyboardNav;
 
@@ -154,6 +163,10 @@ impl<F: Fn(&mut InputState)> NavMap for F {
 /// - `Enter` or `Space` → [`confirm`](NavInput::confirm)
 /// - `Escape` → [`cancel`](NavInput::cancel)
 /// - `Tab` → [`next`](NavInput::next), or [`prev`](NavInput::prev) with `Shift`
+/// - `Ctrl+Tab` → [`tab_next`](NavInput::tab_next), or
+///   [`tab_prev`](NavInput::tab_prev) with `Shift`. This is the Control key on
+///   every platform ([`InputState::control_down`]): on macOS Command+Tab belongs
+///   to the system, and Control+Tab is the usual tab switch there too.
 pub fn map_keyboard(input: &mut InputState) {
     input.nav.up |= input.key_up;
     input.nav.down |= input.key_down;
@@ -162,17 +175,20 @@ pub fn map_keyboard(input: &mut InputState) {
     input.nav.confirm |= input.enter_pressed || input.key_space;
     input.nav.cancel |= input.key_escape;
     if input.key_tab {
-        if input.shift_pressed {
-            input.nav.prev = true;
-        } else {
-            input.nav.next = true;
+        match (input.control_down, input.shift_pressed) {
+            (true, true) => input.nav.tab_prev = true,
+            (true, false) => input.nav.tab_next = true,
+            (false, true) => input.nav.prev = true,
+            (false, false) => input.nav.next = true,
         }
     }
 }
 
 /// Map a game-filled [`GamepadNav`] snapshot into [`InputState::nav`], OR-ing into
 /// any intents already set (so it composes with [`map_keyboard`]). D-pad and left
-/// stick both feed the directional intents.
+/// stick both feed the directional intents; the shoulders switch tabs
+/// ([`tab_prev`](NavInput::tab_prev) / [`tab_next`](NavInput::tab_next)) rather
+/// than cycle focus, as in most games' menus.
 pub fn map_gamepad(input: &mut InputState, pad: &GamepadNav) {
     input.nav.up |= pad.dpad_up || pad.stick_up;
     input.nav.down |= pad.dpad_down || pad.stick_down;
@@ -180,8 +196,8 @@ pub fn map_gamepad(input: &mut InputState, pad: &GamepadNav) {
     input.nav.right |= pad.dpad_right || pad.stick_right;
     input.nav.confirm |= pad.south;
     input.nav.cancel |= pad.east;
-    input.nav.next |= pad.right_shoulder;
-    input.nav.prev |= pad.left_shoulder;
+    input.nav.tab_next |= pad.right_shoulder;
+    input.nav.tab_prev |= pad.left_shoulder;
 }
 
 /// Compose with any other [`NavMap`] (typically [`KeyboardNav`] plus a gamepad
@@ -321,7 +337,51 @@ mod tests {
     }
 
     #[test]
-    fn gamepad_shoulders_cycle_focus() {
+    fn keyboard_ctrl_tab_switches_tabs_and_leaves_focus_alone() {
+        let mut fwd = InputState {
+            key_tab: true,
+            control_down: true,
+            ..Default::default()
+        };
+        map_keyboard(&mut fwd);
+        assert_eq!(
+            fwd.nav,
+            NavInput {
+                tab_next: true,
+                ..Default::default()
+            }
+        );
+
+        let mut back = InputState {
+            key_tab: true,
+            control_down: true,
+            shift_pressed: true,
+            ..Default::default()
+        };
+        map_keyboard(&mut back);
+        assert_eq!(
+            back.nav,
+            NavInput {
+                tab_prev: true,
+                ..Default::default()
+            }
+        );
+    }
+
+    #[test]
+    fn keyboard_command_tab_is_still_plain_tab() {
+        // `ctrl_pressed` is Command on macOS; only the Control key switches tabs.
+        let mut input = InputState {
+            key_tab: true,
+            ctrl_pressed: true,
+            ..Default::default()
+        };
+        map_keyboard(&mut input);
+        assert!(input.nav.next && !input.nav.tab_next);
+    }
+
+    #[test]
+    fn gamepad_shoulders_switch_tabs_not_focus() {
         let mut input = InputState::default();
         map_gamepad(
             &mut input,
@@ -331,8 +391,9 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert!(input.nav.prev);
-        assert!(input.nav.next);
+        assert!(input.nav.tab_prev);
+        assert!(input.nav.tab_next);
+        assert!(!input.nav.prev && !input.nav.next, "the ring doesn't move");
     }
 
     #[test]

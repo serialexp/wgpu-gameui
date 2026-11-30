@@ -878,6 +878,8 @@ fn an_open_chain_claims_the_navigation_intents_but_never_tab() {
             confirm: true,
             next: true,
             prev: true,
+            tab_next: true,
+            tab_prev: true,
         },
         ..InputState::default()
     };
@@ -893,6 +895,10 @@ fn an_open_chain_claims_the_navigation_intents_but_never_tab() {
         nav = input.nav,
     );
     assert!(input.nav.next && input.nav.prev, "a menu is not a Tab trap");
+    assert!(
+        input.nav.tab_next && input.nav.tab_prev,
+        "tab switching belongs to the tabbed widget, not the menu"
+    );
 }
 
 // ------------------------------------------------------------ chain behaviour
