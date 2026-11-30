@@ -1,7 +1,7 @@
 # Settings window
 
 **Status:** In progress
-**Last updated:** 2026-11-30
+**Last updated:** 2026-11-30 (widget landed in c1e308b)
 
 ## Implementation status
 
@@ -10,20 +10,21 @@ Tracking the gap between this design and what's on the main branch.
 ### Done
 
 - [x] Tab-switch intents: `NavInput::tab_next` / `tab_prev`, filled by L1/R1 and Ctrl+Tab / Ctrl+Shift+Tab; shoulders stop cycling focus (72c05f2)
+- [x] Settings schema types: tabs → pages → sections → settings, with keys, defaults, descriptions, keywords (`widgets/settings/schema.rs`, c1e308b)
+- [x] Sparse value store (`SettingsValues`): only non-default values kept; changed counts per page and tab (`widgets/settings/values.rs`, c1e308b)
+- [x] Setting kinds: text, toggle, number, slider, choice (segmented), dropdown (static and caller-supplied options), key binding, action button (c1e308b)
+- [x] The widget: tab strip along the top with changed dots, page nav column, scrolling page, footer (`SettingsView`), and the window around it (`SettingsWindow`) (c1e308b)
+- [x] Per-setting changed dot, reset button, unavailable state; per-page Restore Defaults (c1e308b)
+- [x] Search across every tab, with results replacing the nav list (c1e308b)
+- [x] Custom pages: caller hooks that plan and draw a page's rows in the page area, searchable and restorable (c1e308b)
+- [x] Gamepad walk-through: L1/R1 tabs, d-pad between pages, rows and reset keys, B steps back then closes (c1e308b)
+- [x] Single-tab schema hides the tab strip; a one-page schema hides the nav column (c1e308b; see the 2026-11-30 note under Goals)
+- [x] Fold `SettingsForm` into the new widget: `SettingsForm` / `SettingsSpec` / `SettingField` removed, `tests/menu_gallery.rs` moved over (c1e308b)
+- [x] Gallery entries and screenshot tests in Forge and Overlay: `widget_gallery` sections `settings/SettingsView` and `settings/SettingsWindow`, plus the one-tab case in `menu_gallery` (c1e308b)
 
 ### Outstanding
 
-- [ ] Settings schema types: tabs → pages → sections → settings, with keys, defaults, descriptions, keywords
-- [ ] Sparse value store (`SettingsValues`): only non-default values kept; changed counts per page and tab
-- [ ] Setting kinds: text, toggle, number, slider, choice (segmented), dropdown (static and caller-supplied options), key binding, action button
-- [ ] `SettingsWindow` widget: window, tab strip along the top with changed dots, page nav column, scrolling page, footer
-- [ ] Per-setting changed dot, reset button, unavailable state; per-page Restore Defaults
-- [ ] Search across every tab, with results replacing the nav list
-- [ ] Custom pages: a caller hook that draws a whole page in the page area
-- [ ] Gamepad walk-through: L1/R1 tabs, d-pad between pages and rows, B closes
-- [ ] Single-tab schema hides the tab strip; a single-page tab hides the nav column
-- [ ] Fold `SettingsForm` into the new widget: remove `SettingsForm` / `SettingsSpec` / `SettingValue`, move `tests/menu_gallery.rs` over
-- [ ] Gallery/example entry and screenshot tests (Forge and default theme)
+- [ ] Check the view's layout against agent-ui's design file ("Agent Desktop v2.dc.html"), not only against agent-ui's code; do it as part of the agent-ui migration
 - [ ] agent-ui: replace `preferences_dialog.rs` with the widget (language servers and model prices as custom pages)
 - [ ] gameui release with the widget (needs Bart's approval)
 - [ ] cross-notifier: wgpu 24 → 30 and the new gameui release
@@ -58,6 +59,10 @@ that"), with gamepad tab switching, and then moving agent-ui and cross-notifier 
 - One settings widget in the library. Today's `SettingsForm` becomes the one-tab case: a schema with a
   single tab draws no tab strip, and a tab with a single page draws no nav column (decided
   2026-11-30, open question 2).
+
+  > **2026-11-30 update:** the nav column hides only when the whole schema has one page. A one-page
+  > tab beside other tabs keeps it, because the search field lives at the top of that column and
+  > search has to stay in reach. See c1e308b.
 
 ## Non-goals
 
@@ -128,6 +133,13 @@ pub enum SettingKind {
 }
 ```
 
+> **2026-11-30 update:** shipped with a few changes (c1e308b). The types take a lifetime
+> (`SettingsSchema<'a>`) instead of requiring `'static`, and are built with `const fn`s
+> (`Setting::toggle(...)`, `.describe(...)`, `.keywords(...)`) so a schema can still be a
+> `static`. Options are `SettingOption { value, label }` rather than tuples. `DropdownDynamic` is
+> `SettingKind::DropdownFrom(tag)`. An action carries its button's caption
+> (`Setting::action(key, label, caption)`). A custom page is `SettingsPage::custom(id, label, tag)`.
+
 Agent-ui-specific fields (`unbuilt`, `kept: File | Server`) don't move. They become two caller hooks:
 
 - "is this setting unavailable, and why" draws the greyed label and caption;
@@ -139,6 +151,11 @@ Agent-ui-specific fields (`unbuilt`, `kept: File | Server`) don't move. They bec
 pub enum SettingValueRef { Text(String), Flag(bool), Number(f64), Binding(Binding) }
 pub struct SettingsValues { /* key -> value, only non-defaults */ }
 ```
+
+> **2026-11-30 update:** the value enum is `SettingValue` (`Text`, `Flag`, `Number`, `Binding`),
+> reusing the old form's name for the new type. `SettingsValues::new(schema)` keeps the schema,
+> so reads (`flag`, `text`, `number`, `binding`) need no schema argument, and `set` refuses a
+> value the schema doesn't allow. The keys `draw` reports are `&'a str` borrowed from the schema.
 
 It has `value(schema, key)`, `set` (setting a value back to its default removes it), `reset`,
 `reset_page`, `is_changed`, `changed_on(page)` and `changed_in(tab)`, plus iteration over the
@@ -155,6 +172,16 @@ theme and input, and return what changed. They keep agent-ui's layout constants 
 onto style keys so the Forge and default themes both work. There are also three entry points:
 `open`, `show_page(tab, page)` and `show_search`.
 
+> **2026-11-30 update:** shipped as two widgets (c1e308b). `SettingsView` draws the tabs, pages
+> and footer into any rect, so an app can embed it (a game's options screen). `SettingsWindow`
+> hosts a view in a resizable `Window` over a scrim, sized 760×520 by default with a 560×380
+> minimum, and closes on its close key or when the view asks to close. Both draw through a
+> `SettingsFrame` (list, input, `UiState`, theme, optional layer, optional raw `GamepadNav`); the
+> raw pad is needed because a binding listens for the pad button itself, which `map_gamepad` has
+> already turned into intents. The hooks are one trait, `SettingsHooks`, whose methods all
+> default to doing nothing. The Restore Defaults key is at least the design's 108 px, and wider
+> when the theme's text needs it (Overlay's larger type truncated the label).
+
 ### Gamepad and keyboard behaviour
 
 - `tab_next` / `tab_prev` move to the next or previous tab and wrap around. Each tab remembers its
@@ -163,6 +190,13 @@ onto style keys so the Forge and default themes both work. There are also three 
   column and the page, and change a focused slider, number or choice.
 - A presses the focused control, and on a nav row it opens that page. B closes an open dropdown
   first, then the window.
+
+> **2026-11-30 update:** as built (c1e308b), right from a changed setting's control also reaches
+> its reset key. B in the page steps back to the page list first, and only B on the list asks to
+> close. A binding waiting for a key takes the whole frame: any key or pad button becomes the
+> binding, including B, and only Escape cancels. The view claims that Escape so it neither closes
+> the window nor blurs focus. While focused, a `NumberInput` now takes a value changed from outside
+> (a pad step or a reset) instead of keeping its stale text.
 
 ## Phasing
 
@@ -215,7 +249,8 @@ onto style keys so the Forge and default themes both work. There are also three 
 - `agent-ui/crates/desktop/src/preferences_dialog.rs`: the window being promoted
 - `agent-ui/crates/desktop/src/preferences.rs`: its schema and sparse value store
 - `agent-ui/docs/design/design-parity.md`: notes that the Preferences window matches its design
-- `crates/core/src/widgets/settings.rs`: the existing `SettingsForm`
+- `crates/core/src/widgets/settings.rs`: the old `SettingsForm` (removed in c1e308b)
+- `crates/core/src/widgets/settings/`: the schema, values, view and window that replaced it
 - `crates/core/src/nav.rs`: navigation intents and the gamepad mapping
 - `crates/core/src/widgets/dock_panel.rs`: the tab strip with changed dots
 - `cross-notifier/bin/daemon/src/settings.rs`: the cross-notifier form this replaces
