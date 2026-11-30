@@ -750,6 +750,8 @@ struct Recorder {
     drawn: Vec<u64>,
     /// The custom pages restored.
     restored: Vec<u32>,
+    /// Where each section strip a custom row drew ended, and its edges.
+    strips: Vec<(f32, f32, f32)>,
 }
 
 impl SettingsHooks for Recorder {
@@ -806,10 +808,20 @@ impl SettingsHooks for Recorder {
         &mut self,
         _tag: u32,
         row: &PlacedRow,
-        _frame: &mut CustomFrame,
-        _ui: &mut UiContext,
+        frame: &mut CustomFrame,
+        ui: &mut UiContext,
     ) {
         self.drawn.push(row.id);
+        if row.id == 1 {
+            let end = settings_section(
+                "Servers",
+                (frame.left, frame.right),
+                row.top,
+                ui.list(),
+                frame.styles,
+            );
+            self.strips.push((frame.left, end, frame.right));
+        }
     }
 }
 
@@ -862,6 +874,11 @@ fn a_custom_page_draws_its_rows_and_restores_through_the_hooks() {
     assert!(h.state.show_page(&HOOKED, "servers"));
     h.frame_hooked(InputState::default(), pad, &mut hooks);
     assert_eq!(hooks.drawn, [1, 2]);
+    // A row titles its own section as the view titles its sections.
+    let [(left, end, right)] = hooks.strips[..] else {
+        panic!("one strip: {:?}", hooks.strips);
+    };
+    assert!(left < end && end < right, "{left} {end} {right}");
     let restore = h.state.restore_rect().expect("a restore key");
     // Nothing changed yet: the key is there but does nothing.
     let (x, y) = centre(restore);

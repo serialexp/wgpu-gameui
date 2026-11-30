@@ -11,8 +11,9 @@ pub use schema::{
 };
 pub use values::{SettingValue, SettingsValues};
 pub use view::{
-    CustomFrame, CustomLayout, CustomPlan, CustomRow, PlacedRow, SettingsFrame, SettingsHooks,
-    SettingsOutput, SettingsState, SettingsView,
+    CustomFrame, CustomLayout, CustomPlan, CustomRow, PlacedRow, SETTINGS_SECTION_H,
+    SETTINGS_SECTION_TOP, SettingsFrame, SettingsHooks, SettingsOutput, SettingsState,
+    SettingsView, settings_section,
 };
 pub use window::{
     SETTINGS_WINDOW_MIN_SIZE, SETTINGS_WINDOW_SIZE, SettingsWindow, SettingsWindowState,

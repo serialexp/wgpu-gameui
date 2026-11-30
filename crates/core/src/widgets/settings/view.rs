@@ -224,6 +224,8 @@ pub struct CustomFrame<'c> {
     pub pointer: &'c InputState,
     /// Every custom row drawn this frame.
     pub rows: &'c [PlacedRow],
+    /// The theme's styles.
+    pub styles: &'c StyleResolver<'c>,
     show_page: Option<String>,
     reveal: Option<u64>,
 }
@@ -2151,20 +2153,12 @@ fn draw_page<'a>(
                     draw_section(title, None, (left, right), top, ui.list(), styles);
                 }
                 Item::Crumb(tab, page) => {
-                    let tab = (schema.tabs.len() > 1).then_some(tab.label);
-                    match tab {
-                        Some(tab) => draw_section(
-                            tab,
-                            Some(page.label),
-                            (left, right),
-                            top,
-                            ui.list(),
-                            styles,
-                        ),
-                        None => {
-                            draw_section(page.label, None, (left, right), top, ui.list(), styles)
-                        }
-                    }
+                    // One tab needs no naming: the crumb is the page alone.
+                    let (title, page) = match schema.tabs.len() > 1 {
+                        true => (tab.label, Some(page.label)),
+                        false => (page.label, None),
+                    };
+                    draw_section(title, page, (left, right), top, ui.list(), styles);
                 }
                 Item::Setting(place, setting) => {
                     let y = top + ROW_PAD_Y;
@@ -2218,6 +2212,7 @@ fn draw_page<'a>(
                         input: &page_input,
                         pointer: &pointer,
                         rows: &placed,
+                        styles,
                         show_page: None,
                         reveal: None,
                     };
@@ -2236,6 +2231,7 @@ fn draw_page<'a>(
                 input: &page_input,
                 pointer: &pointer,
                 rows: &placed,
+                styles,
                 show_page: None,
                 reveal: None,
             };
@@ -2304,8 +2300,28 @@ fn draw_header(
     clicked
 }
 
+/// How tall a section's title strip is ([`settings_section`]).
+pub const SETTINGS_SECTION_H: f32 = SECTION_H;
+/// The space the view leaves above a section's title strip.
+pub const SETTINGS_SECTION_TOP: f32 = SECTION_TOP;
+
+/// A section's title strip, as the view draws one, for a custom page's own
+/// sections: `title` in small mono capitals between `left` and `right`, over
+/// a hairline, in a strip [`SETTINGS_SECTION_H`] tall from `top`. Returns
+/// where the title ends, for a count after it.
+pub fn settings_section(
+    title: &str,
+    (left, right): (f32, f32),
+    top: f32,
+    list: &mut DrawList,
+    styles: &StyleResolver,
+) -> f32 {
+    draw_section(title, None, (left, right), top, list, styles)
+}
+
 /// A section's title strip between `left` and `right`: small mono capitals
-/// over a hairline. A search's crumb adds the page after the tab.
+/// over a hairline. A search's crumb adds the page after the tab. Returns
+/// where the title ends.
 fn draw_section(
     title: &str,
     page: Option<&str>,
@@ -2313,7 +2329,7 @@ fn draw_section(
     top: f32,
     list: &mut DrawList,
     styles: &StyleResolver,
-) {
+) -> f32 {
     let size = styles.text_size(TextSize::Caption);
     let y = top + (SECTION_H - size * 1.25) / 2.0;
     let mut x = left;
@@ -2338,6 +2354,7 @@ fn draw_section(
         1.0,
         styles.color(StyleKey::RowRule),
     );
+    x
 }
 
 /// Nothing matched: the pane says so where the settings would be.
