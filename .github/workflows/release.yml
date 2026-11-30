@@ -46,7 +46,19 @@ jobs:
           # API with this forge's token, which it rejects ("Bad credentials").
           node-version: '24'
 
+      # On a release commit just-release switches to publishing, which is
+      # publish.yml's job (this one has no cargo or registry token). The `if`
+      # above can't always see it: Gothab leaves `head_commit` empty when the
+      # pushed commit was already on another branch.
+      - name: Skip a release commit
+        id: head
+        run: |
+          if git log -1 --format=%s | grep -Eq '^(release: [0-9]+\.[0-9]+\.[0-9]+|Merge .*release/)'; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create or update the release PR
+        if: steps.head.outputs.release != 'true'
         run: npx just-release
         env:
           CI: 1

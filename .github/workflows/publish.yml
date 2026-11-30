@@ -2,12 +2,21 @@ name: Publish
 
 # Runs only when a release PR from release.yml lands on main. just-release then
 # runs `cargo publish` and cuts the matching GitHub release + vX.Y.Z tag.
+#
+# Run it by hand with the release commit's SHA when the push didn't start it:
+# Gothab leaves `head_commit` empty when the pushed commit was already on
+# another branch (main fast-forwarded to the release branch), so the guard
+# below can't see the release commit.
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      ref:
+        description: 'The `release: X.Y.Z` commit to publish (a SHA).'
+        required: true
 
 permissions:
   contents: write
@@ -17,10 +26,20 @@ jobs:
     runs-on: ubuntu-latest
     # The mirror image of release.yml's guard: run *only* for the release commit.
     if: >-
+      github.event_name == 'workflow_dispatch' ||
       startsWith(github.event.head_commit.message, 'release:') ||
       (startsWith(github.event.head_commit.message, 'Merge') && contains(github.event.head_commit.message, 'release/'))
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.ref || github.sha }}
+
+      # just-release publishes only when HEAD is a release commit (or the merge
+      # of one); on anything else it would open a release PR instead. Refuse a
+      # hand run on one.
+      - name: HEAD is a release commit
+        run: |
+          git log -1 --format=%s | grep -Eq '^(release: [0-9]+\.[0-9]+\.[0-9]+|Merge .*release/)'
 
       - uses: dtolnay/rust-toolchain@stable
         with:
