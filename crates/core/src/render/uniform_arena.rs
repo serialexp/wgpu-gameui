@@ -60,9 +60,9 @@ impl UniformArena {
         // up to the alignment satisfies both. Taking `max(slot_size, alignment)`
         // instead would stride 80-byte uniforms by 80 on a 32-byte-aligned device,
         // and a dynamic offset of 80 is invalid (80 % 32 != 0).
-        let alignment =
-            (slot_size.div_ceil(device.limits().min_uniform_buffer_offset_alignment as u64))
-                * (device.limits().min_uniform_buffer_offset_alignment as u64).max(1);
+        let alignment = (slot_size
+            .div_ceil(device.limits().min_uniform_buffer_offset_alignment as u64))
+            * (device.limits().min_uniform_buffer_offset_alignment as u64).max(1);
         // Start at four slots: enough for the common frame, small enough to not care.
         let capacity = alignment * 4;
         let buffer = Self::make_buffer(device, label, capacity);
