@@ -32,7 +32,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.inputs.ref || github.sha }}
+          fetch-depth: 0
+
+      # Gothab's checkout ignores `with: ref` and always checks out the commit
+      # that triggered the run, so a hand run switches to the requested commit
+      # itself. The input goes through env, never into the script text.
+      - name: Check out the requested release commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REF: ${{ github.event.inputs.ref }}
+        run: |
+          git cat-file -e "$REF^{commit}" 2>/dev/null || git fetch origin "$REF"
+          git checkout --detach "$REF"
+          git log -1 --oneline
 
       # just-release publishes only when HEAD is a release commit (or the merge
       # of one); on anything else it would open a release PR instead. Refuse a
