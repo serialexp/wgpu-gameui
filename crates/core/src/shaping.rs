@@ -336,6 +336,10 @@ pub(crate) struct LayoutSpec<'a> {
     /// ellipsized block's, kept by [`natural`](Self::natural) so it measures
     /// and is cut as the one line it draws.
     pub single_line: bool,
+    /// The most lines it shows, the last ending in a '…' when text is cut
+    /// ([`TextBlock::max_lines`]). Applies only where it is wrapped text
+    /// ([`clamp`](Self::clamp)).
+    pub max_lines: Option<u32>,
 }
 
 impl<'a> LayoutSpec<'a> {
@@ -357,6 +361,7 @@ impl<'a> LayoutSpec<'a> {
             vertical: block.vertical,
             ellipsize: block.ellipsize,
             single_line: block.ellipsize && !block.vertical,
+            max_lines: block.max_lines,
         }
     }
 
@@ -379,12 +384,31 @@ impl<'a> LayoutSpec<'a> {
             vertical: false,
             ellipsize: false,
             single_line: false,
+            max_lines: None,
         }
     }
 
     /// The width an ellipsized line is cut to, if this spec cuts one.
     fn cut_width(&self) -> Option<f32> {
         self.max_width.filter(|_| self.ellipsize && !self.vertical)
+    }
+
+    /// The most lines it shows, if it clamps them: only text that is laid
+    /// out in lines, neither ellipsized (one line already) nor vertical.
+    /// `0` is one line.
+    fn clamp(&self) -> Option<usize> {
+        self.max_lines
+            .filter(|_| !self.ellipsize && !self.vertical)
+            .map(|lines| lines.max(1) as usize)
+    }
+
+    /// The text laid out with all its lines, as it would be without a
+    /// clamp: where a clamped text's cut is read from.
+    fn unclamped(&self) -> Self {
+        Self {
+            max_lines: None,
+            ..*self
+        }
     }
 
     /// The text laid out unwrapped, as it would be without an ellipsis: what
@@ -394,7 +418,17 @@ impl<'a> LayoutSpec<'a> {
             ellipsize: false,
             max_width: None,
             align: TextAlign::Start,
+            max_lines: None,
             ..*self
+        }
+    }
+
+    /// The spec the '…' that ends a cut text is measured in: its face, not
+    /// one of its ranges', unwrapped.
+    fn mark(&self) -> Self {
+        Self {
+            faces: &[],
+            ..self.natural()
         }
     }
 
@@ -422,6 +456,7 @@ impl<'a> LayoutSpec<'a> {
             // Vertical text is never cut, so its layout doesn't depend on it.
             ellipsize: self.ellipsize && !self.vertical,
             single_line: self.single_line && !self.vertical,
+            max_lines: self.clamp().map(|lines| lines as u32),
         }
     }
 
@@ -452,6 +487,9 @@ struct LayoutKey {
     vertical: bool,
     ellipsize: bool,
     single_line: bool,
+    /// Only where it clamps ([`LayoutSpec::clamp`]), so a clamp that doesn't
+    /// apply shares the unclamped layout.
+    max_lines: Option<u32>,
 }
 
 /// A hash of `faces` for [`LayoutKey`]: `0` when there are none, so plain
@@ -531,6 +569,7 @@ pub(crate) struct ShapedLine {
 
 /// A laid-out string: its glyphs, including outline-less ones such as spaces,
 /// and the size layout reserves for it.
+#[derive(Clone)]
 pub(crate) struct ShapedLayout {
     pub glyphs: Vec<ShapedGlyph>,
     /// The lines, top to bottom, including empty ones.
@@ -676,9 +715,10 @@ impl LayoutCache {
             self.hits += 1;
             slot
         } else {
-            let layout = match spec.cut_width() {
-                Some(max_width) => self.ellipsized(spec, content, max_width, font_system),
-                None => {
+            let layout = match (spec.cut_width(), spec.clamp()) {
+                (Some(max_width), _) => self.ellipsized(spec, content, max_width, font_system),
+                (None, Some(lines)) => self.clamped(spec, content, lines, font_system),
+                (None, None) => {
                     // Counted where shaping happens, so a layout built from
                     // kept paragraphs alone shapes nothing.
                     let before = crate::text::shaping_passes();
@@ -802,20 +842,47 @@ impl LayoutCache {
             return None;
         }
         let natural = spec.natural();
-        // The ellipsis is in the block's face, not one of its ranges'.
-        let mark = LayoutSpec {
-            faces: &[],
-            ..natural
-        };
         if self.get_or_shape(&natural, content, font_system).size.0 <= max_width {
             return None;
         }
-        let budget = max_width - self.get_or_shape(&mark, "…", font_system).size.0;
+        let budget = max_width - self.ellipsis_width(spec, font_system);
         if budget <= 0.0 {
             return Some(0);
         }
         let whole = self.get_or_shape(&natural, content, font_system);
         Some(ellipsis::cut(whole, content, budget))
+    }
+
+    /// The width of the '…' that ends a text cut under `spec`, kept.
+    fn ellipsis_width(&mut self, spec: &LayoutSpec<'_>, font_system: &mut FontSystem) -> f32 {
+        self.get_or_shape(&spec.mark(), "…", font_system).size.0
+    }
+
+    /// `content` laid out under `spec`, clamped to `lines` lines.
+    ///
+    /// Laid out whole first ([`LayoutSpec::unclamped`], kept, as measuring
+    /// the text without its clamp looks it up): when that has no more lines
+    /// than the clamp allows it is the layout, else the last line allowed is
+    /// cut where [`ellipsis::clamp`] says and the cut shaped, so the glyphs
+    /// at the cut are exact.
+    fn clamped(
+        &mut self,
+        spec: &LayoutSpec<'_>,
+        content: &str,
+        lines: usize,
+        font_system: &mut FontSystem,
+    ) -> ShapedLayout {
+        let whole = spec.unclamped();
+        let width = spec.max_width.unwrap_or(f32::INFINITY);
+        let budget = width - self.ellipsis_width(spec, font_system);
+        let layout = self.get_or_shape(&whole, content, font_system);
+        let Some(cut) = ellipsis::clamp(layout, content, lines, budget) else {
+            return layout.clone();
+        };
+        let before = crate::text::shaping_passes();
+        let layout = shape_cut_layout(font_system, &whole, content, Some(cut));
+        self.shaped += crate::text::shaping_passes() - before;
+        layout
     }
 
     /// `content` laid out under `spec` from the paragraphs of the long layout

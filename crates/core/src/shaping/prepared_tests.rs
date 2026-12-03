@@ -606,3 +606,37 @@ fn an_edit_to_a_100_kb_text_shapes_one_paragraph() {
             .sum::<usize>()
     );
 }
+
+/// A clamped text laid out from a prepared text is what the cache gives,
+/// cut or not, and measures as the lines it draws.
+#[test]
+fn a_clamped_text_lays_out_and_measures_as_the_cache_gives_it() {
+    let fonts = shared_font_system();
+    let mut measurer = TextMeasurer::with_font_system(fonts.clone());
+    for content in CONTENTS {
+        let base = TextBlock::new(*content, 0.0, 0.0).with_size(16.0);
+        let mut prepared = measurer.prepare(&base);
+        for lines in [1, 2, 3] {
+            for width in [80.0, 123.25, 1.0e6] {
+                let block = base.clone().with_max_width(width).with_max_lines(lines);
+                let what = format!("{content:?} {lines} lines at {width}");
+                warm_ellipsis(&fonts, &block);
+                let drawn = prepared.layout(&mut measurer, &block);
+                let measured = prepared.measure(&mut measurer, &block);
+                assert_exact(drawn.layout(), &cached(&fonts, &block), &what);
+                assert!(drawn.layout().lines.len() <= lines as usize, "{what}");
+                let want = TextMeasurer::with_font_system(fonts.clone()).measure_block(&block);
+                assert_eq!(
+                    (measured.0.to_bits(), measured.1.to_bits()),
+                    (want.0.to_bits(), want.1.to_bits()),
+                    "{what}: measured {measured:?} against {want:?}"
+                );
+                assert_eq!(
+                    (want.0.to_bits(), want.1.to_bits()),
+                    (drawn.size().0.to_bits(), drawn.size().1.to_bits()),
+                    "{what}: measured as drawn"
+                );
+            }
+        }
+    }
+}

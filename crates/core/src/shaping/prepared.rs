@@ -92,7 +92,8 @@ impl ShapingKey {
 ///
 /// An ellipsized line that has to be cut is shaped afresh as its shown
 /// bytes and a '…', as the shared cache does, so the glyphs at the cut are
-/// exact; one that fits is laid out from the kept shaping.
+/// exact; one that fits is laid out from the kept shaping. So is a text
+/// clamped to fewer lines than it wraps to ([`TextBlock::max_lines`]).
 ///
 /// It keeps its last two layouts and the last two sizes it measured, so
 /// asking again for the measured size or the drawn layout lays nothing out.
@@ -246,7 +247,13 @@ impl PreparedText {
             return (0.0, block.line_height);
         }
         let mut shared = measurer.shared();
-        self.size_at(&mut shared, &measured_spec(block), &content)
+        let spec = measured_spec(block);
+        match spec.clamp() {
+            // A clamped text measures as the lines it draws, which only its
+            // cut layout knows.
+            Some(lines) => self.clamped(&mut shared, &spec, &content, lines).size(),
+            None => self.size_at(&mut shared, &spec, &content),
+        }
     }
 
     /// `content`'s size laid out under `spec` from the kept shaping: a kept
@@ -290,9 +297,10 @@ impl PreparedText {
         let content = drawn_content(block);
         let mut shared = measurer.shared();
         let spec = LayoutSpec::of_block(block);
-        match spec.cut_width() {
-            Some(max_width) => self.ellipsized(&mut shared, &spec, &content, max_width),
-            None => self.layout_at(&mut shared, &spec, &content),
+        match (spec.cut_width(), spec.clamp()) {
+            (Some(max_width), _) => self.ellipsized(&mut shared, &spec, &content, max_width),
+            (None, Some(lines)) => self.clamped(&mut shared, &spec, &content, lines),
+            (None, None) => self.layout_at(&mut shared, &spec, &content),
         }
     }
 
@@ -371,13 +379,8 @@ impl PreparedText {
         if let Some(kept) = self.kept(&key) {
             return kept;
         }
-        // The ellipsis is in the block's face, not one of its ranges', and
-        // its width is the cache's, as the cache's own cut reads it.
-        let mark = LayoutSpec {
-            faces: &[],
-            ..spec.natural()
-        };
-        let budget = max_width - shared.layout(&mark, "…").size.0;
+        // The ellipsis's width is the cache's, as the cache's own cut reads it.
+        let budget = max_width - shared.layout(&spec.mark(), "…").size.0;
         let cut = if budget <= 0.0 {
             0
         } else {
@@ -386,6 +389,39 @@ impl PreparedText {
         let before = crate::text::shaping_passes();
         let layout = shape_cut_layout(&mut shared.font_system, spec, content, Some(cut));
         shared.layouts.shaped += crate::text::shaping_passes() - before;
+        let layout = PreparedLayout::new(layout, key, self.content.clone(), self.fonts);
+        self.keep(layout)
+    }
+
+    /// A wrapped text clamped to `lines` lines: laid out whole from the kept
+    /// shaping, and, when that has more lines, cut where the shared cache
+    /// would cut it and the cut shaped as the cache shapes it.
+    fn clamped(
+        &mut self,
+        shared: &mut SharedFontSystem,
+        spec: &LayoutSpec<'_>,
+        content: &TextContent,
+        lines: usize,
+    ) -> PreparedLayout {
+        let whole_spec = spec.unclamped();
+        let whole = self.layout_at(shared, &whole_spec, content);
+        let key = spec.key();
+        if let Some(kept) = self.kept(&key) {
+            return kept;
+        }
+        let width = spec.max_width.unwrap_or(f32::INFINITY);
+        // The ellipsis's width is the cache's, as the cache's own cut reads it.
+        let budget = width - shared.layout(&spec.mark(), "…").size.0;
+        let layout = match ellipsis::clamp(whole.layout(), content, lines, budget) {
+            None => whole.layout().clone(),
+            Some(cut) => {
+                let before = crate::text::shaping_passes();
+                let layout =
+                    shape_cut_layout(&mut shared.font_system, &whole_spec, content, Some(cut));
+                shared.layouts.shaped += crate::text::shaping_passes() - before;
+                layout
+            }
+        };
         let layout = PreparedLayout::new(layout, key, self.content.clone(), self.fonts);
         self.keep(layout)
     }

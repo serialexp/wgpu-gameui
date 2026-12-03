@@ -114,6 +114,7 @@ struct DrawnBlock {
     direction: TextDirection,
     vertical: bool,
     ellipsize: bool,
+    max_lines: Option<u32>,
     /// The layout it was drawn with, when it was prepared.
     prepared: Option<crate::PreparedLayout>,
 }
@@ -139,6 +140,7 @@ impl DrawnBlock {
             direction: block.direction,
             vertical: block.vertical,
             ellipsize: block.ellipsize,
+            max_lines: block.max_lines,
             prepared: block.prepared.clone(),
         }
     }
@@ -163,6 +165,7 @@ impl DrawnBlock {
         self.direction = block.direction;
         self.vertical = block.vertical;
         self.ellipsize = block.ellipsize;
+        self.max_lines = block.max_lines;
         self.prepared.clone_from(&block.prepared);
     }
 
@@ -184,6 +187,7 @@ impl DrawnBlock {
             vertical: self.vertical,
             ellipsize: self.ellipsize,
             single_line: self.ellipsize && !self.vertical,
+            max_lines: self.max_lines,
         }
     }
 }

@@ -2,7 +2,7 @@
 
 Status: complete — Phases 0–5 landed, follow-ups on changed texts, on text without a width and on edits to long texts (one long paragraph through a cosmic-text fork)
 Owner: Bart
-Last updated: 2026-11-13
+Last updated: 2026-12-03
 
 ## Implementation status
 
@@ -322,6 +322,20 @@ today there are two. Otherwise the cut is read from that layout's advances
 (the same glyphs as the unwrapped one, unwrapped, the same advances) and the
 cut line shaped, two shapes as today. An empty text, or a width that is not
 positive and finite, takes the paths it takes today.
+
+> **2026-12-03 update:** a wrapped block can now be clamped to a number of
+> lines (`TextBlock::max_lines`, `with_max_lines`), the last ending in a `…`.
+> Both the cache (`LayoutCache::clamped`) and a prepared text
+> (`PreparedText::clamped`) lay the text out whole first, under the spec
+> without the clamp, and keep that layout. When it has no more lines than
+> the clamp allows, that layout is the clamped one. Otherwise the cut is read
+> from the glyphs of the last line allowed against the cached `…`
+> (`ellipsis::clamp`), and the cut text is shaped wrapped through
+> `shape_cut_layout`. A clamped block measures as the lines it draws, so a
+> prepared text reads its clamped size from that layout instead of the
+> buffer's run totals. The clamp is part of the layout key only where it
+> applies: not to an ellipsized block, which is one line already, and not to
+> vertical text.
 
 ## Where a recorded block's layout is looked up (Phase 2)
 

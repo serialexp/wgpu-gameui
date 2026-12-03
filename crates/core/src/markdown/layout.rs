@@ -60,7 +60,8 @@ struct Placed {
 }
 
 enum Op {
-    Text(TextBlock),
+    // Boxed: a block is far larger than the other ops.
+    Text(Box<TextBlock>),
     Fill { color: [f32; 4], radius: f32 },
     Outline { color: [f32; 4], radius: f32 },
     Gradient { top: [f32; 4], bottom: [f32; 4] },
@@ -151,7 +152,7 @@ impl MarkdownLayout {
             if hidden(list, rect) {
                 continue;
             }
-            let mut block = block.clone();
+            let mut block = TextBlock::clone(block);
             if let Some(key) = key {
                 block = block.selectable(key);
             }
@@ -392,7 +393,7 @@ impl Lay<'_> {
         let block = TextBlock { x, y, ..block };
         let decorations = self.decorate(&block, inline);
         let (w, h) = decorations.size;
-        self.push(Op::Text(block), Rect::new(x, y, w.max(width), h));
+        self.push(Op::Text(Box::new(block)), Rect::new(x, y, w.max(width), h));
         for strike in decorations.strikes {
             let line = Rect::new(
                 x + strike.x,
@@ -549,7 +550,7 @@ impl Lay<'_> {
             well,
         );
         self.push(
-            Op::Text(block),
+            Op::Text(Box::new(block)),
             Rect::new(x + pad_x, y + pad_y, width, text_h),
         );
         self.push(
@@ -613,7 +614,10 @@ impl Lay<'_> {
             }
             let marker = TextBlock { y: at, ..marker }.with_max_width(indent - gap);
             let marker_h = self.size(&marker).1;
-            self.push(Op::Text(marker), Rect::new(x, at, indent, marker_h));
+            self.push(
+                Op::Text(Box::new(marker)),
+                Rect::new(x, at, indent, marker_h),
+            );
             let height = self.blocks(
                 &item.blocks,
                 x + indent,

@@ -3661,6 +3661,13 @@ pub struct TextBlock {
     /// the block is one line tall whatever it holds. When `false` (default)
     /// the block wraps at `max_width`.
     pub ellipsize: bool,
+    /// The most lines a wrapped block shows (default `None`: all of them).
+    /// Text past the last one is cut and the last line ends in a `'…'`
+    /// within `max_width`; the block measures as the lines it shows. Does
+    /// not apply to an [`ellipsize`](Self::ellipsize) block, which is one
+    /// line already, or to [`vertical`](Self::vertical) text. `Some(0)` is
+    /// one line. See [`with_max_lines`](Self::with_max_lines).
+    pub max_lines: Option<u32>,
     /// Font weight selector (default [`Weight::NORMAL`]). Picks the matching face
     /// (e.g. [`Weight::BOLD`]) from the block's family during shaping; cosmic-text
     /// selects a real face and does **not** synthesize faux-bold when absent.
@@ -3731,6 +3738,7 @@ impl TextBlock {
             align: TextAlign::default(),
             direction: TextDirection::default(),
             ellipsize: false,
+            max_lines: None,
             weight: Weight::NORMAL,
             style: Style::Normal,
             figures: Figures::Default,
@@ -3903,6 +3911,15 @@ impl TextBlock {
     /// box's inner width).
     pub fn with_ellipsis(mut self) -> Self {
         self.ellipsize = true;
+        self
+    }
+
+    /// Show at most `lines` wrapped lines: text past them is cut and the
+    /// last line ends in a `'…'` within [`Self::max_width`], so a clamped
+    /// paragraph never hides text without saying so. The block measures as
+    /// the lines it shows. `0` is one line.
+    pub fn with_max_lines(mut self, lines: u32) -> Self {
+        self.max_lines = Some(lines);
         self
     }
 
@@ -5304,6 +5321,33 @@ mod tests {
     fn with_ellipsis_is_opt_in() {
         assert!(!TextBlock::new("x", 0.0, 0.0).ellipsize);
         assert!(TextBlock::new("x", 0.0, 0.0).with_ellipsis().ellipsize);
+    }
+
+    #[test]
+    fn a_clamped_block_measures_as_the_lines_it_shows() {
+        let mut measurer = TextMeasurer::new();
+        let text = "a paragraph long enough to wrap onto several lines at the \
+                    narrow width this block is given, and then some more";
+        let block = TextBlock::new(text, 0.0, 0.0)
+            .with_size(14.0)
+            .with_max_width(120.0);
+        assert_eq!(block.max_lines, None, "unclamped by default");
+        let whole = measurer.measure_block(&block);
+        assert!(
+            whole.1 > block.line_height * 2.5,
+            "{whole:?} wraps past two lines"
+        );
+        let clamped = measurer.measure_block(&block.clone().with_max_lines(2));
+        assert!(
+            (clamped.1 - block.line_height * 2.0).abs() < 0.01,
+            "{clamped:?}: two lines"
+        );
+        assert!(clamped.0 <= 120.0);
+        let one = measurer.measure_block(&block.clone().with_max_lines(0));
+        assert!(
+            (one.1 - block.line_height).abs() < 0.01,
+            "{one:?}: 0 is one line"
+        );
     }
 
     #[test]

@@ -202,3 +202,150 @@ fn a_right_to_left_label_keeps_the_start_of_its_text() {
         );
     }
 }
+
+// Wrapped text clamped to a number of lines.
+
+const PARAGRAPH: &str = "a message long enough to wrap onto many lines at the width it is \
+     given here, so a clamp to two of them has to cut it and end it in an ellipsis";
+
+fn clamped(max_width: f32, lines: u32) -> LayoutSpec<'static> {
+    LayoutSpec {
+        max_lines: Some(lines),
+        ..LayoutSpec::plain(14.0, Some(max_width))
+    }
+}
+
+/// The glyphs a layout shows of the content, in order, as text.
+fn shown_text(layout: &ShapedLayout, content: &str) -> String {
+    content[..layout.shown as usize].to_owned()
+}
+
+#[test]
+fn a_clamped_text_that_fits_is_laid_out_as_it_is() {
+    let handle = shared_font_system();
+    let mut shared = handle.lock().unwrap();
+    let text = "short";
+    let want = {
+        let l = shared.layout(&LayoutSpec::plain(14.0, Some(200.0)), text);
+        (l.glyphs.len(), l.lines.len(), l.shown, l.size)
+    };
+    let got = shared.layout(&clamped(200.0, 2), text);
+    assert_eq!(
+        (got.glyphs.len(), got.lines.len(), got.shown, got.size),
+        want
+    );
+}
+
+#[test]
+fn a_text_of_exactly_its_lines_is_not_cut() {
+    let handle = shared_font_system();
+    let mut shared = handle.lock().unwrap();
+    let text = "first line\nsecond line";
+    let got = shared.layout(&clamped(400.0, 2), text);
+    assert_eq!(got.lines.len(), 2);
+    assert_eq!(got.shown as usize, text.len());
+}
+
+#[test]
+fn a_clamped_text_is_cut_to_its_lines_and_ends_in_an_ellipsis() {
+    let handle = shared_font_system();
+    let mut shared = handle.lock().unwrap();
+    let whole = shared.layout(&LayoutSpec::plain(14.0, Some(160.0)), PARAGRAPH);
+    let (whole_lines, line_height) = (whole.lines.len(), whole.lines[0].height);
+    assert!(whole_lines > 2, "the text wraps to {whole_lines} lines");
+    for lines in [1, 2, 3] {
+        let layout = shared.layout(&clamped(160.0, lines), PARAGRAPH);
+        let shown = layout.shown as usize;
+        assert_eq!(layout.lines.len(), lines as usize, "{lines}: line count");
+        assert!(
+            0 < shown && shown < PARAGRAPH.len(),
+            "{lines}: cut at {shown}"
+        );
+        assert!(layout.size.0 <= 160.0, "{lines}: {} wide", layout.size.0);
+        assert!(
+            (layout.size.1 - line_height * lines as f32).abs() < 0.01,
+            "{lines}: {} tall",
+            layout.size.1
+        );
+        let last = layout.glyphs.last().expect("glyphs");
+        assert!(
+            last.byte_start as usize >= shown,
+            "{lines}: the ellipsis is last"
+        );
+        assert!(
+            !shown_text(layout, PARAGRAPH).ends_with(' '),
+            "{lines}: no space before the ellipsis"
+        );
+    }
+}
+
+#[test]
+fn a_clamp_keeps_more_of_the_text_the_more_lines_it_allows() {
+    let handle = shared_font_system();
+    let mut shared = handle.lock().unwrap();
+    let one = shared.layout(&clamped(160.0, 1), PARAGRAPH).shown;
+    let two = shared.layout(&clamped(160.0, 2), PARAGRAPH).shown;
+    let three = shared.layout(&clamped(160.0, 3), PARAGRAPH).shown;
+    assert!(one < two && two < three, "{one} {two} {three}");
+}
+
+/// A last line that ends at a hard break, with more text after it, keeps
+/// the whole line and puts the ellipsis after it.
+#[test]
+fn a_last_line_ending_at_a_line_break_is_kept_whole_before_the_ellipsis() {
+    let handle = shared_font_system();
+    let mut shared = handle.lock().unwrap();
+    let text = "first\nsecond  \nthird\nfourth";
+    let layout = shared.layout(&clamped(400.0, 2), text);
+    assert_eq!(layout.lines.len(), 2);
+    assert_eq!(shown_text(layout, text), "first\nsecond");
+}
+
+#[test]
+fn a_word_wider_than_the_width_is_cut_within_its_line() {
+    let handle = shared_font_system();
+    let mut shared = handle.lock().unwrap();
+    let text = "Averyveryverylongwordwiderthananywidthwhatsoeverandthensome more";
+    let layout = shared.layout(&clamped(60.0, 2), text);
+    let shown = layout.shown as usize;
+    assert!(layout.lines.len() <= 2, "{} lines", layout.lines.len());
+    assert!(0 < shown && shown < text.len(), "cut at {shown}");
+    assert!(layout.size.0 <= 60.0, "{} wide", layout.size.0);
+}
+
+#[test]
+fn a_clamp_under_an_ellipsis_changes_nothing_and_without_a_width_counts_paragraphs() {
+    let handle = shared_font_system();
+    let mut shared = handle.lock().unwrap();
+    // An ellipsized label is one line already.
+    let label = LayoutSpec {
+        max_lines: Some(2),
+        ..ellipsized(80.0)
+    };
+    let want = shared.layout(&ellipsized(80.0), PARAGRAPH).shown;
+    assert_eq!(shared.layout(&label, PARAGRAPH).shown, want);
+    // Without a width the text has only its own lines, and those are cut.
+    let unwrapped = LayoutSpec {
+        max_lines: Some(1),
+        ..LayoutSpec::plain(14.0, None)
+    };
+    let layout = shared.layout(&unwrapped, "one\ntwo");
+    assert_eq!(layout.lines.len(), 1);
+    assert_eq!(shown_text(layout, "one\ntwo"), "one");
+}
+
+#[test]
+fn clamped_and_unclamped_layouts_are_kept_apart() {
+    let handle = shared_font_system();
+    let mut shared = handle.lock().unwrap();
+    let whole = shared
+        .layout(&LayoutSpec::plain(14.0, Some(160.0)), PARAGRAPH)
+        .lines
+        .len();
+    let cut = shared.layout(&clamped(160.0, 2), PARAGRAPH).lines.len();
+    let again = shared
+        .layout(&LayoutSpec::plain(14.0, Some(160.0)), PARAGRAPH)
+        .lines
+        .len();
+    assert_eq!((cut, again), (2, whole));
+}

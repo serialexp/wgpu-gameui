@@ -868,6 +868,7 @@ pub(crate) fn text_change(a: &TextBlock, b: &TextBlock) -> Change {
         align,
         direction,
         ellipsize,
+        max_lines,
         weight,
         style,
         figures,
@@ -945,6 +946,7 @@ pub(crate) fn text_change(a: &TextBlock, b: &TextBlock) -> Change {
         && *align == b.align
         && *direction == b.direction
         && *ellipsize == b.ellipsize
+        && *max_lines == b.max_lines
         && *weight == b.weight
         && *style == b.style
         && *figures == b.figures
