@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 (2026-12-03)
+
+### Features
+
+- clamp wrapped text to a number of lines with an ellipsis
+
 ## 0.7.0 (2026-11-30)
 
 ### BREAKING CHANGES
