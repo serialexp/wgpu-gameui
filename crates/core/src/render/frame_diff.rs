@@ -882,6 +882,7 @@ pub(crate) fn text_change(a: &TextBlock, b: &TextBlock) -> Change {
         // A prepared layout is the layout the rest of the fields give, so
         // two blocks the same in those are drawn the same with or without.
         prepared: _,
+        hinting,
     } = a;
     let f = |v: f32| v.to_bits();
     // A span's text and underline are where it is drawn; its colour, like the
@@ -955,7 +956,8 @@ pub(crate) fn text_change(a: &TextBlock, b: &TextBlock) -> Change {
         && faces_same
         && *wrap == b.wrap
         && *vertical == b.vertical
-        && *selectable == b.selectable;
+        && *selectable == b.selectable
+        && *hinting == b.hinting;
     let looks = colour_bits(color) == colour_bits(&b.color)
         && span_colours_same
         && range_colours_same

@@ -60,6 +60,10 @@ pub(crate) struct PrepareWork {
 pub(crate) struct MsdfPrepared {
     /// What the last [`MsdfCpu::prepare_texts`] did.
     pub(crate) work: PrepareWork,
+    /// True when at least one glyph reused a cached fallback MSDF tile because
+    /// the per-pass hinted upgrade budget was exhausted; tells `refresh_texts`
+    /// to keep preparing on subsequent frames until all upgrades complete.
+    pub(crate) hint_upgrades_pending: bool,
     placements: Vec<GlyphPlacement>,
     /// The conversions the last quad needed, for the next.
     memo: QuadMemo,
@@ -223,6 +227,8 @@ impl MsdfCpu {
         out.text_units.clear();
         out.text_commands.clear();
         out.work = PrepareWork::default();
+        out.hint_upgrades_pending = false;
+        let mut hint_upgrade_budget = HINT_UPGRADE_BUDGET_PER_PASS;
 
         // Place every block. The layouts come from the font system shared with
         // the measurers, which shapes through cosmic-text only for a layout it
@@ -258,6 +264,8 @@ impl MsdfCpu {
                     &layout.glyphs[glyphs_in_clip(block, layout, bounds)],
                     bounds,
                     grid,
+                    &mut hint_upgrade_budget,
+                    &mut out.hint_upgrades_pending,
                     &mut out.placements,
                 );
             }
@@ -315,9 +323,13 @@ impl MsdfCpu {
         let _span = tracing::info_span!("gameui_text_refresh").entered();
 
         out.work = PrepareWork::default();
-        if out.block_glyphs.len() != texts.len() || changes.len() != texts.len() {
+        if out.hint_upgrades_pending
+            || out.block_glyphs.len() != texts.len()
+            || changes.len() != texts.len()
+        {
             return false;
         }
+        let mut hint_upgrade_budget = HINT_UPGRADE_BUDGET_PER_PASS;
         let sweep = Sweep {
             px_range: self.atlas.px_range(),
         };
@@ -353,6 +365,8 @@ impl MsdfCpu {
                     &layout.glyphs[glyphs_in_clip(block, layout, bounds)],
                     bounds,
                     grid,
+                    &mut hint_upgrade_budget,
+                    &mut out.hint_upgrades_pending,
                     &mut out.refreshed_placements,
                 );
             }

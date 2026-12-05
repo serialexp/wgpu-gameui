@@ -3228,6 +3228,13 @@ impl DrawList {
             block.max_width *= scale;
             block.letter_spacing *= scale;
         }
+        // Grid-fitted hinting assumes an axis-aligned uniform scale; under
+        // non-uniform scale (e.g. vertical squash/stretch menu animations) or
+        // rotation, reuse existing scalable/cached MSDF tiles instead of
+        // generating throwaway per-pixel-size hinted entries.
+        if !m.is_axis_aligned() || (m.a.abs() - m.d.abs()).abs() > 1e-4 {
+            block.hinting = false;
+        }
 
         // Only the clips cut the text: the active clip, narrowed by the block's
         // own clip if it has one. Not the block's layout box: text can reach

@@ -558,3 +558,94 @@ fn glyphs_outside_the_target_are_not_placed_and_those_in_view_are_unchanged() {
     );
     assert!(none.text_instances.is_empty());
 }
+
+#[test]
+fn unhinted_block_reuses_existing_hinted_tile_without_atlas_growth() {
+    let (mut cpu, font) = cpu(None);
+    let mut out = MsdfPrepared::default();
+
+    // First draw at rest (hinted 16px) — populates hinted tiles in the atlas.
+    let resting = [block("Options", &font, 0.0).with_size(16.0)];
+    cpu.prepare_texts(&mut out, grid(), &resting, once(0..1));
+    let count_at_rest = cpu.atlas.glyph_count();
+    assert!(count_at_rest > 0);
+    let _ = cpu.atlas.take_dirty();
+
+    // Now animate scale across many intermediate sizes with hinting disabled:
+    // every frame reuses the already-cached MSDF tiles without generating any
+    // new atlas entries or marking the atlas dirty.
+    for px in [14.0, 12.0, 10.0, 8.0, 6.0, 4.0] {
+        let scaling = [block("Options", &font, 0.0)
+            .with_size(px)
+            .with_hinting(false)];
+        cpu.prepare_texts(&mut out, grid(), &scaling, once(0..1));
+        assert_eq!(out.block_glyphs_len(0), 7);
+    }
+    assert_eq!(
+        cpu.atlas.glyph_count(),
+        count_at_rest,
+        "scaling with hinting=false must reuse cached tiles instead of generating per-size entries"
+    );
+    assert!(!cpu.atlas.take_dirty());
+}
+
+#[test]
+fn unhinted_block_generates_unseen_glyphs_once_across_all_sizes() {
+    let (mut cpu, font) = cpu(None);
+    let mut out = MsdfPrepared::default();
+
+    // Animate in from scratch (glyphs never seen before) across 10 sizes.
+    let first = [block("Multiplayer", &font, 0.0)
+        .with_size(4.0)
+        .with_hinting(false)];
+    cpu.prepare_texts(&mut out, grid(), &first, once(0..1));
+    let after_first = cpu.atlas.glyph_count();
+    assert!(after_first > 0);
+    let _ = cpu.atlas.take_dirty();
+
+    for px in [6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0] {
+        let scaling = [block("Multiplayer", &font, 0.0)
+            .with_size(px)
+            .with_hinting(false)];
+        cpu.prepare_texts(&mut out, grid(), &scaling, once(0..1));
+    }
+    assert_eq!(
+        cpu.atlas.glyph_count(),
+        after_first,
+        "unseen glyphs under hinting=false should generate once as Scalable, not once per size"
+    );
+    assert!(!cpu.atlas.take_dirty());
+}
+
+#[test]
+fn landing_from_scaled_to_hinted_amortizes_upgrades_across_frames() {
+    let (mut cpu, font) = cpu(None);
+    let mut out = MsdfPrepared::default();
+
+    // Scale in with hinting=false: caches Scalable tiles for all unique glyphs.
+    let scaling = [block("ABCDEFGHIJ", &font, 0.0)
+        .with_size(12.0)
+        .with_hinting(false)];
+    cpu.prepare_texts(&mut out, grid(), &scaling, once(0..1));
+    let scalable_count = cpu.atlas.glyph_count();
+    assert_eq!(scalable_count, 10);
+    assert!(!out.hint_upgrades_pending);
+
+    // Land at scale=1.0 (hinting=true): first frame upgrades only the per-pass
+    // budget (2 glyphs) and marks hint_upgrades_pending so subsequent frames
+    // finish the remaining upgrades smoothly.
+    let landed = [block("ABCDEFGHIJ", &font, 0.0).with_size(16.0)];
+    cpu.prepare_texts(&mut out, grid(), &landed, once(0..1));
+    assert_eq!(cpu.atlas.glyph_count(), scalable_count + 2);
+    assert!(out.hint_upgrades_pending);
+
+    // Repeating prepares converges until all 10 hinted tiles exist and the flag clears.
+    let mut frames = 1;
+    while out.hint_upgrades_pending {
+        cpu.prepare_texts(&mut out, grid(), &landed, once(0..1));
+        frames += 1;
+        assert!(frames <= 10, "upgrades should converge in 5 frames");
+    }
+    assert_eq!(cpu.atlas.glyph_count(), scalable_count + 10);
+    assert!(!out.hint_upgrades_pending);
+}

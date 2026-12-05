@@ -1767,6 +1767,12 @@ fn round_half_away(v: f32) -> f32 {
 /// global colour. When non-empty, per-glyph colour is resolved via
 /// [`resolve_span_color`] and falls back to the block colour for spans with
 /// `color: None`.
+/// Max hinted MSDF upgrades generated per frame when a glyph already has a
+/// usable MSDF tile in the atlas (e.g. a `Scalable` tile from a scale-in
+/// animation). Keeps landing at `scale = 1.0` inside a 240 Hz (~4 ms) budget
+/// instead of hitching for 100+ ms to regenerate every glyph at once.
+const HINT_UPGRADE_BUDGET_PER_PASS: usize = 2;
+
 #[allow(clippy::too_many_arguments)]
 fn append_placements(
     atlas: &mut MsdfGlyphAtlas,
@@ -1778,6 +1784,8 @@ fn append_placements(
     shaped: &[ShapedGlyph],
     bounds: Option<[f32; 4]>,
     grid: PixelGrid,
+    hint_upgrade_budget: &mut usize,
+    hint_upgrades_pending: &mut bool,
     out: &mut Vec<GlyphPlacement>,
 ) {
     let block_fill = color_to_rgba(block.color);
@@ -1799,16 +1807,54 @@ fn append_placements(
             }
             _ => {
                 let key = resolve_font_key(font_keys, next_font_key, g.font_id);
-                let sizing = grid.sizing(g.font_size);
+                let sizing = if block.hinting {
+                    grid.sizing(g.font_size)
+                } else {
+                    GlyphSizing::Scalable
+                };
                 last = Some((g.font_id, g.font_size, key, sizing));
                 (key, sizing)
             }
         };
         let tile = match atlas.cached(font_key, g.glyph_id, sizing) {
             Some(tile) => tile,
-            None => font_system
-                .get_font(g.font_id, g.font_weight)
-                .and_then(|font| atlas.glyph(font_key, g.glyph_id, sizing, font.data())),
+            None if !block.hinting => match atlas.cached_any(font_key, g.glyph_id) {
+                Some(tile) => tile,
+                None => font_system
+                    .get_font(g.font_id, g.font_weight)
+                    .and_then(|font| {
+                        atlas.glyph(font_key, g.glyph_id, GlyphSizing::Scalable, font.data())
+                    }),
+            },
+            None => {
+                // If this glyph already has a valid MSDF tile in the atlas
+                // (e.g. a Scalable tile cached during a zoom-in animation),
+                // amortize upgrading it to a hinted tile across frames instead
+                // of stalling one landing frame for 100+ ms.
+                if sizing != GlyphSizing::Scalable {
+                    if let Some(fallback) = atlas.cached_any(font_key, g.glyph_id) {
+                        if *hint_upgrade_budget > 0 {
+                            *hint_upgrade_budget -= 1;
+                            font_system
+                                .get_font(g.font_id, g.font_weight)
+                                .and_then(|font| {
+                                    atlas.glyph(font_key, g.glyph_id, sizing, font.data())
+                                })
+                        } else {
+                            *hint_upgrades_pending = true;
+                            fallback
+                        }
+                    } else {
+                        font_system
+                            .get_font(g.font_id, g.font_weight)
+                            .and_then(|font| atlas.glyph(font_key, g.glyph_id, sizing, font.data()))
+                    }
+                } else {
+                    font_system
+                        .get_font(g.font_id, g.font_weight)
+                        .and_then(|font| atlas.glyph(font_key, g.glyph_id, sizing, font.data()))
+                }
+            }
         };
         let Some(tile) = tile else {
             continue; // whitespace / outline-less
@@ -2038,6 +2084,9 @@ struct MsdfTextureGpu {
     /// Atlas width last uploaded to the GPU. Starts at 0 so the first `upload`
     /// always writes pixels (the texture is created empty).
     current_size: u32,
+    /// Number of packed tiles already uploaded into `texture`. When the atlas
+    /// did not grow, only tiles from `uploaded_glyphs..` are sub-rect uploaded.
+    uploaded_glyphs: usize,
 }
 
 impl MsdfTextureGpu {
@@ -2050,11 +2099,13 @@ impl MsdfTextureGpu {
             bind_group,
             retired: Vec::new(),
             current_size: 0,
+            uploaded_glyphs: 0,
         }
     }
 
     /// (Re)upload the atlas pixels if the CPU atlas changed. Recreates the texture
-    /// + bind group when the atlas has grown.
+    /// + bind group when the atlas has grown; otherwise uploads only newly packed
+    /// tile sub-rects to avoid reallocating and transferring the whole atlas.
     fn upload(
         &mut self,
         device: &wgpu::Device,
@@ -2073,8 +2124,43 @@ impl MsdfTextureGpu {
             self.current_size = atlas.width();
             let _ = atlas.take_dirty();
             self.write_pixels(queue, atlas);
+            self.uploaded_glyphs = atlas.glyph_count();
         } else if atlas.take_dirty() {
-            self.write_pixels(queue, atlas);
+            if self.uploaded_glyphs <= atlas.glyph_count() {
+                for g in atlas.glyphs_from(self.uploaded_glyphs) {
+                    let r = g.region;
+                    if r.w == 0 || r.h == 0 {
+                        continue;
+                    }
+                    queue.write_texture(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &self.texture,
+                            mip_level: 0,
+                            origin: wgpu::Origin3d {
+                                x: r.x,
+                                y: r.y,
+                                z: 0,
+                            },
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        &g.rgba,
+                        wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(4 * r.w),
+                            rows_per_image: Some(r.h),
+                        },
+                        wgpu::Extent3d {
+                            width: r.w,
+                            height: r.h,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                }
+                self.uploaded_glyphs = atlas.glyph_count();
+            } else {
+                self.write_pixels(queue, atlas);
+                self.uploaded_glyphs = atlas.glyph_count();
+            }
         }
     }
 
@@ -3715,6 +3801,11 @@ pub struct TextBlock {
     /// attached, or drawn under a scale, is laid out through the shared
     /// cache. See [`with_prepared`](Self::with_prepared).
     pub prepared: Option<crate::PreparedLayout>,
+    /// Allow size-specific hinted MSDF tiles when renderer hinting is enabled
+    /// (default `true`). Set to `false` while actively animating scale so the
+    /// renderer reuses already-cached MSDF tiles instead of generating
+    /// throwaway per-pixel-size hinted entries.
+    pub hinting: bool,
 }
 
 impl TextBlock {
@@ -3750,7 +3841,17 @@ impl TextBlock {
             vertical: false,
             selectable: None,
             prepared: None,
+            hinting: true,
         }
+    }
+
+    /// Control whether this block may use per-size hinted MSDF tiles (default
+    /// `true`). Disabling hinting during scale animations reuses already-cached
+    /// MSDF tiles instead of regenerating the glyph atlas at every intermediate
+    /// size.
+    pub fn with_hinting(mut self, hinting: bool) -> Self {
+        self.hinting = hinting;
+        self
     }
 
     /// Set the font size (px); `line_height` is derived as `size *

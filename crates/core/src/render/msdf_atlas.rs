@@ -111,10 +111,10 @@ struct Shelf {
 }
 
 #[derive(Clone)]
-struct StoredGlyph {
-    region: AtlasRegion,
+pub(crate) struct StoredGlyph {
+    pub(crate) region: AtlasRegion,
     /// RGBA8 pixels (region.w * region.h * 4). MSDF RGB with alpha forced to 255.
-    rgba: Vec<u8>,
+    pub(crate) rgba: Vec<u8>,
 }
 
 /// CPU-side glyph MSDF atlas. The GPU texture is owned and uploaded by the renderer.
@@ -129,6 +129,10 @@ pub struct MsdfGlyphAtlas {
     /// we never retry — including a font whose hinting `skrifa` declines, which
     /// would otherwise re-parse on every frame.
     lookup: HashMap<(u64, u16, GlyphSizing), Option<GlyphTile>, rustc_hash::FxBuildHasher>,
+    /// Best already-cached tile for `(font_id, glyph_id)` across any
+    /// [`GlyphSizing`], so actively scaling text can reuse an existing MSDF tile
+    /// without generating throwaway hinted sizes.
+    any_tile: HashMap<(u64, u16), Option<GlyphTile>, rustc_hash::FxBuildHasher>,
     dirty: bool,
     ref_px: f32,
     px_range: f32,
@@ -150,6 +154,7 @@ impl MsdfGlyphAtlas {
             next_shelf_y: 0,
             glyphs: Vec::new(),
             lookup: HashMap::default(),
+            any_tile: HashMap::default(),
             dirty: true,
             ref_px,
             px_range,
@@ -247,10 +252,19 @@ impl MsdfGlyphAtlas {
                     ref_px,
                 };
                 self.lookup.insert((font_id, glyph_id, sizing), Some(tile));
+                let entry = self.any_tile.entry((font_id, glyph_id)).or_insert(None);
+                let replace = match entry {
+                    None => true,
+                    Some(prev) => tile.ref_px > prev.ref_px,
+                };
+                if replace {
+                    *entry = Some(tile);
+                }
                 Some(tile)
             }
             None => {
                 self.lookup.insert((font_id, glyph_id, sizing), None);
+                self.any_tile.entry((font_id, glyph_id)).or_insert(None);
                 None
             }
         }
@@ -266,6 +280,25 @@ impl MsdfGlyphAtlas {
         sizing: GlyphSizing,
     ) -> Option<Option<GlyphTile>> {
         self.lookup.get(&(font_id, glyph_id, sizing)).copied()
+    }
+
+    /// Return any already-cached MSDF tile for `(font_id, glyph_id)` regardless
+    /// of [`GlyphSizing`], preferring the highest-resolution tile generated so
+    /// far. Used while text is actively scaling so we reuse an existing tile
+    /// instead of generating throwaway intermediate hinted sizes.
+    pub fn cached_any(&self, font_id: u64, glyph_id: u16) -> Option<Option<GlyphTile>> {
+        self.any_tile.get(&(font_id, glyph_id)).copied()
+    }
+
+    /// Total number of packed glyph tiles currently stored in the atlas.
+    pub(crate) fn glyph_count(&self) -> usize {
+        self.glyphs.len()
+    }
+
+    /// Slice of packed tiles appended since index `start`, for incremental GPU
+    /// sub-rect uploads when the atlas did not grow.
+    pub(crate) fn glyphs_from(&self, start: usize) -> &[StoredGlyph] {
+        self.glyphs.get(start..).unwrap_or(&[])
     }
 
     /// Take the dirty flag; returns whether a GPU re-upload is needed.
