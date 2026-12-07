@@ -1827,12 +1827,16 @@ fn append_placements(
                     }),
             },
             None => {
-                // If this glyph already has a valid MSDF tile in the atlas
-                // (e.g. a Scalable tile cached during a zoom-in animation),
+                // If this glyph already has a Scalable MSDF tile in the atlas
+                // (e.g. cached during a scale-in animation with hinting disabled),
                 // amortize upgrading it to a hinted tile across frames instead
-                // of stalling one landing frame for 100+ ms.
+                // of stalling one landing frame for 100+ ms. Do not match other
+                // Hinted sizes here: normal multi-size UIs and DPI changes must
+                // generate their exact hinted tiles deterministically.
                 if sizing != GlyphSizing::Scalable {
-                    if let Some(fallback) = atlas.cached_any(font_key, g.glyph_id) {
+                    if let Some(fallback) =
+                        atlas.cached(font_key, g.glyph_id, GlyphSizing::Scalable)
+                    {
                         if *hint_upgrade_budget > 0 {
                             *hint_upgrade_budget -= 1;
                             font_system
@@ -2104,7 +2108,7 @@ impl MsdfTextureGpu {
     }
 
     /// (Re)upload the atlas pixels if the CPU atlas changed. Recreates the texture
-    /// + bind group when the atlas has grown; otherwise uploads only newly packed
+    /// and bind group when the atlas has grown; otherwise uploads only newly packed
     /// tile sub-rects to avoid reallocating and transferring the whole atlas.
     fn upload(
         &mut self,

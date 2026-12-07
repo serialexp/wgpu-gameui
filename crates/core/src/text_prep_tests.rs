@@ -649,3 +649,20 @@ fn landing_from_scaled_to_hinted_amortizes_upgrades_across_frames() {
     assert_eq!(cpu.atlas.glyph_count(), scalable_count + 10);
     assert!(!out.hint_upgrades_pending);
 }
+
+#[test]
+fn hinted_blocks_at_different_sizes_do_not_throttle_each_other() {
+    let (mut cpu, font) = cpu(None);
+    let mut out = MsdfPrepared::default();
+
+    // Two normal hinted sizes sharing the same glyphs must both generate their
+    // own hinted tiles immediately rather than stalling behind the Scalable
+    // upgrade budget or falling back to the other hinted size.
+    let blocks = [
+        block("ABCDEFGHIJ", &font, 0.0).with_size(12.0),
+        block("ABCDEFGHIJ", &font, 24.0).with_size(16.0),
+    ];
+    cpu.prepare_texts(&mut out, grid(), &blocks, once(0..2));
+    assert_eq!(cpu.atlas.glyph_count(), 20);
+    assert!(!out.hint_upgrades_pending);
+}
