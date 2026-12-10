@@ -65,6 +65,10 @@ struct Harness {
     state: SettingsState,
     ui: UiState,
     theme: Theme,
+    /// The page list's width, when not the default.
+    nav_width: Option<f32>,
+    /// What the last frame drew.
+    list: DrawList,
 }
 
 impl Harness {
@@ -77,6 +81,8 @@ impl Harness {
             state: SettingsState::new(),
             ui,
             theme: Theme::default(),
+            nav_width: None,
+            list: DrawList::new(),
         }
     }
 
@@ -101,13 +107,13 @@ impl Harness {
         let mut list = DrawList::new();
         let frame =
             SettingsFrame::new(&mut list, &input, &mut self.ui, &self.theme).with_pad(Some(pad));
-        let out = SettingsView::new(self.schema).hooks(hooks).draw(
-            RECT,
-            &mut self.values,
-            &mut self.state,
-            frame,
-        );
+        let mut view = SettingsView::new(self.schema).hooks(hooks);
+        if let Some(width) = self.nav_width {
+            view = view.nav_width(width);
+        }
+        let out = view.draw(RECT, &mut self.values, &mut self.state, frame);
         self.ui.end_frame(&[]);
+        self.list = list;
         out
     }
 
@@ -1035,4 +1041,98 @@ fn a_sections_description_pushes_its_rows_down() {
         - head.height(500.0, &mut list, &styles);
     assert!(gap > 11.0, "{gap}");
     assert_eq!(at(&described) - at(&plain), gap);
+}
+
+/// Hooks giving the Servers page a badge.
+struct Badged(Option<PageBadge>);
+
+impl SettingsHooks for Badged {
+    fn page_badge(&self, page: &SettingsPage) -> Option<PageBadge> {
+        (page.id == "servers").then(|| self.0.clone()).flatten()
+    }
+
+    fn custom_changed(&self, tag: u32) -> usize {
+        if tag == SERVERS { 3 } else { 0 }
+    }
+}
+
+/// The text the last frame drew as `content`, if any.
+fn drawn_text<'l>(h: &'l Harness, content: &str) -> Option<&'l crate::TextBlock> {
+    h.list.texts.iter().find(|block| block.content == content)
+}
+
+#[test]
+fn a_page_row_shows_its_changed_count_unless_the_app_badges_it() {
+    let theme = Theme::default();
+    let ink = |color| crate::color::text_color(color);
+    let pad = GamepadNav::default();
+    let mut h = Harness::new(HOOKED);
+    h.values.set("net.sync", SettingValue::Flag(false));
+    h.frame_hooked(InputState::default(), pad, &mut Badged(None));
+    // General has one change, Servers three; both in the dirty ink.
+    let general = drawn_text(&h, "1").expect("General's count");
+    assert_eq!(general.color, ink(theme.accent_dirty));
+    assert!(drawn_text(&h, "3").is_some(), "Servers' count");
+
+    let down = PageBadge::new("2 down", PageBadgeTone::Danger);
+    h.frame_hooked(InputState::default(), pad, &mut Badged(Some(down)));
+    let badge = drawn_text(&h, "2 down").expect("the app's badge");
+    assert_eq!(badge.color, ink(theme.danger_hint));
+    assert!(
+        drawn_text(&h, "3").is_none(),
+        "the badge replaces the count"
+    );
+
+    // An empty badge is none: the count comes back.
+    let empty = PageBadge::new("", PageBadgeTone::Danger);
+    h.frame_hooked(InputState::default(), pad, &mut Badged(Some(empty)));
+    assert!(drawn_text(&h, "3").is_some());
+}
+
+#[test]
+fn a_search_counts_its_matches_in_the_match_ink_over_any_badge() {
+    let theme = Theme::default();
+    let mut h = Harness::new(HOOKED);
+    h.state.show_search("sync");
+    let down = PageBadge::new("2 down", PageBadgeTone::Danger);
+    h.frame_hooked(
+        InputState::default(),
+        GamepadNav::default(),
+        &mut Badged(Some(down)),
+    );
+    let count = drawn_text(&h, "1").expect("General's match count");
+    assert_eq!(count.color, crate::color::text_color(theme.accent_match));
+    assert!(drawn_text(&h, "2 down").is_none());
+}
+
+#[test]
+fn the_page_list_takes_the_width_it_is_given() {
+    let mut h = Harness::new(HOOKED);
+    h.idle();
+    assert_eq!(h.state.page_rect().expect("a page").x, RECT.x + 158.0);
+    h.nav_width = Some(150.0);
+    h.idle();
+    assert_eq!(h.state.page_rect().expect("a page").x, RECT.x + 150.0);
+    assert_eq!(h.state.nav_rect(0).expect("a row").width, 150.0 - 12.0);
+}
+
+#[test]
+fn the_page_lists_column_has_a_carved_right_edge() {
+    let theme = Theme::default();
+    let mut h = Harness::new(HOOKED);
+    h.idle();
+    let column = h.state.nav_rect(0).expect("a row");
+    let right = column.right() + 6.0;
+    let quads: Vec<_> = h
+        .list
+        .chrome_instances()
+        .map(|quad| (quad.rect, quad.bg))
+        .collect();
+    let at = |x: f32, color: [f32; 4]| {
+        quads
+            .iter()
+            .any(|(rect, bg)| rect[0] == x && rect[2] == 1.0 && *bg == color)
+    };
+    assert!(at(right - 1.0, theme.panel_border), "{quads:?}");
+    assert!(at(right, theme.panel_highlight), "{quads:?}");
 }

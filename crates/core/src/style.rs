@@ -441,6 +441,19 @@ style_keys! {
     /// Text that says what is wrong: a field's validation error, a failed
     /// status (`--danger-hint`).
     DangerHint("danger_hint", Color),
+    /// The top of the open page's row in a page list: a raised face lit from
+    /// above (Forge `Nav`).
+    NavActiveTop("nav_active_top", Color),
+    /// The bottom of [`NavActiveTop`](Self::NavActiveTop)'s face.
+    NavActiveBottom("nav_active_bottom", Color),
+    /// The dark edge around the open page's row.
+    NavActiveEdge("nav_active_edge", Color),
+    /// The lit line just inside the open page's row's top edge
+    /// (`--tab-active-inset`).
+    NavActiveHighlight("nav_active_highlight", Color),
+    /// The faint light line just outside a side column's
+    /// [`PanelBorder`](Self::PanelBorder), which with it makes a carved edge.
+    PanelHighlight("panel_highlight", Color),
     // --- Forge roles (scalars) ---
     /// Height of one list, tree or dock-section header row, in pixels
     /// (`--h-list-row`).

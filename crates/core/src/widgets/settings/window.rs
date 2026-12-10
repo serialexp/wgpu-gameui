@@ -116,6 +116,12 @@ impl<'v, 'a> SettingsWindow<'v, 'a> {
         self
     }
 
+    /// How wide the view's page list is ([`SettingsView::nav_width`]).
+    pub fn nav_width(mut self, width: f32) -> Self {
+        self.view = self.view.nav_width(width);
+        self
+    }
+
     /// The window's drag id; it also takes `id + 1` for its resize grip.
     /// Default `0x5E77_F000`.
     pub fn id(mut self, id: DragId) -> Self {

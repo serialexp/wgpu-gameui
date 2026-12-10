@@ -365,6 +365,16 @@ pub struct Theme {
     /// Text that says what is wrong: a validation error, a failed status
     /// (`--danger-hint`).
     pub danger_hint: [f32; 4],
+    /// The top of the open page's row in a page list.
+    pub nav_active_top: [f32; 4],
+    /// The bottom of the open page's row in a page list.
+    pub nav_active_bottom: [f32; 4],
+    /// The dark edge around the open page's row.
+    pub nav_active_edge: [f32; 4],
+    /// The lit line inside the open page's row's top edge.
+    pub nav_active_highlight: [f32; 4],
+    /// The faint light line outside a side column's border.
+    pub panel_highlight: [f32; 4],
     /// Type scale in pixels, indexed by [`TextSize`](crate::TextSize).
     pub text_sizes: [f32; crate::TextSize::ALL.len()],
     /// Letter spacing in em, indexed by [`Tracking`](crate::Tracking).
@@ -638,6 +648,11 @@ impl Theme {
             section_rule: [0.0, 0.0, 0.0, 0.45],
             section_highlight: [1.0, 1.0, 1.0, 0.03],
             danger_hint: oklch(0.7, 0.15, 25.0, 1.0),
+            nav_active_top: [1.0, 1.0, 1.0, 0.13],
+            nav_active_bottom: [1.0, 1.0, 1.0, 0.05],
+            nav_active_edge: [0.0, 0.0, 0.0, 0.5],
+            nav_active_highlight: [1.0, 1.0, 1.0, 0.22],
+            panel_highlight: [1.0, 1.0, 1.0, 0.03],
             // `typography.css`: caption, meta, dense, row, menu.
             text_sizes: [9.0, 10.0, 10.5, 11.0, 11.5],
             // Badge, prop, caption, section, brand.
@@ -998,6 +1013,11 @@ impl Theme {
             SectionRule => StyleValue::Color(self.section_rule),
             SectionHighlight => StyleValue::Color(self.section_highlight),
             DangerHint => StyleValue::Color(self.danger_hint),
+            NavActiveTop => StyleValue::Color(self.nav_active_top),
+            NavActiveBottom => StyleValue::Color(self.nav_active_bottom),
+            NavActiveEdge => StyleValue::Color(self.nav_active_edge),
+            NavActiveHighlight => StyleValue::Color(self.nav_active_highlight),
+            PanelHighlight => StyleValue::Color(self.panel_highlight),
             TextSize(step) => StyleValue::Scalar(self.text_sizes[step as usize]),
             Tracking(role) => StyleValue::Scalar(self.tracking[role as usize]),
             ListRowHeight => StyleValue::Scalar(self.list_row_height),
@@ -1166,6 +1186,11 @@ impl Theme {
             (SectionRule, StyleValue::Color(c)) => self.section_rule = c,
             (SectionHighlight, StyleValue::Color(c)) => self.section_highlight = c,
             (DangerHint, StyleValue::Color(c)) => self.danger_hint = c,
+            (NavActiveTop, StyleValue::Color(c)) => self.nav_active_top = c,
+            (NavActiveBottom, StyleValue::Color(c)) => self.nav_active_bottom = c,
+            (NavActiveEdge, StyleValue::Color(c)) => self.nav_active_edge = c,
+            (NavActiveHighlight, StyleValue::Color(c)) => self.nav_active_highlight = c,
+            (PanelHighlight, StyleValue::Color(c)) => self.panel_highlight = c,
             (TextSize(step), StyleValue::Scalar(s)) => self.text_sizes[step as usize] = s,
             (Tracking(role), StyleValue::Scalar(s)) => self.tracking[role as usize] = s,
             (ListRowHeight, StyleValue::Scalar(s)) => self.list_row_height = s,

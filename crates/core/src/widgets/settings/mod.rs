@@ -1,3 +1,4 @@
+mod page_list;
 mod schema;
 mod section;
 #[cfg(test)]
@@ -6,6 +7,7 @@ mod values;
 mod view;
 mod window;
 
+pub use page_list::{PageBadge, PageBadgeTone};
 pub use schema::{
     Setting, SettingDefault, SettingKind, SettingOption, SettingsPage, SettingsSchema,
     SettingsSection, SettingsTab,

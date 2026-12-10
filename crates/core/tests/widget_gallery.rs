@@ -312,8 +312,8 @@ fn hud_sections(
 /// The settings view's schema: two tabs, so the strip and the page list show.
 mod gallery_settings {
     use wgpu_gameui::{
-        Binding, KeyCode, Setting, SettingOption, SettingsPage, SettingsSchema, SettingsSection,
-        SettingsTab,
+        Binding, KeyCode, PageBadge, PageBadgeTone, Setting, SettingOption, SettingsHooks,
+        SettingsPage, SettingsSchema, SettingsSection, SettingsTab,
     };
 
     const QUALITY: &[SettingOption] = &[
@@ -362,18 +362,30 @@ mod gallery_settings {
                 SettingsSection::new("Image", IMAGE)
                     .describe("Applied from the next frame; no restart needed."),
             ],
-        ),
-        SettingsPage::new("audio", "Audio", &[SettingsSection::new("Volume", VOLUME)]),
+        )
+        .glyph("monitor"),
+        SettingsPage::new("audio", "Audio", &[SettingsSection::new("Volume", VOLUME)])
+            .glyph("speaker-high"),
     ];
     const INPUT: &[SettingsPage] = &[SettingsPage::new(
         "keys",
         "Keys",
         &[SettingsSection::new("Movement", MOVEMENT)],
-    )];
+    )
+    .glyph("keyboard")];
     pub(super) const SCHEMA: SettingsSchema = SettingsSchema::new(&[
         SettingsTab::new("game", "Game", GAME),
         SettingsTab::new("input", "Input", INPUT),
     ]);
+
+    /// Hooks that flag the Audio page, so a page's own badge shows.
+    pub(super) struct Flagged;
+
+    impl SettingsHooks for Flagged {
+        fn page_badge(&self, page: &SettingsPage) -> Option<PageBadge> {
+            (page.id == "audio").then(|| PageBadge::new("no device", PageBadgeTone::Danger))
+        }
+    }
 }
 
 /// The settings view in its states, and the window that hosts it over a
@@ -405,16 +417,24 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
         "tabs, page list and search over one schema",
     );
     type Setup = fn(&mut SettingsState);
-    let cases: [(&str, Setup); 3] = [
-        ("Video page · two changed", |_| {}),
-        ("Search \"mute\" across tabs", |state| {
-            state.show_search("mute")
-        }),
-        ("Input tab", |state| {
-            state.show_page(&SCHEMA, "keys");
-        }),
+    // The last case flags a page through its hooks and narrows the list.
+    let cases: [(&str, Setup, bool); 4] = [
+        ("Video page · two changed", |_| {}, false),
+        (
+            "Search \"mute\" across tabs",
+            |state| state.show_search("mute"),
+            false,
+        ),
+        (
+            "Input tab",
+            |state| {
+                state.show_page(&SCHEMA, "keys");
+            },
+            false,
+        ),
+        ("A flagged page · 150 wide list", |_| {}, true),
     ];
-    for (label, setup) in cases {
+    for (label, setup, flagged) in cases {
         let r = flow.cell(list, label, 560.0, 340.0);
         let mut values = values();
         let mut state = SettingsState::new();
@@ -423,7 +443,12 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
         let mut input = InputState::default();
         frame_input(&mut ui_state, &mut input);
         let frame = SettingsFrame::new(list, &input, &mut ui_state, theme);
-        let out = SettingsView::new(SCHEMA).draw(r, &mut values, &mut state, frame);
+        let mut hooks = gallery_settings::Flagged;
+        let mut view = SettingsView::new(SCHEMA);
+        if flagged {
+            view = view.hooks(&mut hooks).nav_width(150.0);
+        }
+        let out = view.draw(r, &mut values, &mut state, frame);
         assert!(out.changed.is_empty(), "an idle view writes nothing");
         ui_state.end_frame(&[]);
     }

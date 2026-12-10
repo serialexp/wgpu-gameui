@@ -1,5 +1,6 @@
 //! The settings view; see [`SettingsView`].
 
+use super::page_list::{NavRow, PageBadge, PageBadgeTone, draw_nav_row};
 use super::schema::{
     Setting, SettingKind, SettingOption, SettingsPage, SettingsSchema, SettingsTab,
 };
@@ -14,7 +15,7 @@ use crate::{
     UiContext, UiState, Weight,
 };
 
-/// The page list's column, and the space inside it.
+/// The page list's column's width by default, and the space inside it.
 const NAV_W: f32 = 158.0;
 const NAV_PAD_X: f32 = 6.0;
 const NAV_PAD_Y: f32 = 8.0;
@@ -97,6 +98,14 @@ pub trait SettingsHooks {
     /// tab, or `None` while a search spans them all.
     fn footer_note(&self, tab: Option<&SettingsTab>) -> Option<String> {
         let _ = tab;
+        None
+    }
+
+    /// What `page`'s row in the page list shows at its right in place of
+    /// how many of its settings changed ("2 down"); `None`, or an empty
+    /// text, for the count. A search shows its own count instead.
+    fn page_badge(&self, page: &SettingsPage) -> Option<PageBadge> {
+        let _ = page;
         None
     }
 
@@ -545,19 +554,6 @@ impl<'f> SettingsFrame<'f> {
 // Plan
 // ---------------------------------------------------------------------------
 
-/// A row of the page list.
-struct NavRow<'a> {
-    tab: usize,
-    page: usize,
-    label: &'a str,
-    glyph: &'a str,
-    /// Settings changed from their default, or matching a search.
-    count: usize,
-    /// The count is a search's, which earns the accent; a count of changes
-    /// is quieter.
-    matched: bool,
-}
-
 /// One thing in the page pane.
 #[derive(Clone, Copy)]
 enum Item<'a> {
@@ -761,8 +757,7 @@ fn plan<'a>(
                 page: index,
                 label: page.label,
                 glyph: page.glyph,
-                count: page_changed(values, hooks, page),
-                matched: false,
+                badge: page_badge(values, hooks, page),
             });
         }
         let open = state.page(state.tab);
@@ -801,6 +796,7 @@ fn plan<'a>(
 
     let mut hits: Vec<Hit<'a>> = Vec::new();
     let mut place = 0;
+    let mut found = 0;
     for (tab_index, tab) in tabs.iter().enumerate() {
         for (page_index, page) in tab.pages.iter().enumerate() {
             let settings: Vec<(usize, &'a Setting<'a>)> = page
@@ -825,9 +821,9 @@ fn plan<'a>(
                 page: page_index,
                 label: page.label,
                 glyph: page.glyph,
-                count,
-                matched: true,
+                badge: Some(PageBadge::new(count.to_string(), PageBadgeTone::Match)),
             });
+            found += count;
             hits.push(Hit {
                 tab,
                 page,
@@ -839,7 +835,6 @@ fn plan<'a>(
     if hits.is_empty() {
         return plan;
     }
-    let found = plan.nav.iter().map(|row| row.count).sum();
     planner.push(Item::Matches(found), HEADER_H, None, None, None);
     for (nav, hit) in hits.into_iter().enumerate() {
         let nav = Some(nav);
@@ -871,6 +866,22 @@ fn plan<'a>(
 /// How many things on `page` differ from their default.
 fn page_changed(values: &SettingsValues, hooks: &dyn SettingsHooks, page: &SettingsPage) -> usize {
     values.changed_on(page) + page.custom.map_or(0, |tag| hooks.custom_changed(tag))
+}
+
+/// What `page`'s row in the page list shows at its right: the app's badge,
+/// or else how many of its settings changed (none while nothing did).
+fn page_badge(
+    values: &SettingsValues,
+    hooks: &dyn SettingsHooks,
+    page: &SettingsPage,
+) -> Option<PageBadge> {
+    hooks
+        .page_badge(page)
+        .filter(|badge| !badge.text.is_empty())
+        .or_else(|| match page_changed(values, hooks, page) {
+            0 => None,
+            changed => Some(PageBadge::new(changed.to_string(), PageBadgeTone::Changed)),
+        })
 }
 
 /// How many things under `tab` differ from their default.
@@ -932,7 +943,8 @@ struct Layout {
 }
 
 impl Layout {
-    fn new(rect: Rect, tab_h: Option<f32>, nav: bool, search_h: f32, footer: bool) -> Self {
+    /// `nav` is the page list's width, when it shows.
+    fn new(rect: Rect, tab_h: Option<f32>, nav: Option<f32>, search_h: f32, footer: bool) -> Self {
         let footer_h = if footer {
             FOOTER_H.min(rect.height)
         } else {
@@ -942,7 +954,7 @@ impl Layout {
         let tab_h = tab_h.unwrap_or(0.0).min(panel.height);
         let top = panel.y + tab_h;
         let height = (panel.height - tab_h).max(0.0);
-        let nav_w = if nav { NAV_W.min(rect.width) } else { 0.0 };
+        let nav_w = nav.map_or(0.0, |width| width.clamp(0.0, rect.width));
         let column = Rect::new(rect.x, top, nav_w, height);
         let search = Rect::new(
             column.x + NAV_PAD_X,
@@ -960,7 +972,7 @@ impl Layout {
         Self {
             panel,
             tabs: tab_h > 0.0,
-            nav: nav.then_some(column),
+            nav: nav.map(|_| column),
             search,
             nav_rows,
             page: Rect::new(rect.x + nav_w, top, (rect.width - nav_w).max(0.0), height),
@@ -1042,6 +1054,7 @@ pub struct SettingsView<'v, 'a> {
     schema: SettingsSchema<'a>,
     hooks: Option<&'v mut dyn SettingsHooks>,
     footer: bool,
+    nav_width: f32,
 }
 
 /// What a steer asks of the plan after it.
@@ -1071,6 +1084,7 @@ impl<'v, 'a> SettingsView<'v, 'a> {
             schema,
             hooks: None,
             footer: true,
+            nav_width: NAV_W,
         }
     }
 
@@ -1083,6 +1097,12 @@ impl<'v, 'a> SettingsView<'v, 'a> {
     /// Draw the line along the bottom (default on).
     pub fn footer(mut self, footer: bool) -> Self {
         self.footer = footer;
+        self
+    }
+
+    /// How wide the page list's column is (default 158).
+    pub fn nav_width(mut self, width: f32) -> Self {
+        self.nav_width = width;
         self
     }
 
@@ -1150,7 +1170,7 @@ impl<'v, 'a> SettingsView<'v, 'a> {
         let layout = Layout::new(
             rect,
             (schema.tabs.len() > 1).then(|| styles.scalar(StyleKey::DockTabHeight)),
-            pages > 1,
+            (pages > 1).then_some(self.nav_width),
             search_height(&styles),
             self.footer,
         );
@@ -1916,6 +1936,13 @@ fn draw_search(
         column.height,
         styles.color(StyleKey::PanelBorder),
     );
+    ui.list().quad(
+        column.right(),
+        column.y,
+        1.0,
+        column.height,
+        styles.color(StyleKey::PanelHighlight),
+    );
     let id = state.search_id();
     ui.push();
     ui.translate(layout.search.x, layout.search.y);
@@ -1996,59 +2023,6 @@ fn draw_nav(
         begun,
     );
     picked
-}
-
-/// A page list row: its glyph, its name, and how many of its settings a
-/// search found (in the accent) or differ from their default (quieter).
-fn draw_nav_row(
-    row: &NavRow,
-    rect: Rect,
-    on: bool,
-    hovered: bool,
-    list: &mut DrawList,
-    styles: &StyleResolver,
-) {
-    if on || hovered {
-        let fill = styles.color(if on {
-            StyleKey::RowHeld
-        } else {
-            StyleKey::RowHover
-        });
-        list.rounded_rect(rect, styles.scalar(StyleKey::BorderRadius), fill);
-    }
-    let size = styles.text_size(TextSize::Row);
-    let y = rect.y + (rect.height - size * 1.25) / 2.0;
-    if !row.glyph.is_empty() {
-        list.text(
-            TextBlock::new(row.glyph, rect.x + 7.0, y)
-                .with_size(styles.text_size(TextSize::Meta))
-                .with_color_f32(styles.ink(if on { Ink::Icon } else { Ink::Caption })),
-        );
-    }
-    let label_x = if row.glyph.is_empty() {
-        rect.x + 8.0
-    } else {
-        rect.x + 25.0
-    };
-    let count = (row.count > 0).then(|| row.count.to_string());
-    let counted = if count.is_some() { 20.0 } else { 0.0 };
-    list.text(
-        TextBlock::new(row.label, label_x, y)
-            .with_size(size)
-            .with_color_f32(styles.ink(if on { Ink::Max } else { Ink::Tab }))
-            .with_max_width((rect.right() - 7.0 - counted - label_x).max(1.0))
-            .with_ellipsis(),
-    );
-    if let Some(count) = count {
-        let ink = if row.matched {
-            styles.color(StyleKey::Accent)
-        } else {
-            styles.ink(Ink::Caption)
-        };
-        let at = |x: f32| mono(styles, &count, x, y).with_color_f32(ink);
-        let width = list.measure_block(&at(0.0)).0;
-        list.text(at(rect.right() - 7.0 - width));
-    }
 }
 
 /// What the page pane is drawn with.
