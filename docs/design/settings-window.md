@@ -1,7 +1,7 @@
 # Settings window
 
 **Status:** In progress
-**Last updated:** 2026-11-30 (widget landed in c1e308b)
+**Last updated:** 2026-12-10 (Forge refresh: section headers landed)
 
 ## Implementation status
 
@@ -21,6 +21,7 @@ Tracking the gap between this design and what's on the main branch.
 - [x] Single-tab schema hides the tab strip; a one-page schema hides the nav column (c1e308b; see the 2026-11-30 note under Goals)
 - [x] Fold `SettingsForm` into the new widget: `SettingsForm` / `SettingsSpec` / `SettingField` removed, `tests/menu_gallery.rs` moved over (c1e308b)
 - [x] Gallery entries and screenshot tests in Forge and Overlay: `widget_gallery` sections `settings/SettingsView` and `settings/SettingsWindow`, plus the one-tab case in `menu_gallery` (c1e308b)
+- [x] Forge refresh, section headers: 28 px strip with the two-line edge, 0.16 em tracking, and an optional count, action key and description; public `SettingSection` for custom pages (replaces `settings_section`); gallery section `settings/SettingSection` (fc18986). The description wraps greedily, not with Forge's `textWrap: pretty` (in TODO.md)
 
 ### Outstanding
 
@@ -29,6 +30,14 @@ Tracking the gap between this design and what's on the main branch.
 - [ ] gameui release with the widget (needs Bart's approval)
 - [ ] cross-notifier: wgpu 24 → 30 and the new gameui release
 - [ ] cross-notifier: settings rebuilt on the widget (servers and rules as custom pages)
+- [ ] Forge refresh, page list: badges a page reports itself, in a tone (`SettingsHooks::page_badge`); changed counts in the dirty accent; the active row's raised face; Phosphor glyphs by name; `nav_width`
+- [ ] Forge refresh, rows: the dot's glow, a dimmed unavailable row, settings a hook hides (`SettingsHooks::hidden`)
+- [ ] Forge refresh, a page with both sections and custom rows (sections first)
+- [ ] Forge refresh, `SettingKind::Path`: mono field plus a "…" key that asks the app to browse (`SettingsOutput::browse`)
+- [ ] Forge refresh, `SettingStatus`: dot, mono state word, wrapped detail
+- [ ] Forge refresh, `SettingList`: list rows and the editor well (`SettingField` grid, Remove / note / Done footer, up/down keys, drag to reorder with the drop slot)
+- [ ] Forge refresh, OS window title bar: the Forge 28 px strip for a window of its own, with the platform's buttons (macOS traffic lights moved into it, Linux drawn keys and edges), promoted from agent-ui's `title_bar.rs` / `window_controls.rs` / `window_edges.rs`
+- [ ] agent-ui: use gameui's OS title bar instead of its own copy
 
 ## Why this exists
 
@@ -214,6 +223,57 @@ onto style keys so the Forge and default themes both work. There are also three 
 6. **cross-notifier.** First the wgpu 24 → 30 upgrade to match gameui main, then the settings
    window on the widget. The plain fields become schema settings. Servers, rules and calendar
    accounts become custom pages.
+
+## Forge refresh (2026-12-10)
+
+cross-notifier's settings design (the Forge redesign canvas, `Settings.dc.html`) is drawn with the
+current Forge `SettingsPanel`, which has moved on from what c1e308b ported. Bart decided
+(2026-12-10) that the missing pieces go into gameui, not into cross-notifier, and that
+cross-notifier builds against a gameui commit until a release is approved.
+
+What the current Forge components do (`components/settings/*.jsx` in the Forge design system),
+and what changes here:
+
+- **Section header** (`SettingSection`): 28 px tall, 10 px above it, bottom edge
+  `inset 0 -1px 0 rgba(0,0,0,0.45), 0 1px 0 rgba(255,255,255,0.03)`, mono 9 px capitals with
+  0.16 em tracking in the glyph ink. An optional count follows the title in the caption ink, an
+  optional key sits at the right (an 18 px key gets 5 px clear above and below), and an optional
+  description under the strip (padding 7 / 0 / 4, 10.5 px, line height 1.45, muted). Today's
+  strip is 21 px with a hairline and none of the extras.
+- **Page list row**: 22 px, the open row raised (white 0.13 → 0.05 gradient, 1 px
+  `rgba(0,0,0,0.5)` border, the active-tab inset), the glyph an icon 11 px wide. A page may report
+  its own badge ("1 down", "1 problem") in a tone, which wins over its changed count:
+  changed = dirty accent, match = match accent, danger = danger hint, warn = soft warning ink,
+  muted = muted ink. Today the changed count is in the caption ink.
+- **Setting row**: as today, plus the changed dot's glow and the whole row at 0.45 opacity while
+  it is unavailable.
+- **Path setting**: a mono text field and a "…" key (padding 0 7 px, 4 px gap). gameui has no
+  native file picker, so the key reports the setting's key and the app opens its own.
+- **`SettingStatus`**: a 6 px dot, a mono 10 px state word in the tone's ink (ok / idle /
+  running: muted, waiting: soft warning, error: danger hint, off: caption), and the detail in the
+  muted ink at 10.5 px on 14 px lines, wrapping under itself.
+- **`SettingField`**: a 92 px label column, 10 px between columns and rows; the label 11 px in the
+  row ink 4 px down; under the control an error (danger hint) or else a hint (muted), 10.5 px.
+- **`SettingList`**: collapsed rows are a grid of an optional 12 px grip, an optional 16 px number,
+  the app's summary, and a 17 px pencil key, 8 px apart, padded 7 px, over a
+  `rgba(0,0,0,0.35)` rule; a double-click edits. The row being edited becomes a well (6 px
+  margin, well fill, border and inset) with a 24 px header (number, mono capitals title, up and
+  down keys when reorderable), the `SettingField` grid (padding 10 / 10 / 12 / 9), and a footer
+  (padding 6 / 6 / 6 / 9 on `rgba(0,0,0,0.18)`) with a ghost Remove key, a right-aligned mono
+  caption note, and a Done button. Dragging shows a 2 px accent drop line with a glow.
+
+How it fits the widget:
+
+- A page may have sections and a custom tag at once: the sections draw first, then the custom rows.
+  Restore Defaults then covers both. (Rules is "Apply rules" plus the rule list; Calendar is two
+  sections plus a warning.)
+- New hooks: `hidden(setting)` drops a setting from its page and from search (Calendar shows File,
+  URL or Endpoint depending on the source); `page_badge(page)` gives a page's own badge.
+- The list, field and status pieces are building blocks a custom page plans and draws itself:
+  each list item is one custom row, and the open editor is one taller row.
+- The OS title bar is not settings-specific. It goes in as its own module so agent-ui and
+  cross-notifier share one copy; the platform parts (traffic lights, window drag, edges) sit
+  behind the `winit` feature, and the strip's drawing is plain gameui.
 
 ## Open questions for review
 
