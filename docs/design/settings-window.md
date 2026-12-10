@@ -1,7 +1,7 @@
 # Settings window
 
 **Status:** In progress
-**Last updated:** 2026-12-10 (Forge refresh: setting rows landed)
+**Last updated:** 2026-12-10 (Forge refresh: mixed pages landed)
 
 ## Implementation status
 
@@ -24,6 +24,7 @@ Tracking the gap between this design and what's on the main branch.
 - [x] Forge refresh, section headers: 28 px strip with the two-line edge, 0.16 em tracking, and an optional count, action key and description; public `SettingSection` for custom pages (replaces `settings_section`); gallery section `settings/SettingSection` (fc18986). The description wraps greedily, not with Forge's `textWrap: pretty` (in TODO.md)
 - [x] Forge refresh, page list: badges a page reports itself, in a tone (`SettingsHooks::page_badge`, `PageBadge`, `PageBadgeTone`); changed counts in the dirty accent; search counts in the match accent; the open row's raised face; Phosphor glyphs by name; the column's outer light line; `nav_width` (baf5519). Two small differences from Forge: the focus ring follows the focused row rather than only the open one, and a glyph's `:weight` suffix isn't read, since only the regular Phosphor weight is bundled
 - [x] Forge refresh, rows: the changed dot in the dirty accent with its glow, the carved label 3 px down, the 17 px reset key, the search's match lit in a label, an unavailable row at 0.45 in its own inks and deaf to input (`UiContext::inert_scope`), and `SettingsHooks::hidden`, which also drops a hidden setting from the counts and from Restore Defaults (edb4101). Two differences from Forge: the reason an unavailable row gives shows as a line under its description (Forge puts it in a tooltip, which a gamepad can't reach), and Forge's `restart` tag isn't ported (nothing uses it yet)
+- [x] Forge refresh, mixed pages: `SettingsPage::custom_rows(tag)` follows a page's sections with the app's rows; the page's changed count and search count add up both, and Restore Defaults works while either part has something to restore, calling `restore_custom` only when the rows do; gallery Saves page (8406dee)
 
 ### Outstanding
 
@@ -32,7 +33,6 @@ Tracking the gap between this design and what's on the main branch.
 - [ ] gameui release with the widget (needs Bart's approval)
 - [ ] cross-notifier: wgpu 24 → 30 and the new gameui release
 - [ ] cross-notifier: settings rebuilt on the widget (servers and rules as custom pages)
-- [ ] Forge refresh, a page with both sections and custom rows (sections first)
 - [ ] Forge refresh, `SettingKind::Path`: mono field plus a "…" key that asks the app to browse (`SettingsOutput::browse`)
 - [ ] Forge refresh, `SettingStatus`: dot, mono state word, wrapped detail
 - [ ] Forge refresh, `SettingList`: list rows and the editor well (`SettingField` grid, Remove / note / Done footer, up/down keys, drag to reorder with the drop slot)
