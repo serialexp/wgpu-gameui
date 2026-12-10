@@ -6,6 +6,17 @@
 
 use super::{ShapedGlyph, ShapedLayout};
 
+/// How far a text may run past its room and still count as fitting. Room
+/// worked out by layout arithmetic (a key's width less its padding) lands a
+/// rounding error either side of the width it was made from; a hundredth of
+/// a pixel covers that and is far below anything that shows.
+const SLACK: f32 = 0.01;
+
+/// Whether `width` of text fits in `room`, give or take a rounding error.
+pub(crate) fn fits(width: f32, room: f32) -> bool {
+    width <= room + SLACK
+}
+
 /// How many bytes of `content`, laid out unwrapped as `layout`, fit in
 /// `budget` before the ellipsis, with trailing whitespace dropped. Whole
 /// clusters are kept from the start of the text, in its own order, so
@@ -55,7 +66,7 @@ fn cut_from(glyphs: &[ShapedGlyph], content: &str, start: usize, budget: f32) ->
     let mut cut = start as u32;
     for cluster in glyphs.chunk_by(|a, b| a.0 == b.0) {
         width += cluster.iter().map(|&(_, _, advance)| advance).sum::<f32>();
-        if width > budget {
+        if !fits(width, budget) {
             break;
         }
         cut = cluster.iter().map(|&(_, end, _)| end).fold(cut, u32::max);

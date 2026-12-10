@@ -336,7 +336,8 @@ impl<'a> MeasureContext<'a> {
             (vm.visual_center_ratio(&block.content) * block.font_size).clamp(0.0, shaped_size[1]);
         let line_height = block.line_height.max(f32::EPSILON);
         let line_count = (measured.1 / line_height).round().max(1.0) as usize;
-        let overflowed_width = constrained_width.is_some_and(|width| natural.0 > width);
+        let overflowed_width =
+            constrained_width.is_some_and(|width| !crate::shaping::fits(natural.0, width));
         let mut measurement = Measurement::new(
             [0.0, block.line_height],
             preferred,

@@ -154,6 +154,24 @@ fn a_label_that_fits_is_not_cut() {
     assert_eq!(shared.layout(&ellipsized(1000.0), "short").shown, 5);
 }
 
+/// Room worked out by layout arithmetic (a key's width less its padding)
+/// can land a rounding error under the label's own width. The label still
+/// fits: a cut there would end a label that has room in a '…'.
+#[test]
+fn a_label_a_rounding_error_too_wide_is_not_cut() {
+    let handle = shared_font_system();
+    let mut shared = handle.lock().unwrap();
+    let width = shared
+        .layout(&ellipsized(1000.0).natural(), "Add Server")
+        .size
+        .0;
+    let shy = width - width * f32::EPSILON * 4.0;
+    assert!(shy < width, "the room is short of the label");
+    assert_eq!(shared.layout(&ellipsized(shy), "Add Server").shown, 10);
+    let short = shared.layout(&ellipsized(width - 0.5), "Add Server").shown;
+    assert!(short < 10, "half a pixel short is cut: {short}");
+}
+
 #[test]
 fn a_cut_label_ends_in_an_ellipsis_and_fits() {
     let handle = shared_font_system();

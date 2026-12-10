@@ -842,7 +842,10 @@ impl LayoutCache {
             return None;
         }
         let natural = spec.natural();
-        if self.get_or_shape(&natural, content, font_system).size.0 <= max_width {
+        if ellipsis::fits(
+            self.get_or_shape(&natural, content, font_system).size.0,
+            max_width,
+        ) {
             return None;
         }
         let budget = max_width - self.ellipsis_width(spec, font_system);
@@ -1461,6 +1464,7 @@ mod paragraphs;
 
 // Where the cache cuts an ellipsized line, from the layouts it keeps.
 mod ellipsis;
+pub(crate) use ellipsis::fits;
 
 // Text shaped once and laid out at any width: a child of the cache for the
 // buffer it keeps and the counters it adds to.

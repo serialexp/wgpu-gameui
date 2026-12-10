@@ -372,7 +372,7 @@ impl PreparedText {
             return self.layout_at(shared, spec, content);
         }
         let natural = self.layout_at(shared, &spec.natural(), content);
-        if natural.layout().size.0 <= max_width {
+        if ellipsis::fits(natural.layout().size.0, max_width) {
             return self.layout_at(shared, spec, content);
         }
         let key = spec.key();

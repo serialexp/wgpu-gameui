@@ -413,6 +413,25 @@ fn a_fitting_ellipsis_is_laid_out_and_a_cut_one_shaped_as_the_cache_cuts_it() {
     assert_exact(layout.layout(), &cached(&fonts, &cut), "cut");
 }
 
+/// A prepared text reads a rounding error of room as the cache does: as
+/// room enough.
+#[test]
+fn a_prepared_label_a_rounding_error_too_wide_is_not_cut() {
+    let fonts = shared_font_system();
+    let mut measurer = TextMeasurer::with_font_system(fonts.clone());
+    let base = TextBlock::new("Add Server", 0.0, 0.0)
+        .with_ellipsis()
+        .with_align(TextAlign::Center);
+    let mut prepared = measurer.prepare(&base);
+    let (natural, _) = prepared.measure(&mut measurer, &base);
+    let shy = base
+        .clone()
+        .with_max_width(natural - natural * f32::EPSILON * 4.0);
+    let layout = prepared.layout(&mut measurer, &shy);
+    assert_eq!(layout.layout().shown as usize, base.content.len());
+    assert_exact(layout.layout(), &cached(&fonts, &shy), "shy");
+}
+
 #[test]
 fn layouts_and_the_blocks_carrying_them_can_cross_threads() {
     fn send_sync<T: Send + Sync>() {}
