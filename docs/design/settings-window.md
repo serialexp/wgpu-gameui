@@ -1,7 +1,7 @@
 # Settings window
 
 **Status:** In progress
-**Last updated:** 2026-12-10 (Forge refresh: section headers landed)
+**Last updated:** 2026-12-10 (Forge refresh: page list landed)
 
 ## Implementation status
 
@@ -23,6 +23,8 @@ Tracking the gap between this design and what's on the main branch.
 - [x] Gallery entries and screenshot tests in Forge and Overlay: `widget_gallery` sections `settings/SettingsView` and `settings/SettingsWindow`, plus the one-tab case in `menu_gallery` (c1e308b)
 - [x] Forge refresh, section headers: 28 px strip with the two-line edge, 0.16 em tracking, and an optional count, action key and description; public `SettingSection` for custom pages (replaces `settings_section`); gallery section `settings/SettingSection` (fc18986). The description wraps greedily, not with Forge's `textWrap: pretty` (in TODO.md)
 
+- [x] Forge refresh, page list: badges a page reports itself, in a tone (`SettingsHooks::page_badge`, `PageBadge`, `PageBadgeTone`); changed counts in the dirty accent; search counts in the match accent; the open row's raised face; Phosphor glyphs by name; the column's outer light line; `nav_width` (baf5519). Two small differences from Forge: the focus ring follows the focused row rather than only the open one, and a glyph's `:weight` suffix isn't read, since only the regular Phosphor weight is bundled
+
 ### Outstanding
 
 - [ ] Check the view's layout against agent-ui's design file ("Agent Desktop v2.dc.html"), not only against agent-ui's code; do it as part of the agent-ui migration
@@ -30,7 +32,6 @@ Tracking the gap between this design and what's on the main branch.
 - [ ] gameui release with the widget (needs Bart's approval)
 - [ ] cross-notifier: wgpu 24 → 30 and the new gameui release
 - [ ] cross-notifier: settings rebuilt on the widget (servers and rules as custom pages)
-- [ ] Forge refresh, page list: badges a page reports itself, in a tone (`SettingsHooks::page_badge`); changed counts in the dirty accent; the active row's raised face; Phosphor glyphs by name; `nav_width`
 - [ ] Forge refresh, rows: the dot's glow, a dimmed unavailable row, settings a hook hides (`SettingsHooks::hidden`)
 - [ ] Forge refresh, a page with both sections and custom rows (sections first)
 - [ ] Forge refresh, `SettingKind::Path`: mono field plus a "…" key that asks the app to browse (`SettingsOutput::browse`)
