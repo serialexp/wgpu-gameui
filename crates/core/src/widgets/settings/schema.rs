@@ -158,11 +158,15 @@ impl<'a> SettingsPage<'a> {
     }
 }
 
-/// A titled group of settings on a page. An empty title draws no strip.
+/// A titled group of settings on a page, drawn under a
+/// [`SettingSection`](super::SettingSection) head. An empty title draws no
+/// head, and so no description either.
 #[derive(Clone, Copy, Debug)]
 pub struct SettingsSection<'a> {
     /// The strip above the rows.
     pub title: &'a str,
+    /// The sentence under the strip; empty for none.
+    pub description: &'a str,
     /// The rows, in order.
     pub settings: &'a [Setting<'a>],
 }
@@ -170,7 +174,22 @@ pub struct SettingsSection<'a> {
 impl<'a> SettingsSection<'a> {
     /// A section of `settings` under `title`.
     pub const fn new(title: &'a str, settings: &'a [Setting<'a>]) -> Self {
-        Self { title, settings }
+        Self {
+            title,
+            description: "",
+            settings,
+        }
+    }
+
+    /// Put `text` under the section's strip.
+    pub const fn describe(mut self, text: &'a str) -> Self {
+        self.description = text;
+        self
+    }
+
+    /// The head the view draws for this section.
+    pub(super) fn head(&self) -> super::SettingSection<'a> {
+        super::SettingSection::new(self.title).describe(self.description)
     }
 }
 

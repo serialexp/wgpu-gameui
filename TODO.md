@@ -17,6 +17,11 @@ still open.
 
 ## Settings window follow-ups (2026-11-30)
 
+- [ ] **No balanced wrapping for a section's description.** Forge sets it
+      with `textWrap: pretty`, which keeps a lone word off the last line;
+      `SettingSection` wraps it greedily. Needs a wrap mode in the shaper
+      (`WrapMode`) before the section can ask for it.
+
 - [ ] **`SpanTabs` hard-codes its colours** (`widgets/span_tabs.rs`, the
       `STRIP_*`, `RULE`, `ACTIVE_*`, `IDLE*` and `HOVER` constants), so a
       theme can't restyle the strip the settings view draws its tabs with.

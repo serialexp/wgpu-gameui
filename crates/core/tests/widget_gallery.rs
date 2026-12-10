@@ -359,7 +359,8 @@ mod gallery_settings {
             "Video",
             &[
                 SettingsSection::new("Display", DISPLAY),
-                SettingsSection::new("Image", IMAGE),
+                SettingsSection::new("Image", IMAGE)
+                    .describe("Applied from the next frame; no restart needed."),
             ],
         ),
         SettingsPage::new("audio", "Audio", &[SettingsSection::new("Volume", VOLUME)]),
@@ -380,8 +381,8 @@ mod gallery_settings {
 fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
     use gallery_settings::SCHEMA;
     use wgpu_gameui::{
-        KeyboardNav, SettingsFrame, SettingsState, SettingsValues, SettingsView, SettingsWindow,
-        SettingsWindowState,
+        KeyboardNav, SettingSection, SettingsFrame, SettingsState, SettingsValues, SettingsView,
+        SettingsWindow, SettingsWindowState, UiContext,
     };
 
     // Two settings off their defaults, so the dots, reset keys, live Restore
@@ -445,6 +446,52 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
     let out = SettingsWindow::new(SCHEMA, "Settings").draw(r, &mut values, &mut state, frame);
     assert!(!out.close, "an idle window stays open");
     ui_state.end_frame(&[]);
+
+    flow.section(
+        list,
+        Category::Settings,
+        "SettingSection",
+        "a section's head: title, count, key and sentence",
+    );
+    let styles = StyleResolver::new(theme);
+    let heads = [
+        ("Title", SettingSection::new("Display")),
+        (
+            "Count and key",
+            SettingSection::new("Notification servers")
+                .count(2)
+                .action("Add Server", 1),
+        ),
+        (
+            "Sentence",
+            SettingSection::new("Calendar feeds from servers")
+                .count(2)
+                .describe("Pushed by the Work server. Change them in the server's config."),
+        ),
+        (
+            "Long title",
+            SettingSection::new("A title far longer than the strip has room for")
+                .count(12)
+                .action("Add Rule", 2),
+        ),
+    ];
+    for (label, head) in heads {
+        let width = 300.0;
+        let height = head.height(width, list, &styles);
+        let r = flow.cell(list, label, width + 24.0, height + 20.0);
+        let mut ui_state = UiState::new();
+        let mut input = InputState::default();
+        frame_input(&mut ui_state, &mut input);
+        let mut ui = UiContext::interactive(list, &input, &mut ui_state, theme);
+        head.draw(
+            (r.x + 12.0, r.x + 12.0 + width),
+            r.y + 4.0,
+            &styles,
+            &mut ui,
+        );
+        drop(ui);
+        ui_state.end_frame(&[]);
+    }
 }
 
 /// The ViewGizmo section: orbit and axis views over a stand-in scene, and the

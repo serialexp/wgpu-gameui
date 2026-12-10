@@ -50,9 +50,28 @@ fn draw_label_colored(
     label: &str,
     text_color: [f32; 4],
 ) {
-    let font_size = s.scalar(StyleKey::FontSize);
+    draw_label_sized(
+        list,
+        s,
+        face,
+        label,
+        text_color,
+        s.scalar(StyleKey::FontSize),
+        s.scalar(StyleKey::KeyPadX).min(face.width * 0.15),
+    );
+}
+
+/// [`draw_label_colored`] at a given caption size and side inset.
+fn draw_label_sized(
+    list: &mut DrawList,
+    s: &StyleResolver,
+    face: Rect,
+    label: &str,
+    text_color: [f32; 4],
+    font_size: f32,
+    inset: f32,
+) {
     let font = s.theme().font.clone();
-    let inset = s.scalar(StyleKey::KeyPadX).min(face.width * 0.15);
     // Optically centre the label band (x-height for mixed case, cap height for
     // all-caps/numeric) — centring by font_size alone leaves the glyph low,
     // drifting to the bottom on short buttons like spin-box steppers.
@@ -98,6 +117,11 @@ pub struct Button {
     held: bool,
     /// No plinth under the face (see [`Material::hollow`]).
     hollow: bool,
+    /// The caption's size, in place of the theme's `FontSize`.
+    font_size: Option<f32>,
+    /// The space either side of the caption, in place of the theme's
+    /// `KeyPadX`.
+    pad_x: Option<f32>,
 }
 
 impl Button {
@@ -114,16 +138,48 @@ impl Button {
             travel: None,
             held: false,
             hollow: false,
+            font_size: None,
+            pad_x: None,
         }
+    }
+
+    /// Set the caption at `px` rather than the theme's `FontSize`, as the
+    /// design's small keys do (a section's 10.5px "Add Server").
+    pub fn font_size(mut self, px: f32) -> Self {
+        self.font_size = Some(px);
+        self
+    }
+
+    /// Leave `px` either side of the caption rather than the theme's
+    /// `KeyPadX`.
+    pub fn pad_x(mut self, px: f32) -> Self {
+        self.pad_x = Some(px);
+        self
+    }
+
+    /// The caption as measured and drawn: the theme's text style at this
+    /// key's size.
+    fn caption_block(&self, styles: &StyleResolver) -> TextBlock {
+        let block = styles.text_block(&self.label, 0.0, 0.0);
+        match self.font_size {
+            Some(px) => block.with_size(px),
+            None => block,
+        }
+    }
+
+    /// The space either side of the caption.
+    fn padding(&self, styles: &StyleResolver) -> f32 {
+        self.pad_x
+            .unwrap_or_else(|| styles.scalar(StyleKey::KeyPadX))
     }
 
     /// Natural size of this button under `styles`: one unwrapped label line plus
     /// the same horizontal inset used by [`draw`](Self::draw), and the themed
     /// button height. Layout façades use this for fit-content sizing.
     pub fn intrinsic_size(&self, list: &mut DrawList, styles: &StyleResolver) -> (f32, f32) {
-        let label = styles.text_block(&self.label, 0.0, 0.0);
+        let label = self.caption_block(styles);
         let label_width = list.measure_block(&label).0;
-        let padding = styles.scalar(StyleKey::KeyPadX);
+        let padding = self.padding(styles);
         let height = styles.scalar(StyleKey::ButtonHeight);
         (label_width + padding * 2.0, height)
     }
@@ -133,11 +189,9 @@ impl Button {
     /// returned baseline is relative to the button allocation.
     pub fn measure(&self, cx: &mut MeasureContext<'_>) -> Measurement {
         let styles = cx.styles();
-        let label = styles
-            .text_block(&self.label, 0.0, 0.0)
-            .with_wrap(WrapMode::None);
+        let label = self.caption_block(&styles).with_wrap(WrapMode::None);
         let text = cx.measure_text_with(label, MeasureConstraints::UNBOUNDED);
-        let padding = styles.scalar(StyleKey::KeyPadX);
+        let padding = self.padding(&styles);
         let natural = [
             text.metrics.size[0] + padding * 2.0,
             styles.scalar(StyleKey::ButtonHeight),
@@ -299,7 +353,23 @@ impl Button {
                 Some(id) => ctx.animate_color(id, AnimSlot::Text, target),
                 None => target,
             };
-            draw_label_colored(ctx.draw_list, &s, state.face, &self.label, text_color);
+            let size = self
+                .font_size
+                .unwrap_or_else(|| s.scalar(StyleKey::FontSize));
+            // A set padding is the design's own; the theme's shrinks on a
+            // narrow key so its glyph still fits.
+            let inset = self
+                .pad_x
+                .unwrap_or_else(|| s.scalar(StyleKey::KeyPadX).min(state.face.width * 0.15));
+            draw_label_sized(
+                ctx.draw_list,
+                &s,
+                state.face,
+                &self.label,
+                text_color,
+                size,
+                inset,
+            );
         })
     }
 
@@ -560,6 +630,54 @@ mod tests {
             assert_eq!(w, text_w + pad_x * 2.0);
             assert_eq!(h, styles.scalar(StyleKey::ButtonHeight));
         }
+    }
+
+    #[test]
+    fn a_key_can_set_its_own_caption_size_and_padding() {
+        // The design's small keys (a section's "Add Server") set 10.5px type
+        // and 8px sides on the key itself.
+        let theme = Theme::forge();
+        let input = InputState::default();
+        let mut focus = FocusState::new();
+        let mut list = DrawList::new();
+        let rect = Rect::new(10.0, 10.0, 80.0, 20.0);
+        let key = Button::new("Add Server").font_size(10.5).pad_x(8.0);
+        key.draw(rect, &mut with_ctx(&mut list, &mut focus, &theme, &input));
+        let label = list.texts[0].clone();
+        assert_eq!(label.font_size, 10.5);
+        assert_eq!(label.x, rect.x + 8.0);
+        assert_eq!(label.max_width, rect.width - 16.0);
+
+        let styles = StyleResolver::new(&theme);
+        let (w, _) = key.intrinsic_size(&mut list, &styles);
+        let text = styles.text_block("Add Server", 0.0, 0.0).with_size(10.5);
+        assert_eq!(w, list.measure_block(&text).0 + 16.0);
+    }
+
+    /// A key laid out at its own width shows its whole caption. Layout
+    /// arithmetic can leave the key a rounding error narrower than it asked
+    /// for, and the caption still has room enough.
+    #[test]
+    fn a_key_a_rounding_error_short_of_its_width_shows_its_whole_caption() {
+        let theme = Theme::forge();
+        let input = InputState::default();
+        let mut focus = FocusState::new();
+        let styles = StyleResolver::new(&theme);
+        let mut list = DrawList::new();
+        let key = Button::new("Add Server")
+            .font_size(10.5)
+            .pad_x(8.0)
+            .tone(Tone::Ghost);
+        let (w, h) = key.intrinsic_size(&mut list, &styles);
+        let shy = w - w * f32::EPSILON * 2.0;
+        key.draw(
+            Rect::new(240.0, 0.0, shy, h),
+            &mut with_ctx(&mut list, &mut focus, &theme, &input),
+        );
+        let label = list.texts[0].clone();
+        let carets = list.caret_layout(&label);
+        let last = carets.iter().map(|c| c.byte).max().unwrap_or(0);
+        assert_eq!(last, "Add Server".len(), "cut at {last}");
     }
 
     #[test]

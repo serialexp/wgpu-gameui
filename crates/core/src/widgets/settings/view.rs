@@ -3,6 +3,7 @@
 use super::schema::{
     Setting, SettingKind, SettingOption, SettingsPage, SettingsSchema, SettingsTab,
 };
+use super::section::SettingSection;
 use super::values::{SettingValue, SettingsValues};
 use crate::layout::Rect;
 use crate::widgets::binding::{Binding, KeyCode, PadButton};
@@ -32,8 +33,7 @@ const PAGE_PAD_BOTTOM: f32 = 14.0;
 const HEADER_H: f32 = 30.0;
 const RESTORE_W: f32 = 108.0;
 const RESTORE_H: f32 = 19.0;
-/// A section's title strip, and the space above it.
-const SECTION_H: f32 = 21.0;
+/// The space above an untitled section.
 const SECTION_TOP: f32 = 10.0;
 /// A setting's row: the space above and below it, the gap between its
 /// columns, and the widths of its control and its reset key.
@@ -565,10 +565,9 @@ enum Item<'a> {
     Header(&'a SettingsPage<'a>),
     /// How many things a search found.
     Matches(usize),
-    /// A section's title.
-    Section(&'a str),
-    /// A search result's title: the tab and page of the rows under it.
-    Crumb(&'a SettingsTab<'a>, &'a SettingsPage<'a>),
+    /// A section's head; a search result's names the tab and page of the
+    /// rows under it.
+    Section(SettingSection<'a>),
     /// A setting, with its place in the schema.
     Setting(usize, &'a Setting<'a>),
     /// A row of a custom page, with the page's tag.
@@ -647,6 +646,13 @@ struct Planner<'p, 'a> {
 }
 
 impl<'a> Planner<'_, 'a> {
+    /// A section's head, as tall as it is at the page's width.
+    fn section(&mut self, head: SettingSection<'a>, nav: Option<usize>, list: &mut DrawList) {
+        let (left, _, _, right) = self.layout.columns();
+        let height = head.height(right - left, list, self.styles);
+        self.push(Item::Section(head), height, None, None, nav);
+    }
+
     fn push(
         &mut self,
         item: Item<'a>,
@@ -694,9 +700,9 @@ impl<'a> Planner<'_, 'a> {
         list: &mut DrawList,
     ) {
         for section in page.sections {
-            self.y += SECTION_TOP;
-            if !section.title.is_empty() {
-                self.push(Item::Section(section.title), SECTION_H, None, None, nav);
+            match section.title.is_empty() {
+                true => self.y += SECTION_TOP,
+                false => self.section(section.head(), nav, list),
             }
             for setting in section.settings {
                 self.setting(place, setting, nav, hooks, list);
@@ -837,8 +843,12 @@ fn plan<'a>(
     planner.push(Item::Matches(found), HEADER_H, None, None, None);
     for (nav, hit) in hits.into_iter().enumerate() {
         let nav = Some(nav);
-        planner.y += SECTION_TOP;
-        planner.push(Item::Crumb(hit.tab, hit.page), SECTION_H, None, None, nav);
+        // One tab needs no naming: the crumb is the page alone.
+        let crumb = match tabs.len() > 1 {
+            true => SettingSection::new(hit.tab.label).crumb(hit.page.label),
+            false => SettingSection::new(hit.page.label),
+        };
+        planner.section(crumb, nav, list);
         for (place, setting) in hit.settings {
             planner.setting(place, setting, nav, hooks, list);
         }
@@ -1269,7 +1279,6 @@ impl<'v, 'a> SettingsView<'v, 'a> {
         }
 
         let page = draw_page(
-            schema,
             state,
             values,
             hooks,
@@ -1785,8 +1794,15 @@ fn mono(styles: &StyleResolver, text: &str, x: f32, y: f32) -> TextBlock {
         .with_font_opt(styles.theme().mono_font.clone())
 }
 
-/// The sentence under a label, wrapped to the label's column.
-fn description(styles: &StyleResolver, text: &str, width: f32, x: f32, y: f32) -> TextBlock {
+/// The sentence under a label, wrapped to the label's column; a section's
+/// under its strip.
+pub(super) fn description(
+    styles: &StyleResolver,
+    text: &str,
+    width: f32,
+    x: f32,
+    y: f32,
+) -> TextBlock {
     let size = styles.text_size(TextSize::Dense);
     TextBlock::new(text, x, y)
         .with_size(size)
@@ -2060,7 +2076,6 @@ struct PageOut<'a> {
 /// The page pane: the open page's rows, or a search's, scrolling.
 #[allow(clippy::too_many_arguments)]
 fn draw_page<'a>(
-    schema: SettingsSchema<'a>,
     state: &mut SettingsState,
     values: &SettingsValues,
     hooks: &mut dyn SettingsHooks,
@@ -2164,16 +2179,8 @@ fn draw_page<'a>(
                             .with_color_f32(styles.ink(Ink::Muted)),
                     );
                 }
-                Item::Section(title) => {
-                    draw_section(title, None, (left, right), top, ui.list(), styles);
-                }
-                Item::Crumb(tab, page) => {
-                    // One tab needs no naming: the crumb is the page alone.
-                    let (title, page) = match schema.tabs.len() > 1 {
-                        true => (tab.label, Some(page.label)),
-                        false => (page.label, None),
-                    };
-                    draw_section(title, page, (left, right), top, ui.list(), styles);
+                Item::Section(head) => {
+                    head.draw((left, right), top, styles, &mut ui);
                 }
                 Item::Setting(place, setting) => {
                     let y = top + ROW_PAD_Y;
@@ -2313,63 +2320,6 @@ fn draw_header(
     });
     ui.pop();
     clicked
-}
-
-/// How tall a section's title strip is ([`settings_section`]).
-pub const SETTINGS_SECTION_H: f32 = SECTION_H;
-/// The space the view leaves above a section's title strip.
-pub const SETTINGS_SECTION_TOP: f32 = SECTION_TOP;
-
-/// A section's title strip, as the view draws one, for a custom page's own
-/// sections: `title` in small mono capitals between `left` and `right`, over
-/// a hairline, in a strip [`SETTINGS_SECTION_H`] tall from `top`. Returns
-/// where the title ends, for a count after it.
-pub fn settings_section(
-    title: &str,
-    (left, right): (f32, f32),
-    top: f32,
-    list: &mut DrawList,
-    styles: &StyleResolver,
-) -> f32 {
-    draw_section(title, None, (left, right), top, list, styles)
-}
-
-/// A section's title strip between `left` and `right`: small mono capitals
-/// over a hairline. A search's crumb adds the page after the tab. Returns
-/// where the title ends.
-fn draw_section(
-    title: &str,
-    page: Option<&str>,
-    (left, right): (f32, f32),
-    top: f32,
-    list: &mut DrawList,
-    styles: &StyleResolver,
-) -> f32 {
-    let size = styles.text_size(TextSize::Caption);
-    let y = top + (SECTION_H - size * 1.25) / 2.0;
-    let mut x = left;
-    let mut caps = |list: &mut DrawList, text: &str, ink: Ink| {
-        let block = TextBlock::new(text.to_uppercase(), x, y)
-            .with_size(size)
-            .with_letter_spacing(size * 0.1)
-            .with_font_opt(styles.theme().mono_font.clone())
-            .with_color_f32(styles.ink(ink));
-        x += list.measure_block(&block).0;
-        list.text(block);
-    };
-    caps(list, title, Ink::Glyph);
-    if let Some(page) = page {
-        caps(list, "  \u{203a}  ", Ink::Dim);
-        caps(list, page, Ink::Glyph);
-    }
-    list.quad(
-        left,
-        top + SECTION_H - 1.0,
-        (right - left).max(0.0),
-        1.0,
-        styles.color(StyleKey::RowRule),
-    );
-    x
 }
 
 /// Nothing matched: the pane says so where the settings would be.

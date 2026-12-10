@@ -750,8 +750,19 @@ struct Recorder {
     drawn: Vec<u64>,
     /// The custom pages restored.
     restored: Vec<u32>,
-    /// Where each section strip a custom row drew ended, and its edges.
-    strips: Vec<(f32, f32, f32)>,
+    /// Where the section head a custom row drew put its Add key.
+    add_key: Option<Rect>,
+    /// How many times that key was pressed.
+    added: usize,
+}
+
+const ADD_SERVER: FocusId = 0x5E4;
+
+/// The Servers page's head, as the [`Recorder`] draws it.
+fn servers_head() -> SettingSection<'static> {
+    SettingSection::new("Servers")
+        .count(2)
+        .action("Add Server", ADD_SERVER)
 }
 
 impl SettingsHooks for Recorder {
@@ -786,15 +797,18 @@ impl SettingsHooks for Recorder {
         &mut self,
         _tag: u32,
         query: Option<&str>,
-        _layout: &CustomLayout,
-        _list: &mut DrawList,
+        layout: &CustomLayout,
+        list: &mut DrawList,
     ) -> CustomPlan {
         let rows: Vec<CustomRow> = [(1, "alpha"), (2, "beta")]
             .into_iter()
             .filter(|(_, name)| query.is_none_or(|query| name.contains(query)))
             .map(|(id, _)| CustomRow {
                 id,
-                height: 30.0,
+                height: match id {
+                    1 => servers_head().height(layout.right - layout.left, list, layout.styles),
+                    _ => 30.0,
+                },
                 focus: None,
             })
             .collect();
@@ -813,14 +827,12 @@ impl SettingsHooks for Recorder {
     ) {
         self.drawn.push(row.id);
         if row.id == 1 {
-            let end = settings_section(
-                "Servers",
-                (frame.left, frame.right),
-                row.top,
-                ui.list(),
-                frame.styles,
-            );
-            self.strips.push((frame.left, end, frame.right));
+            let edges = (frame.left, frame.right);
+            let head = servers_head();
+            self.add_key = head.action_rect(edges, row.top, ui.list(), frame.styles);
+            if head.draw(edges, row.top, frame.styles, ui) {
+                self.added += 1;
+            }
         }
     }
 }
@@ -874,11 +886,11 @@ fn a_custom_page_draws_its_rows_and_restores_through_the_hooks() {
     assert!(h.state.show_page(&HOOKED, "servers"));
     h.frame_hooked(InputState::default(), pad, &mut hooks);
     assert_eq!(hooks.drawn, [1, 2]);
-    // A row titles its own section as the view titles its sections.
-    let [(left, end, right)] = hooks.strips[..] else {
-        panic!("one strip: {:?}", hooks.strips);
-    };
-    assert!(left < end && end < right, "{left} {end} {right}");
+    // A row heads its own section as the view heads its sections, and its
+    // key reports a press.
+    let (x, y) = centre(hooks.add_key.expect("an Add key"));
+    h.click_hooked(x, y, &mut hooks);
+    assert_eq!(hooks.added, 1);
     let restore = h.state.restore_rect().expect("a restore key");
     // Nothing changed yet: the key is there but does nothing.
     let (x, y) = centre(restore);
@@ -991,4 +1003,36 @@ fn the_app_can_ask_a_custom_row_into_view() {
         top - scroll + 40.0 <= page.bottom(),
         "{top} {scroll} {page:?}"
     );
+}
+
+/// [`HOOKED`]'s first page with a sentence under its section.
+static DESCRIBED: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
+    "net",
+    "Network",
+    &[SettingsPage::new(
+        "general",
+        "General",
+        &[SettingsSection::new("Sync", NETWORK).describe("Kept in step with the other devices.")],
+    )],
+)]);
+
+#[test]
+fn a_sections_description_pushes_its_rows_down() {
+    let pad = GamepadNav::default();
+    let mut plain = Harness::new(HOOKED);
+    plain.frame_hooked(InputState::default(), pad, &mut Recorder::default());
+    let mut described = Harness::new(DESCRIBED);
+    described.frame_hooked(InputState::default(), pad, &mut Recorder::default());
+    let at = |h: &Harness| h.state.control_rect("net.sync").expect("drawn").y;
+    // The sentence and the space around it: 7 above, 4 below, one line.
+    let theme = Theme::default();
+    let styles = crate::StyleResolver::new(&theme);
+    let mut list = DrawList::new();
+    let head = SettingSection::new("Sync");
+    let gap = head
+        .describe("Kept in step with the other devices.")
+        .height(500.0, &mut list, &styles)
+        - head.height(500.0, &mut list, &styles);
+    assert!(gap > 11.0, "{gap}");
+    assert_eq!(at(&described) - at(&plain), gap);
 }
