@@ -312,8 +312,9 @@ fn hud_sections(
 /// The settings view's schema: two tabs, so the strip and the page list show.
 mod gallery_settings {
     use wgpu_gameui::{
-        Binding, KeyCode, PageBadge, PageBadgeTone, Setting, SettingOption, SettingsHooks,
-        SettingsPage, SettingsSchema, SettingsSection, SettingsTab,
+        Binding, CustomFrame, CustomLayout, CustomPlan, CustomRow, DrawList, FocusId, KeyCode,
+        PageBadge, PageBadgeTone, PlacedRow, Setting, SettingOption, SettingSection, SettingsHooks,
+        SettingsPage, SettingsSchema, SettingsSection, SettingsTab, StyleKey, UiContext,
     };
 
     const QUALITY: &[SettingOption] = &[
@@ -339,6 +340,10 @@ mod gallery_settings {
         Setting::slider("master", "Master", 0.8, 0.0, 1.0).decimals(2),
         Setting::toggle("mute_unfocused", "Mute when unfocused", false),
     ];
+    const SAVES: &[Setting] = &[Setting::toggle("cloud", "Cloud saves", true)
+        .describe("Off: slots stay on this machine; the list is kept.")];
+    /// The Saves page's own rows, drawn by [`Slots`].
+    const SLOTS: u32 = 1;
     const MOVEMENT: &[Setting] = &[
         Setting::binding("jump", "Jump", Binding::Key(KeyCode::Space)),
         Setting::binding(
@@ -366,6 +371,10 @@ mod gallery_settings {
         .glyph("monitor"),
         SettingsPage::new("audio", "Audio", &[SettingsSection::new("Volume", VOLUME)])
             .glyph("speaker-high"),
+        // A bare row, then the app's list: sections and custom rows at once.
+        SettingsPage::new("saves", "Saves", &[SettingsSection::new("", SAVES)])
+            .custom_rows(SLOTS)
+            .glyph("floppy-disk"),
     ];
     const INPUT: &[SettingsPage] = &[SettingsPage::new(
         "keys",
@@ -394,6 +403,73 @@ mod gallery_settings {
 
         fn hidden(&self, setting: &Setting) -> bool {
             setting.key == "fps"
+        }
+    }
+
+    const NEW_SLOT: FocusId = 0x5107;
+    const SLOT_NAMES: [&str; 2] = ["Chapter 4 · 12 h 40 min", "Chapter 1 · 38 min"];
+    const SLOT_H: f32 = 28.0;
+
+    /// The head of the Saves page's list.
+    fn slots_head() -> SettingSection<'static> {
+        SettingSection::new("Slots")
+            .count(SLOT_NAMES.len())
+            .action("New Slot", NEW_SLOT)
+            .describe("Loaded top to bottom; the first that opens wins.")
+    }
+
+    /// Hooks that draw the Saves page's slots after its settings.
+    pub(super) struct Slots;
+
+    impl SettingsHooks for Slots {
+        fn plan_custom(
+            &mut self,
+            _tag: u32,
+            query: Option<&str>,
+            layout: &CustomLayout,
+            list: &mut DrawList,
+        ) -> CustomPlan {
+            if query.is_some() {
+                return CustomPlan::default();
+            }
+            let width = layout.right - layout.left;
+            let head = CustomRow {
+                id: 0,
+                height: slots_head().height(width, list, layout.styles),
+                focus: Some(NEW_SLOT),
+            };
+            let slots = (1..=SLOT_NAMES.len() as u64).map(|id| CustomRow {
+                id,
+                height: SLOT_H,
+                focus: None,
+            });
+            CustomPlan {
+                rows: std::iter::once(head).chain(slots).collect(),
+                count: 0,
+            }
+        }
+
+        fn draw_custom(
+            &mut self,
+            _tag: u32,
+            row: &PlacedRow,
+            frame: &mut CustomFrame,
+            ui: &mut UiContext,
+        ) {
+            let (left, right) = (frame.left, frame.right);
+            match row.id {
+                0 => {
+                    slots_head().draw((left, right), row.top, frame.styles, ui);
+                }
+                id => {
+                    let name = SLOT_NAMES[id as usize - 1];
+                    let text = frame.styles.theme().text(name, left, row.top + 8.0);
+                    let rule = frame.styles.color(StyleKey::RowRule);
+                    let list = ui.list();
+                    list.text(text);
+                    list.quad(left, row.top + row.height - 1.0, right - left, 1.0, rule);
+                }
+            }
         }
     }
 }
@@ -427,29 +503,43 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
         "tabs, page list and search over one schema",
     );
     type Setup = fn(&mut SettingsState);
-    // The last case flags a page, locks a row and hides another through its
-    // hooks, and narrows the list.
-    let cases: [(&str, Setup, bool); 4] = [
-        ("Video page · two changed", |_| {}, false),
+    /// Which hooks a case draws with.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Hooks {
+        None,
+        /// Flags a page, locks a row, hides another, and narrows the list.
+        Flagged,
+        /// Draws the Saves page's slots.
+        Slots,
+    }
+    let cases: [(&str, Setup, Hooks); 5] = [
+        ("Video page · two changed", |_| {}, Hooks::None),
         (
             "Search \"mute\" across tabs",
             |state| state.show_search("mute"),
-            false,
+            Hooks::None,
         ),
         (
             "Input tab",
             |state| {
                 state.show_page(&SCHEMA, "keys");
             },
-            false,
+            Hooks::None,
         ),
         (
             "Flagged page, locked row, hidden cap · 150 list",
             |_| {},
-            true,
+            Hooks::Flagged,
+        ),
+        (
+            "Saves: a row, then the app's slots",
+            |state| {
+                state.show_page(&SCHEMA, "saves");
+            },
+            Hooks::Slots,
         ),
     ];
-    for (label, setup, flagged) in cases {
+    for (label, setup, which) in cases {
         let r = flow.cell(list, label, 560.0, 340.0);
         let mut values = values();
         let mut state = SettingsState::new();
@@ -458,11 +548,14 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
         let mut input = InputState::default();
         frame_input(&mut ui_state, &mut input);
         let frame = SettingsFrame::new(list, &input, &mut ui_state, theme);
-        let mut hooks = gallery_settings::Flagged;
-        let mut view = SettingsView::new(SCHEMA);
-        if flagged {
-            view = view.hooks(&mut hooks).nav_width(150.0);
-        }
+        let mut flagged = gallery_settings::Flagged;
+        let mut slots = gallery_settings::Slots;
+        let view = SettingsView::new(SCHEMA);
+        let mut view = match which {
+            Hooks::None => view,
+            Hooks::Flagged => view.hooks(&mut flagged).nav_width(150.0),
+            Hooks::Slots => view.hooks(&mut slots),
+        };
         let out = view.draw(r, &mut values, &mut state, frame);
         assert!(out.changed.is_empty(), "an idle view writes nothing");
         ui_state.end_frame(&[]);

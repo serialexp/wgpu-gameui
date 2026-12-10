@@ -924,6 +924,90 @@ fn a_search_reaches_into_custom_pages() {
     assert!(h.state.nav_rect(1).is_none());
 }
 
+static RULES: &[Setting] = &[Setting::toggle("rules.on", "Apply rules", true)];
+/// A page with a bare row of settings and the app's rows after it, the shape
+/// of cross-notifier's Rules page.
+static MIXED: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
+    "net",
+    "Network",
+    &[
+        SettingsPage::new("rules", "Rules", &[SettingsSection::new("", RULES)])
+            .custom_rows(SERVERS),
+        SettingsPage::new(
+            "general",
+            "General",
+            &[SettingsSection::new("Sync", NETWORK)],
+        ),
+    ],
+)]);
+
+#[test]
+fn a_mixed_page_draws_its_settings_then_its_rows() {
+    let mut h = Harness::new(MIXED);
+    let mut hooks = Recorder::default();
+    h.frame_hooked(InputState::default(), GamepadNav::default(), &mut hooks);
+    assert_eq!(hooks.drawn, [1, 2]);
+    let toggle = h.state.control_rect("rules.on").expect("drawn");
+    let add = hooks.add_key.expect("an Add key");
+    assert!(add.y > toggle.bottom(), "{toggle:?} {add:?}");
+}
+
+#[test]
+fn a_mixed_pages_count_adds_its_settings_and_its_rows() {
+    let mut h = Harness::new(MIXED);
+    let mut hooks = Recorder {
+        changed: 2,
+        ..Recorder::default()
+    };
+    h.values.set("rules.on", SettingValue::Flag(false));
+    h.frame_hooked(InputState::default(), GamepadNav::default(), &mut hooks);
+    assert!(drawn_text(&h, "3").is_some(), "one setting and two rows");
+}
+
+#[test]
+fn restoring_a_mixed_page_restores_what_changed_in_each_part() {
+    let mut h = Harness::new(MIXED);
+    let mut hooks = Recorder::default();
+    let pad = GamepadNav::default();
+    // Only the setting changed: the key works, and leaves the rows alone.
+    h.values.set("rules.on", SettingValue::Flag(false));
+    h.frame_hooked(InputState::default(), pad, &mut hooks);
+    let (x, y) = centre(h.state.restore_rect().expect("a restore key"));
+    h.click_hooked(x, y, &mut hooks);
+    assert!(!h.values.is_changed("rules.on"));
+    assert!(hooks.restored.is_empty());
+    // Only the rows changed: the key works too.
+    hooks.changed = 1;
+    h.click_hooked(x, y, &mut hooks);
+    assert_eq!(hooks.restored, [SERVERS]);
+    // Both changed: one press restores both.
+    hooks.changed = 1;
+    h.values.set("rules.on", SettingValue::Flag(false));
+    h.click_hooked(x, y, &mut hooks);
+    assert!(!h.values.is_changed("rules.on"));
+    assert_eq!(hooks.restored, [SERVERS, SERVERS]);
+}
+
+#[test]
+fn a_search_counts_a_mixed_pages_settings_and_rows() {
+    let mut h = Harness::new(MIXED);
+    let mut hooks = Recorder::default();
+    // "Apply rules" and the row "alpha"; "beta" doesn't match.
+    h.state.show_search("p");
+    h.frame_hooked(InputState::default(), GamepadNav::default(), &mut hooks);
+    // The Servers head draws a "2" of its own, in the caption ink.
+    let ink = crate::color::text_color(Theme::default().accent_match);
+    let count = |text: &str| {
+        h.list
+            .texts
+            .iter()
+            .any(|block| block.content == text && block.color == ink)
+    };
+    assert!(count("2"), "Rules' match count");
+    assert!(h.state.control_rect("rules.on").is_some());
+    assert_eq!(hooks.drawn, [1]);
+}
+
 /// A custom page taller than the view, revealing its last row.
 struct Tall {
     /// Whether the last row was asked into view yet.

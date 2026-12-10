@@ -85,7 +85,8 @@ const UNBOUND: &str = "\u{2014}";
 
 /// What the app tells a [`SettingsView`] that a schema cannot: options known
 /// only at runtime, settings that cannot be set right now, the footer's note,
-/// and the pages it draws itself ([`SettingsPage::custom`]).
+/// and the rows it draws itself ([`SettingsPage::custom`],
+/// [`SettingsPage::custom_rows`]).
 ///
 /// Every method has a default that does nothing, so an app writes only what
 /// its schema uses.
@@ -128,31 +129,38 @@ pub trait SettingsHooks {
         None
     }
 
-    /// How many things on the custom page `tag` differ from their default:
-    /// counted into its page row, its tab's dot and the footer.
+    /// How many of the custom rows `tag` differ from their default: counted
+    /// into their page's row, its tab's dot and the footer, with the
+    /// page's own settings.
     fn custom_changed(&self, tag: u32) -> usize {
         let _ = tag;
         0
     }
 
-    /// Whether the custom page `tag` has a Restore Defaults key, and whether
-    /// it has anything to restore: `None` for no key.
+    /// Whether the custom rows `tag` have a Restore Defaults key, and whether
+    /// they have anything to restore: `None` for no key. A page with
+    /// sections has the key anyway, and it works while either part has
+    /// something to restore.
     fn custom_restore(&self, tag: u32) -> Option<bool> {
         let _ = tag;
         None
     }
 
-    /// Restore Defaults was pressed on the custom page `tag`.
+    /// Restore Defaults was pressed on the page of the custom rows `tag`
+    /// while they had something to restore. The page's settings are reset
+    /// by the view.
     fn restore_custom(&mut self, tag: u32) {
         let _ = tag;
     }
 
-    /// The rows the custom page `tag` shows, and how tall each is.
+    /// The custom rows `tag` shows, and how tall each is. On a page with
+    /// sections they come after the last one.
     ///
     /// While a search runs, `query` holds its text, trimmed and lowercase:
     /// the plan then holds only what matched, and its
-    /// [`count`](CustomPlan::count) says how many things did. A page whose
-    /// count is 0 is left out of the results.
+    /// [`count`](CustomPlan::count) says how many things did. It adds to the
+    /// page's matching settings; a page with no match at all is left out of
+    /// the results.
     fn plan_custom(
         &mut self,
         tag: u32,
@@ -164,7 +172,7 @@ pub trait SettingsHooks {
         CustomPlan::default()
     }
 
-    /// Draw one row of the custom page `tag`, as
+    /// Draw one of the custom rows `tag`, as
     /// [`plan_custom`](Self::plan_custom) planned it.
     fn draw_custom(
         &mut self,
@@ -176,7 +184,7 @@ pub trait SettingsHooks {
         let _ = (tag, row, frame, ui);
     }
 
-    /// Every row of the custom page `tag` that shows was drawn: draw what
+    /// Every one of the custom rows `tag` that shows was drawn: draw what
     /// spans rows (where a dragged row would drop).
     fn finish_custom(&mut self, tag: u32, frame: &mut CustomFrame, ui: &mut UiContext) {
         let _ = (tag, frame, ui);
@@ -188,7 +196,7 @@ struct NoHooks;
 
 impl SettingsHooks for NoHooks {}
 
-/// Where a custom page's rows go, for planning them.
+/// Where custom rows go, for planning them.
 pub struct CustomLayout<'s> {
     /// The left edge rows are set from, where labels start.
     pub left: f32,
@@ -198,7 +206,7 @@ pub struct CustomLayout<'s> {
     pub styles: &'s StyleResolver<'s>,
 }
 
-/// A custom page's rows, from [`SettingsHooks::plan_custom`].
+/// The custom rows of a page, from [`SettingsHooks::plan_custom`].
 #[derive(Clone, Debug, Default)]
 pub struct CustomPlan {
     /// The rows, top to bottom.
@@ -207,7 +215,7 @@ pub struct CustomPlan {
     pub count: usize,
 }
 
-/// One row of a custom page.
+/// One custom row.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CustomRow {
     /// The app's name for the row.
@@ -222,7 +230,7 @@ pub struct CustomRow {
 /// A custom row where this frame put it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlacedRow {
-    /// The custom page's tag.
+    /// The custom rows' tag.
     pub tag: u32,
     /// The row's [`CustomRow::id`].
     pub id: u64,
@@ -232,10 +240,10 @@ pub struct PlacedRow {
     pub height: f32,
 }
 
-/// What a custom page's rows are drawn with, and what they can ask of the
+/// What custom rows are drawn with, and what they can ask of the
 /// view.
 pub struct CustomFrame<'c> {
-    /// The custom page's id.
+    /// The id of the page the rows are on.
     pub page: &'c str,
     /// The search's text, trimmed and lowercase, while one runs.
     pub query: Option<&'c str>,
@@ -798,21 +806,18 @@ fn plan<'a>(
             None,
             nav,
         );
-        match page.custom {
-            Some(tag) => {
-                for row in hooks.plan_custom(tag, None, &custom_layout, list).rows {
-                    planner.push(
-                        Item::Custom(page, tag, row),
-                        row.height,
-                        row.focus,
-                        None,
-                        nav,
-                    );
-                }
-            }
-            None => {
-                let place = first_place(schema, state.tab, open);
-                planner.sections(page, place, nav, hooks, list);
+        // The sections first, then the app's rows.
+        let place = first_place(schema, state.tab, open);
+        planner.sections(page, place, nav, hooks, list);
+        if let Some(tag) = page.custom {
+            for row in hooks.plan_custom(tag, None, &custom_layout, list).rows {
+                planner.push(
+                    Item::Custom(page, tag, row),
+                    row.height,
+                    row.focus,
+                    None,
+                    nav,
+                );
             }
         }
         plan.rows = planner.rows;
@@ -831,13 +836,14 @@ fn plan<'a>(
                 .filter(|(_, setting)| !hooks.hidden(setting) && setting.matches(&query))
                 .collect();
             place += page.settings().count();
-            let (custom, count) = match page.custom {
+            let (custom, rows_found) = match page.custom {
                 Some(tag) => {
                     let found = hooks.plan_custom(tag, Some(&query), &custom_layout, list);
                     (Some((tag, found.rows)), found.count)
                 }
-                None => (None, settings.len()),
+                None => (None, 0),
             };
+            let count = settings.len() + rows_found;
             if count == 0 {
                 continue;
             }
@@ -940,15 +946,19 @@ fn tab_changed(values: &SettingsValues, hooks: &dyn SettingsHooks, tab: &Setting
 }
 
 /// Whether `page` has a Restore Defaults key (`None` for none), and whether
-/// it has anything to restore.
+/// it has anything to restore. A page of sections always has the key; the
+/// app's rows have it when [`SettingsHooks::custom_restore`] says so.
 fn restore_key(
     page: &SettingsPage,
     values: &SettingsValues,
     hooks: &dyn SettingsHooks,
 ) -> Option<bool> {
-    match page.custom {
-        Some(tag) => hooks.custom_restore(tag),
-        None => Some(!shown_changed(values, hooks, page).is_empty()),
+    let settings =
+        (!page.sections.is_empty()).then(|| !shown_changed(values, hooks, page).is_empty());
+    let rows = page.custom.and_then(|tag| hooks.custom_restore(tag));
+    match (settings, rows) {
+        (Some(settings), Some(rows)) => Some(settings || rows),
+        (settings, rows) => settings.or(rows),
     }
 }
 
@@ -1378,16 +1388,16 @@ impl<'v, 'a> SettingsView<'v, 'a> {
             }
         }
         if let Some(page) = page.restore {
-            match page.custom {
-                Some(tag) => hooks.restore_custom(tag),
-                None => {
-                    // What shows: a hidden setting keeps its value.
-                    let keys = shown_changed(values, hooks, page);
-                    for key in &keys {
-                        values.reset(key);
-                    }
-                    out.changed.extend(keys);
-                }
+            // What shows: a hidden setting keeps its value.
+            let keys = shown_changed(values, hooks, page);
+            for key in &keys {
+                values.reset(key);
+            }
+            out.changed.extend(keys);
+            if let Some(tag) = page.custom
+                && hooks.custom_restore(tag) == Some(true)
+            {
+                hooks.restore_custom(tag);
             }
             // The key has nothing left to do: focus moves onto the page.
             if focus.is_focused(state.restore_id())

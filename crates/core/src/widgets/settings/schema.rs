@@ -106,8 +106,9 @@ impl<'a> SettingsTab<'a> {
     }
 }
 
-/// One page of a [`SettingsTab`]: a list of sections, or a page the caller
-/// draws itself ([`custom`](Self::custom)).
+/// One page of a [`SettingsTab`]: a list of sections, rows the caller draws
+/// itself ([`custom`](Self::custom)), or sections with the caller's rows
+/// after them ([`custom_rows`](Self::custom_rows)).
 #[derive(Clone, Copy, Debug)]
 pub struct SettingsPage<'a> {
     /// Unique across the schema.
@@ -118,8 +119,8 @@ pub struct SettingsPage<'a> {
     pub glyph: &'a str,
     /// The page's sections; empty for a custom page.
     pub sections: &'a [SettingsSection<'a>],
-    /// The caller's tag for a page drawn by
-    /// [`SettingsHooks`](crate::SettingsHooks) rather than as rows.
+    /// The caller's tag for the rows [`SettingsHooks`](crate::SettingsHooks)
+    /// draws, after the sections.
     pub custom: Option<u32>,
 }
 
@@ -144,6 +145,14 @@ impl<'a> SettingsPage<'a> {
             sections: &[],
             custom: Some(tag),
         }
+    }
+
+    /// Follow the sections with rows the caller draws, known to its hooks by
+    /// `tag`. The page's changed count, search and Restore Defaults cover
+    /// both.
+    pub const fn custom_rows(mut self, tag: u32) -> Self {
+        self.custom = Some(tag);
+        self
     }
 
     /// Show `glyph` beside the label in the page list.
