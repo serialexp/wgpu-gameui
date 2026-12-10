@@ -22,7 +22,6 @@ Tracking the gap between this design and what's on the main branch.
 - [x] Fold `SettingsForm` into the new widget: `SettingsForm` / `SettingsSpec` / `SettingField` removed, `tests/menu_gallery.rs` moved over (c1e308b)
 - [x] Gallery entries and screenshot tests in Forge and Overlay: `widget_gallery` sections `settings/SettingsView` and `settings/SettingsWindow`, plus the one-tab case in `menu_gallery` (c1e308b)
 - [x] Forge refresh, section headers: 28 px strip with the two-line edge, 0.16 em tracking, and an optional count, action key and description; public `SettingSection` for custom pages (replaces `settings_section`); gallery section `settings/SettingSection` (fc18986). The description wraps greedily, not with Forge's `textWrap: pretty` (in TODO.md)
-
 - [x] Forge refresh, page list: badges a page reports itself, in a tone (`SettingsHooks::page_badge`, `PageBadge`, `PageBadgeTone`); changed counts in the dirty accent; search counts in the match accent; the open row's raised face; Phosphor glyphs by name; the column's outer light line; `nav_width` (baf5519). Two small differences from Forge: the focus ring follows the focused row rather than only the open one, and a glyph's `:weight` suffix isn't read, since only the regular Phosphor weight is bundled
 
 ### Outstanding
