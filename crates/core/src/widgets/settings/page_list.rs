@@ -78,7 +78,7 @@ pub(super) struct NavRow<'a> {
 }
 
 /// Carve `block` into the surface.
-fn carved(block: TextBlock) -> TextBlock {
+pub(super) fn carved(block: TextBlock) -> TextBlock {
     block.with_shadow(0, 0, 0, CARVE_ALPHA, 0.0, -1.0, 0.0)
 }
 

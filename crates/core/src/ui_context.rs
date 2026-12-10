@@ -1071,15 +1071,31 @@ impl<'a> UiContext<'a> {
     /// });
     /// ```
     pub fn enabled_scope(&mut self, enabled: bool, f: impl FnOnce(&mut UiContext<'a>)) {
+        self.input_scope(enabled, |ui| {
+            if !enabled {
+                ui.color_filter(0.55, 0.55, 0.55, 1.0);
+            }
+            f(ui);
+        });
+    }
+
+    /// Run `f` with its widgets deaf to input while `inert`, as in a
+    /// disabled [`enabled_scope`](Self::enabled_scope), but drawn as they
+    /// are: for a block that dims itself its own way (a settings row the app
+    /// cannot set right now, at 0.45 of its alpha). When `inert` is `false`
+    /// the block runs normally, re-enabled inside an enclosing disabled
+    /// scope. Self-balancing, like `enabled_scope`.
+    pub fn inert_scope(&mut self, inert: bool, f: impl FnOnce(&mut UiContext<'a>)) {
+        self.input_scope(!inert, f);
+    }
+
+    /// The input half of [`enabled_scope`](Self::enabled_scope): `f` in a
+    /// pushed frame, its widgets live or inert as `enabled` says.
+    fn input_scope(&mut self, enabled: bool, f: impl FnOnce(&mut UiContext<'a>)) {
         self.push();
         let prev = self.input_disabled;
-        if !enabled {
-            self.color_filter(0.55, 0.55, 0.55, 1.0);
-            self.input_disabled = true;
-        } else {
-            // Absolute: re-enable even inside an enclosing disabled scope.
-            self.input_disabled = false;
-        }
+        // Absolute: `true` re-enables even inside an enclosing disabled scope.
+        self.input_disabled = !enabled;
         f(self);
         self.input_disabled = prev;
         self.pop();
@@ -4123,6 +4139,37 @@ mod tests {
         assert!(
             !clicked,
             "button click is swallowed inside a disabled scope"
+        );
+    }
+
+    #[test]
+    fn an_inert_scope_swallows_a_click_and_leaves_the_tint() {
+        let theme = Theme::default();
+        let click = |inert: bool, inside_disabled: bool| {
+            after_a_frame(&theme, click_at(10.0, 10.0), |ui| {
+                let before = ui.list().current_tint();
+                let mut clicked = false;
+                let mut body = |ui: &mut UiContext| {
+                    ui.inert_scope(inert, |ui| {
+                        if inert {
+                            assert_eq!(ui.list().current_tint(), before, "not greyed");
+                        }
+                        clicked = ui.text_button("OK", Some(100.0), Some(30.0));
+                    });
+                };
+                match inside_disabled {
+                    true => ui.disabled_scope(|ui| body(ui)),
+                    false => body(ui),
+                }
+                clicked
+            })
+            .0
+        };
+        assert!(click(false, false), "a live button takes the click");
+        assert!(!click(true, false), "an inert one swallows it");
+        assert!(
+            click(false, true),
+            "not inert re-enables inside a disabled scope"
         );
     }
 

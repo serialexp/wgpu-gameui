@@ -750,6 +750,8 @@ static HOOKED: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
 struct Recorder {
     /// Whether Sync is locked.
     locked: bool,
+    /// The settings the app hides.
+    hidden: Vec<&'static str>,
     /// How many servers differ from their default.
     changed: usize,
     /// The custom rows drawn, in order.
@@ -784,6 +786,10 @@ impl SettingsHooks for Recorder {
 
     fn unavailable(&self, setting: &Setting) -> Option<&str> {
         (self.locked && setting.key == "net.sync").then_some("Set by your administrator")
+    }
+
+    fn hidden(&self, setting: &Setting) -> bool {
+        self.hidden.contains(&setting.key)
     }
 
     fn custom_changed(&self, tag: u32) -> usize {
@@ -1135,4 +1141,199 @@ fn the_page_lists_column_has_a_carved_right_edge() {
     };
     assert!(at(right - 1.0, theme.panel_border), "{quads:?}");
     assert!(at(right, theme.panel_highlight), "{quads:?}");
+}
+
+// ---------------------------------------------------------------------------
+// Setting rows (Forge `SettingRow`)
+// ---------------------------------------------------------------------------
+
+/// The left edge of a page's labels, with the default page list.
+fn labels_left() -> f32 {
+    RECT.x + 158.0 + 22.0
+}
+
+#[test]
+fn a_changed_settings_dot_is_the_dirty_accent_and_glows() {
+    let theme = Theme::default();
+    let mut h = Harness::new(HOOKED);
+    h.frame_hooked(
+        InputState::default(),
+        GamepadNav::default(),
+        &mut Recorder::default(),
+    );
+    let dots = |h: &Harness| {
+        h.list
+            .chrome_instances()
+            .filter(|quad| quad.bg == theme.accent_dirty && quad.rect[2] == 5.0)
+            .map(|quad| quad.rect)
+            .collect::<Vec<_>>()
+    };
+    assert!(dots(&h).is_empty(), "nothing changed, no dot");
+
+    h.values.set("net.sync", SettingValue::Flag(false));
+    h.frame_hooked(
+        InputState::default(),
+        GamepadNav::default(),
+        &mut Recorder::default(),
+    );
+    let dot = *dots(&h).first().expect("a dot");
+    // 5 px, 11 px left of the label, so 6 px clear of it.
+    assert_eq!((dot[0], dot[3]), (labels_left() - 11.0, 5.0));
+    assert!(
+        h.list
+            .shadow_instances()
+            .any(|glow| glow.color == theme.accent_glow && glow.element_rect == dot),
+        "the dot glows"
+    );
+}
+
+#[test]
+fn a_rows_label_is_carved_and_sits_three_below_its_control() {
+    let mut h = Harness::new(HOOKED);
+    h.frame_hooked(
+        InputState::default(),
+        GamepadNav::default(),
+        &mut Recorder::default(),
+    );
+    let control = h.state.control_rect("net.sync").expect("drawn");
+    let label = drawn_text(&h, "Sync").expect("the label");
+    assert_eq!(label.y, control.y + 3.0);
+    assert_eq!(label.x, labels_left());
+    let carve = label.shadow.as_ref().expect("a carve");
+    assert_eq!((carve.color.a(), carve.offset), (128, [0.0, -1.0]));
+}
+
+#[test]
+fn a_changed_settings_reset_key_is_17_and_two_down() {
+    let mut h = Harness::new(HOOKED);
+    h.values.set("net.sync", SettingValue::Flag(false));
+    h.frame_hooked(
+        InputState::default(),
+        GamepadNav::default(),
+        &mut Recorder::default(),
+    );
+    let control = h.state.control_rect("net.sync").expect("drawn");
+    let reset = h.state.reset_rect("net.sync").expect("a reset key");
+    assert_eq!((reset.width, reset.height), (17.0, 17.0));
+    assert_eq!(reset.y, control.y + 2.0);
+}
+
+#[test]
+fn an_unavailable_row_is_dimmed_whole_in_its_own_inks() {
+    let theme = Theme::default();
+    let styles = crate::StyleResolver::new(&theme);
+    let mut h = Harness::new(HOOKED);
+    h.values.set("net.sync", SettingValue::Flag(false));
+    let mut hooks = Recorder {
+        locked: true,
+        ..Recorder::default()
+    };
+    h.frame_hooked(InputState::default(), GamepadNav::default(), &mut hooks);
+    // The label keeps the changed ink, at 0.45 of its alpha.
+    let emph = crate::color::text_color(styles.ink(crate::style::Ink::Emph));
+    let label = drawn_text(&h, "Sync").expect("the label");
+    assert_eq!(
+        (label.color.r(), label.color.g(), label.color.b()),
+        (emph.r(), emph.g(), emph.b())
+    );
+    let dimmed = f32::from(emph.a()) * 0.45;
+    assert!(
+        (f32::from(label.color.a()) - dimmed).abs() <= 1.0,
+        "{} vs {dimmed}",
+        label.color.a()
+    );
+    // The reason still shows, and so do the dot and the reset key, dimmed.
+    assert!(drawn_text(&h, "Set by your administrator").is_some());
+    let mut dot = theme.accent_dirty;
+    dot[3] *= 0.45;
+    assert!(
+        h.list.chrome_instances().any(|quad| quad.bg == dot),
+        "a dimmed dot"
+    );
+    assert!(h.state.reset_rect("net.sync").is_some(), "a reset key");
+    // Nothing on the row is greyed a second time: the rule under it is the
+    // row rule at 0.45.
+    let mut rule = theme.row_rule;
+    rule[3] *= 0.45;
+    assert!(
+        h.list
+            .chrome_instances()
+            .any(|quad| quad.bg == rule && quad.rect[3] == 1.0),
+        "a dimmed rule"
+    );
+}
+
+#[test]
+fn an_unavailable_rows_reset_key_ignores_a_click() {
+    let mut h = Harness::new(HOOKED);
+    h.values.set("net.sync", SettingValue::Flag(false));
+    let mut hooks = Recorder {
+        locked: true,
+        ..Recorder::default()
+    };
+    h.frame_hooked(InputState::default(), GamepadNav::default(), &mut hooks);
+    let (x, y) = centre(h.state.reset_rect("net.sync").expect("a reset key"));
+    h.click_hooked(x, y, &mut hooks);
+    assert!(h.values.is_changed("net.sync"));
+}
+
+#[test]
+fn a_search_lights_the_match_in_a_label() {
+    let theme = Theme::default();
+    let mut h = Harness::new(HOOKED);
+    h.state.show_search("YN");
+    h.frame_hooked(
+        InputState::default(),
+        GamepadNav::default(),
+        &mut Recorder::default(),
+    );
+    let label = drawn_text(&h, "Sync").expect("the label");
+    let lit: Vec<_> = label
+        .style_ranges
+        .iter()
+        .map(|range| (range.range.clone(), range.color))
+        .collect();
+    assert_eq!(lit, vec![(1..3, Some(theme.accent_match))]);
+    // Off a search, nothing is lit.
+    h.state.show_search("");
+    h.frame_hooked(
+        InputState::default(),
+        GamepadNav::default(),
+        &mut Recorder::default(),
+    );
+    let label = drawn_text(&h, "Sync").expect("the label");
+    assert!(label.style_ranges.is_empty());
+}
+
+#[test]
+fn a_hidden_setting_leaves_its_page_the_search_and_the_counts() {
+    let mut h = Harness::new(HOOKED);
+    h.values
+        .set("net.provider", SettingValue::Text("cloud".to_owned()));
+    let mut hooks = Recorder {
+        hidden: vec!["net.provider"],
+        ..Recorder::default()
+    };
+    h.frame_hooked(InputState::default(), GamepadNav::default(), &mut hooks);
+    assert!(h.state.control_rect("net.provider").is_none(), "not drawn");
+    assert!(h.state.control_rect("net.sync").is_some());
+    // Its change counts nowhere: no page count, no Restore Defaults to press,
+    // and the footer says all defaults.
+    assert!(drawn_text(&h, "1").is_none(), "no page count");
+    assert!(drawn_text(&h, "all defaults").is_some());
+
+    // A search does not find it.
+    h.state.show_search("provider");
+    h.frame_hooked(InputState::default(), GamepadNav::default(), &mut hooks);
+    assert!(h.state.control_rect("net.provider").is_none());
+    assert!(h.state.nav_rect(0).is_none(), "no page matched");
+
+    // Restore Defaults leaves it alone.
+    h.state.show_search("");
+    h.values.set("net.sync", SettingValue::Flag(false));
+    h.frame_hooked(InputState::default(), GamepadNav::default(), &mut hooks);
+    let (x, y) = centre(h.state.restore_rect().expect("a restore key"));
+    h.click_hooked(x, y, &mut hooks);
+    assert!(!h.values.is_changed("net.sync"));
+    assert!(h.values.is_changed("net.provider"), "hidden, so kept");
 }

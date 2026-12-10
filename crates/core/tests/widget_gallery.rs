@@ -378,12 +378,22 @@ mod gallery_settings {
         SettingsTab::new("input", "Input", INPUT),
     ]);
 
-    /// Hooks that flag the Audio page, so a page's own badge shows.
+    /// Hooks that flag the Audio page, so a page's own badge shows; lock
+    /// the (changed) VSync, so an unavailable row shows; and hide the frame
+    /// cap.
     pub(super) struct Flagged;
 
     impl SettingsHooks for Flagged {
         fn page_badge(&self, page: &SettingsPage) -> Option<PageBadge> {
             (page.id == "audio").then(|| PageBadge::new("no device", PageBadgeTone::Danger))
+        }
+
+        fn unavailable(&self, setting: &Setting) -> Option<&str> {
+            (setting.key == "vsync").then_some("Set by the benchmark preset")
+        }
+
+        fn hidden(&self, setting: &Setting) -> bool {
+            setting.key == "fps"
         }
     }
 }
@@ -417,7 +427,8 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
         "tabs, page list and search over one schema",
     );
     type Setup = fn(&mut SettingsState);
-    // The last case flags a page through its hooks and narrows the list.
+    // The last case flags a page, locks a row and hides another through its
+    // hooks, and narrows the list.
     let cases: [(&str, Setup, bool); 4] = [
         ("Video page · two changed", |_| {}, false),
         (
@@ -432,7 +443,11 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
             },
             false,
         ),
-        ("A flagged page · 150 wide list", |_| {}, true),
+        (
+            "Flagged page, locked row, hidden cap · 150 list",
+            |_| {},
+            true,
+        ),
     ];
     for (label, setup, flagged) in cases {
         let r = flow.cell(list, label, 560.0, 340.0);

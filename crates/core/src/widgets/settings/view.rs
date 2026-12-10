@@ -1,6 +1,6 @@
 //! The settings view; see [`SettingsView`].
 
-use super::page_list::{NavRow, PageBadge, PageBadgeTone, draw_nav_row};
+use super::page_list::{NavRow, PageBadge, PageBadgeTone, carved, draw_nav_row};
 use super::schema::{
     Setting, SettingKind, SettingOption, SettingsPage, SettingsSchema, SettingsTab,
 };
@@ -9,10 +9,10 @@ use super::values::{SettingValue, SettingsValues};
 use crate::layout::Rect;
 use crate::widgets::binding::{Binding, KeyCode, PadButton};
 use crate::{
-    Button, DockPanel, DockPanelState, DockSide, DockTab, DrawContext, DrawList, DropdownId,
-    FocusId, FocusState, GamepadNav, Ink, InputState, NavInput, ScrollState, ScrollView, SpanTab,
-    SpanTabs, StyleKey, StyleResolver, TextBlock, TextInputOptions, TextSize, Theme, Toggle, Tone,
-    UiContext, UiState, Weight,
+    BoxShadow, Button, CornerRadii, DockPanel, DockPanelState, DockSide, DockTab, DrawContext,
+    DrawList, DropdownId, FocusId, FocusState, GamepadNav, Ink, InputState, NavInput, ScrollState,
+    ScrollView, SpanTab, SpanTabs, StyleKey, StyleResolver, TextBlock, TextInputOptions, TextSize,
+    TextStyleRange, Theme, Toggle, Tone, UiContext, UiState, Underline, Weight,
 };
 
 /// The page list's column's width by default, and the space inside it.
@@ -37,16 +37,25 @@ const RESTORE_H: f32 = 19.0;
 /// The space above an untitled section.
 const SECTION_TOP: f32 = 10.0;
 /// A setting's row: the space above and below it, the gap between its
-/// columns, and the widths of its control and its reset key.
+/// columns, and the widths of its control and its reset key's column.
 const ROW_PAD_Y: f32 = 8.0;
 const COLUMN_GAP: f32 = 12.0;
 const CONTROL_W: f32 = 200.0;
 const RESET_W: f32 = 18.0;
+/// The reset key in its column, and how far below the row's top padding.
+const RESET_KEY: f32 = 17.0;
+const RESET_TOP: f32 = 2.0;
+/// How far below the row's top padding its label starts.
+const LABEL_TOP: f32 = 3.0;
 /// The gap between a label and the sentence under it.
 const LABEL_GAP: f32 = 3.0;
-/// The dot marking a changed setting, and how far left of the label it sits.
+/// The dot marking a changed setting, how far left of the label its left
+/// edge sits, and how wide its glow is.
 const DOT: f32 = 5.0;
 const DOT_OUT: f32 = 11.0;
+const DOT_GLOW: f32 = 5.0;
+/// The alpha of a setting the app says cannot be set now.
+const UNAVAILABLE_ALPHA: f32 = 0.45;
 /// The line box a description's lines sit in, as a share of its size.
 const DESCRIPTION_RATIO: f32 = 1.45;
 /// The value beside a slider, and the gap before it.
@@ -92,6 +101,16 @@ pub trait SettingsHooks {
     fn unavailable(&self, setting: &Setting) -> Option<&str> {
         let _ = setting;
         None
+    }
+
+    /// Whether `setting` is left out for now: not on its page, not found by
+    /// a search, not counted as changed, and left alone by Restore Defaults.
+    /// For a setting that only means something while another holds some
+    /// value (a file path while the source is a file). A section whose
+    /// settings are all hidden goes too.
+    fn hidden(&self, setting: &Setting) -> bool {
+        let _ = setting;
+        false
     }
 
     /// The note at the right of the footer ("saved to …"). `tab` is the open
@@ -696,13 +715,19 @@ impl<'a> Planner<'_, 'a> {
         list: &mut DrawList,
     ) {
         for section in page.sections {
+            let first = place;
+            place += section.settings.len();
+            if section.settings.iter().all(|setting| hooks.hidden(setting)) {
+                continue;
+            }
             match section.title.is_empty() {
                 true => self.y += SECTION_TOP,
                 false => self.section(section.head(), nav, list),
             }
-            for setting in section.settings {
-                self.setting(place, setting, nav, hooks, list);
-                place += 1;
+            for (offset, setting) in section.settings.iter().enumerate() {
+                if !hooks.hidden(setting) {
+                    self.setting(first + offset, setting, nav, hooks, list);
+                }
             }
         }
     }
@@ -803,7 +828,7 @@ fn plan<'a>(
                 .settings()
                 .enumerate()
                 .map(|(offset, setting)| (place + offset, setting))
-                .filter(|(_, setting)| setting.matches(&query))
+                .filter(|(_, setting)| !hooks.hidden(setting) && setting.matches(&query))
                 .collect();
             place += page.settings().count();
             let (custom, count) = match page.custom {
@@ -863,9 +888,31 @@ fn plan<'a>(
     plan
 }
 
+/// `page`'s settings the app does not hide.
+fn shown<'a>(
+    hooks: &dyn SettingsHooks,
+    page: &'a SettingsPage<'a>,
+) -> impl Iterator<Item = &'a Setting<'a>> {
+    page.settings()
+        .filter(move |setting| !hooks.hidden(setting))
+}
+
+/// The keys of `page`'s shown settings that differ from their default.
+fn shown_changed<'a>(
+    values: &SettingsValues,
+    hooks: &dyn SettingsHooks,
+    page: &'a SettingsPage<'a>,
+) -> Vec<&'a str> {
+    shown(hooks, page)
+        .filter(|setting| values.is_changed(setting.key))
+        .map(|setting| setting.key)
+        .collect()
+}
+
 /// How many things on `page` differ from their default.
 fn page_changed(values: &SettingsValues, hooks: &dyn SettingsHooks, page: &SettingsPage) -> usize {
-    values.changed_on(page) + page.custom.map_or(0, |tag| hooks.custom_changed(tag))
+    shown_changed(values, hooks, page).len()
+        + page.custom.map_or(0, |tag| hooks.custom_changed(tag))
 }
 
 /// What `page`'s row in the page list shows at its right: the app's badge,
@@ -901,7 +948,7 @@ fn restore_key(
 ) -> Option<bool> {
     match page.custom {
         Some(tag) => hooks.custom_restore(tag),
-        None => Some(values.changed_on(page) > 0),
+        None => Some(!shown_changed(values, hooks, page).is_empty()),
     }
 }
 
@@ -1334,12 +1381,11 @@ impl<'v, 'a> SettingsView<'v, 'a> {
             match page.custom {
                 Some(tag) => hooks.restore_custom(tag),
                 None => {
-                    let keys: Vec<&'a str> = page
-                        .settings()
-                        .filter(|setting| values.is_changed(setting.key))
-                        .map(|setting| setting.key)
-                        .collect();
-                    values.reset_page(page);
+                    // What shows: a hidden setting keeps its value.
+                    let keys = shown_changed(values, hooks, page);
+                    for key in &keys {
+                        values.reset(key);
+                    }
                     out.changed.extend(keys);
                 }
             }
@@ -1889,14 +1935,13 @@ fn draw_footer(
     }
     let size = styles.text_size(TextSize::Meta);
     let y = rect.y + (rect.height - size * 1.25) / 2.0;
-    let custom: usize = schema
+    let changed: usize = schema
         .tabs
         .iter()
         .flat_map(|tab| tab.pages)
-        .filter_map(|page| page.custom)
-        .map(|tag| hooks.custom_changed(tag))
+        .map(|page| page_changed(values, hooks, page))
         .sum();
-    let count = match values.changed_count() + custom {
+    let count = match changed {
         0 => "all defaults".to_owned(),
         1 => "1 changed from default".to_owned(),
         many => format!("{many} changed from default"),
@@ -2164,11 +2209,11 @@ fn draw_page<'a>(
                         layout.control_width(),
                         control_height(setting, styles),
                     );
-                    let reset = if row.reset.is_some() {
-                        Rect::new(reset_x, y + 1.0 - offset, RESET_W, RESET_W)
-                    } else {
-                        Rect::new(reset_x, y + 1.0 - offset, 0.0, 0.0)
+                    let key = match setting.has_value() && values.is_changed(setting.key) {
+                        true => RESET_KEY,
+                        false => 0.0,
                     };
+                    let reset = Rect::new(reset_x, y + RESET_TOP - offset, key, key);
                     state.placed.settings.push((
                         setting.key.to_owned(),
                         Rect::new(control.x, control.y - offset, control.width, control.height),
@@ -2176,12 +2221,13 @@ fn draw_page<'a>(
                     ));
                     let ids = RowIds {
                         field: state.field(place),
-                        reset: row.reset,
+                        reset: state.reset_id(place),
                         listening: state.listening == Some(place),
                     };
                     let row_rect = Rect::new(rect.x, top, rect.width, row.height);
                     match draw_setting(
-                        setting, values, &*hooks, ids, layout, row_rect, control, styles, &mut ui,
+                        setting, values, &*hooks, ids, layout, row_rect, control, query, styles,
+                        &mut ui,
                     ) {
                         Some(Act::Set(value)) => out.set.push((setting.key, value)),
                         Some(Act::Reset) => out.reset = Some((place, setting.key)),
@@ -2323,7 +2369,9 @@ fn draw_nothing_found(query: &str, rect: Rect, list: &mut DrawList, styles: &Sty
 #[derive(Clone, Copy)]
 struct RowIds {
     field: FocusId,
-    reset: Option<FocusId>,
+    /// The reset key's: a gamepad steps onto it only while the plan has it
+    /// as the row's [`reset`](Row::reset) stop.
+    reset: FocusId,
     listening: bool,
 }
 
@@ -2346,35 +2394,85 @@ fn draw_setting(
     layout: &Layout,
     rect: Rect,
     control: Rect,
+    query: Option<&str>,
+    styles: &StyleResolver,
+    ui: &mut UiContext,
+) -> Option<Act> {
+    let unavailable = hooks.unavailable(setting);
+    let off = unavailable.is_some();
+    let mut act = None;
+    // An unavailable row is the same row at 0.45 of its alpha, deaf to
+    // input; its inks stay its own (Forge's `opacity: 0.45`).
+    ui.push();
+    if off {
+        ui.color_filter(1.0, 1.0, 1.0, UNAVAILABLE_ALPHA);
+    }
+    ui.inert_scope(off, |ui| {
+        let reset = draw_setting_row(
+            setting,
+            values,
+            unavailable,
+            ids,
+            layout,
+            rect,
+            query,
+            styles,
+            ui,
+        );
+        let control = draw_control(setting, values, hooks, ids, control, styles, ui);
+        act = reset.or(control);
+    });
+    ui.pop();
+    act.filter(|_| !off)
+}
+
+/// A setting row's own parts: the changed dot, the label (its match lit
+/// while a search runs) and the lines under it, the rule along its foot and
+/// the reset key. Returns [`Act::Reset`] when the key was pressed.
+#[allow(clippy::too_many_arguments)]
+fn draw_setting_row(
+    setting: &Setting,
+    values: &SettingsValues,
+    unavailable: Option<&str>,
+    ids: RowIds,
+    layout: &Layout,
+    rect: Rect,
+    query: Option<&str>,
     styles: &StyleResolver,
     ui: &mut UiContext,
 ) -> Option<Act> {
     let (left, _, reset_x, right) = layout.columns();
-    let unavailable = hooks.unavailable(setting);
-    let off = unavailable.is_some();
     let changed = setting.has_value() && values.is_changed(setting.key);
     let width = layout.label_width();
     let size = styles.text_size(TextSize::Row);
-    let mut y = rect.y + ROW_PAD_Y;
-    let ink = match (off, changed) {
-        (true, _) => Ink::Disabled,
-        (false, true) => Ink::Emph,
-        (false, false) => Ink::Row,
-    };
+    let mut y = rect.y + ROW_PAD_Y + LABEL_TOP;
     if changed {
-        ui.list().circle(
-            (left - DOT_OUT, y + size * 0.6),
-            DOT / 2.0,
-            styles.color(StyleKey::Accent),
-        );
+        let line = size * 1.25;
+        let dot = Rect::new(left - DOT_OUT, y + (line - DOT) / 2.0, DOT, DOT);
+        let radii = CornerRadii::uniform(DOT / 2.0);
+        let glow = BoxShadow {
+            blur: DOT_GLOW,
+            color: styles.color(StyleKey::AccentGlow),
+            ..BoxShadow::default()
+        };
+        let list = ui.list();
+        list.box_shadow_outset(dot, radii, glow);
+        list.rounded_rect(dot, DOT / 2.0, styles.color(StyleKey::AccentDirty));
     }
-    ui.list().text(
-        TextBlock::new(setting.label, left, y)
-            .with_size(size)
-            .with_color_f32(styles.ink(ink))
-            .with_max_width(width)
-            .with_ellipsis(),
-    );
+    let ink = if changed { Ink::Emph } else { Ink::Row };
+    let mut label = TextBlock::new(setting.label, left, y)
+        .with_size(size)
+        .with_color_f32(styles.ink(ink))
+        .with_max_width(width)
+        .with_ellipsis();
+    if let Some(range) = query.and_then(|query| matched(setting.label, query)) {
+        label = label.with_style_ranges(vec![TextStyleRange {
+            range,
+            color: Some(styles.color(StyleKey::AccentMatch)),
+            underline: Underline::None,
+        }]);
+    }
+    ui.list().text(carved(label));
     y += size * 1.25;
     for (line, ink) in [
         (Some(setting.description), Ink::Muted),
@@ -2395,30 +2493,34 @@ fn draw_setting(
         1.0,
         styles.color(StyleKey::RowRule),
     );
-    let mut act = None;
-    ui.enabled_scope(!off, |ui| {
-        act = draw_control(setting, values, hooks, ids, control, styles, ui);
-    });
-    if off {
+    if !changed {
         return None;
     }
-    if let Some(reset) = ids.reset {
-        ui.push();
-        ui.translate(reset_x, rect.y + ROW_PAD_Y + 1.0);
-        let pressed = ui.button(
-            Button::new("\u{21ba}")
-                .tone(Tone::Ghost)
-                .hollow(true)
-                .focusable(reset),
-            Some(RESET_W),
-            Some(RESET_W),
-        );
-        ui.pop();
-        if pressed {
-            return Some(Act::Reset);
-        }
+    ui.push();
+    ui.translate(reset_x, rect.y + ROW_PAD_Y + RESET_TOP);
+    let pressed = ui.button(
+        Button::new("\u{21ba}")
+            .tone(Tone::Ghost)
+            .hollow(true)
+            .focusable(ids.reset),
+        Some(RESET_KEY),
+        Some(RESET_KEY),
+    );
+    ui.pop();
+    pressed.then_some(Act::Reset)
+}
+
+/// Where `query` (lowercase) first shows in `label`, ignoring case: the
+/// bytes to light. `None` when it doesn't, or when lowercasing the label
+/// moves its bytes (so the match can't be mapped back onto it).
+fn matched(label: &str, query: &str) -> Option<std::ops::Range<usize>> {
+    let lower = label.to_lowercase();
+    if query.is_empty() || lower.len() != label.len() {
+        return None;
     }
-    act
+    let start = lower.find(query)?;
+    let range = start..start + query.len();
+    (label.is_char_boundary(range.start) && label.is_char_boundary(range.end)).then_some(range)
 }
 
 /// The control on the right of a setting's row.
