@@ -1,6 +1,5 @@
 //! PromptDialog — ask for one text value (Forge `PromptDialog`).
 
-use crate::color::{HUE_DANGER, oklch};
 use crate::layout::Rect;
 use crate::style::{Ink, StyleKey, StyleResolver, TextSize};
 use crate::text::TextBlock;
@@ -16,8 +15,6 @@ pub const PROMPT_DIALOG_WIDTH: f32 = 340.0;
 const FIELD_GAP: f32 = 4.0;
 /// Note line height, in em.
 const NOTE_LEADING: f32 = 1.45;
-/// The error message's ink (`--danger-hint`).
-const DANGER_HINT: (f32, f32) = (0.7, 0.15);
 
 /// A [`PromptDialog`]'s answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -224,7 +221,7 @@ impl<'a> PromptDialog<'a> {
         let block = match error {
             Some(error) => s
                 .sans_block(error, x, y, TextSize::Dense, Ink::Dim)
-                .with_color_f32(oklch(DANGER_HINT.0, DANGER_HINT.1, HUE_DANGER, 1.0)),
+                .with_color_f32(s.color(StyleKey::DangerHint)),
             None => s.sans_block(self.hint?, x, y, TextSize::Dense, Ink::Dim),
         };
         Some(
@@ -505,10 +502,7 @@ mod tests {
             .iter()
             .find(|t| t.content == "A layer with that name already exists")
             .unwrap();
-        assert_eq!(
-            error.color,
-            text_color(oklch(DANGER_HINT.0, DANGER_HINT.1, HUE_DANGER, 1.0))
-        );
+        assert_eq!(error.color, text_color(Theme::default().danger_hint));
         assert!(state.field.invalid);
     }
 

@@ -358,6 +358,13 @@ pub struct Theme {
     /// A selected amber mark: a selected marker's flag and guide line
     /// (`--warn-rule`).
     pub warn_rule: [f32; 4],
+    /// The dark rule along the bottom of a section's title strip.
+    pub section_rule: [f32; 4],
+    /// The light line just under the section rule.
+    pub section_highlight: [f32; 4],
+    /// Text that says what is wrong: a validation error, a failed status
+    /// (`--danger-hint`).
+    pub danger_hint: [f32; 4],
     /// Type scale in pixels, indexed by [`TextSize`](crate::TextSize).
     pub text_sizes: [f32; crate::TextSize::ALL.len()],
     /// Letter spacing in em, indexed by [`Tracking`](crate::Tracking).
@@ -628,6 +635,9 @@ impl Theme {
             warn_soft: oklch(0.78, 0.14, 75.0, 0.2),
             warn_banner_ink: hex(0xe0d6c4),
             warn_rule: oklch(0.78, 0.14, 75.0, 1.0),
+            section_rule: [0.0, 0.0, 0.0, 0.45],
+            section_highlight: [1.0, 1.0, 1.0, 0.03],
+            danger_hint: oklch(0.7, 0.15, 25.0, 1.0),
             // `typography.css`: caption, meta, dense, row, menu.
             text_sizes: [9.0, 10.0, 10.5, 11.0, 11.5],
             // Badge, prop, caption, section, brand.
@@ -985,6 +995,9 @@ impl Theme {
             WarnSoft => StyleValue::Color(self.warn_soft),
             WarnBannerInk => StyleValue::Color(self.warn_banner_ink),
             WarnRule => StyleValue::Color(self.warn_rule),
+            SectionRule => StyleValue::Color(self.section_rule),
+            SectionHighlight => StyleValue::Color(self.section_highlight),
+            DangerHint => StyleValue::Color(self.danger_hint),
             TextSize(step) => StyleValue::Scalar(self.text_sizes[step as usize]),
             Tracking(role) => StyleValue::Scalar(self.tracking[role as usize]),
             ListRowHeight => StyleValue::Scalar(self.list_row_height),
@@ -1150,6 +1163,9 @@ impl Theme {
             (WarnSoft, StyleValue::Color(c)) => self.warn_soft = c,
             (WarnBannerInk, StyleValue::Color(c)) => self.warn_banner_ink = c,
             (WarnRule, StyleValue::Color(c)) => self.warn_rule = c,
+            (SectionRule, StyleValue::Color(c)) => self.section_rule = c,
+            (SectionHighlight, StyleValue::Color(c)) => self.section_highlight = c,
+            (DangerHint, StyleValue::Color(c)) => self.danger_hint = c,
             (TextSize(step), StyleValue::Scalar(s)) => self.text_sizes[step as usize] = s,
             (Tracking(role), StyleValue::Scalar(s)) => self.tracking[role as usize] = s,
             (ListRowHeight, StyleValue::Scalar(s)) => self.list_row_height = s,

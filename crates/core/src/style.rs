@@ -433,6 +433,14 @@ style_keys! {
     /// A selected amber mark: a selected marker's flag and guide
     /// (`--warn-rule`).
     WarnRule("warn_rule", Color),
+    /// The dark rule along the bottom of a section's title strip.
+    SectionRule("section_rule", Color),
+    /// The light line just under [`SectionRule`](Self::SectionRule), which
+    /// with it makes the strip's two-line edge.
+    SectionHighlight("section_highlight", Color),
+    /// Text that says what is wrong: a field's validation error, a failed
+    /// status (`--danger-hint`).
+    DangerHint("danger_hint", Color),
     // --- Forge roles (scalars) ---
     /// Height of one list, tree or dock-section header row, in pixels
     /// (`--h-list-row`).
