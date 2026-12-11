@@ -1,7 +1,7 @@
 # Settings window
 
 **Status:** In progress
-**Last updated:** 2026-12-11 (Forge refresh: path settings and their browse key's tooltip landed)
+**Last updated:** 2026-12-11 (Forge refresh: path settings, their browse key's tooltip, and `SettingStatus` landed)
 
 ## Implementation status
 
@@ -26,6 +26,7 @@ Tracking the gap between this design and what's on the main branch.
 - [x] Forge refresh, rows: the changed dot in the dirty accent with its glow, the carved label 3 px down, the 17 px reset key, the search's match lit in a label, an unavailable row at 0.45 in its own inks and deaf to input (`UiContext::inert_scope`), and `SettingsHooks::hidden`, which also drops a hidden setting from the counts and from Restore Defaults (edb4101). Two differences from Forge: the reason an unavailable row gives shows as a line under its description (Forge puts it in a tooltip, which a gamepad can't reach), and Forge's `restart` tag isn't ported (nothing uses it yet)
 - [x] Forge refresh, mixed pages: `SettingsPage::custom_rows(tag)` follows a page's sections with the app's rows; the page's changed count and search count add up both, and Restore Defaults works while either part has something to restore, calling `restore_custom` only when the rows do; gallery Saves page (8406dee)
 - [x] Forge refresh, `SettingKind::Path`: `Setting::file` / `Setting::folder` (with `.placeholder` and `.accept`) draw a mono field and a "…" key 4 px after it; the key reports `SettingsOutput::browse` and the app opens its own picker; a gamepad steps field → browse key → reset key; gallery Saves page "Files" section (6278847). The key's tooltip on hover and focus, `SettingsHooks::can_browse` for the off "No file system connected" state, and `SettingsState::draw_tooltip_layer`; gallery hovered cases (b5f1f2f)
+- [x] Forge refresh, `SettingStatus` / `SettingStatusTone`: the 6 px dot in Forge's `StatusDot` tones (glow, dark ring, light top edge; idle unlit grey; off an empty socket) on the middle of the word's x-height, the mono 10 px word in the tone's ink, the muted 10.5 px detail on 14 px lines wrapping under itself; `height` / `draw` for custom pages; gallery section `settings/SettingStatus` (e8ce08e). The detail wraps greedily, not with Forge's `textWrap: pretty`, as the section description does
 
 ### Outstanding
 
@@ -34,7 +35,6 @@ Tracking the gap between this design and what's on the main branch.
 - [ ] gameui release with the widget (needs Bart's approval)
 - [ ] cross-notifier: wgpu 24 → 30 and the new gameui release
 - [ ] cross-notifier: settings rebuilt on the widget (servers and rules as custom pages)
-- [ ] Forge refresh, `SettingStatus`: dot, mono state word, wrapped detail
 - [ ] Forge refresh, `SettingList`: list rows and the editor well (`SettingField` grid, Remove / note / Done footer, up/down keys, drag to reorder with the drop slot)
 - [ ] Forge refresh, OS window title bar: the Forge 28 px strip for a window of its own, with the platform's buttons (macOS traffic lights moved into it, Linux drawn keys and edges), promoted from agent-ui's `title_bar.rs` / `window_controls.rs` / `window_edges.rs`
 - [ ] agent-ui: use gameui's OS title bar instead of its own copy
@@ -250,9 +250,9 @@ and what changes here:
 - **Path setting**: a mono text field and a "…" key (padding 0 7 px, 4 px gap). gameui has no
   native file picker, so the key reports the setting's key and the app opens its own.
   > **2026-12-11 update:** the key's tooltip ("Choose file…" / "Choose folder…") shows on hover
-  > and while the key holds visible keyboard or gamepad focus. Forge uses the browser's native
-  > `title` tooltip; gameui has none, so it is Forge's Tooltip (no delay, above the key), which the
-  > host paints with `SettingsState::draw_tooltip_layer`. `SettingsHooks::can_browse` turns the
+  > and while the key holds visible keyboard or gamepad focus. The design gives the text as the
+  > key's `title`; gameui shows it with Forge's Tooltip (no delay, above the key), which the host
+  > paints with `SettingsState::draw_tooltip_layer`. `SettingsHooks::can_browse` turns the
   > key off for an app with no file system: drawn disabled, skipped by a gamepad, tooltip "No file
   > system connected". See 6278847, b5f1f2f.
 - **`SettingStatus`**: a 6 px dot, a mono 10 px state word in the tone's ink (ok / idle /
