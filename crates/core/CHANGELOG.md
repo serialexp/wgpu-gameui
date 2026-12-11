@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.1 (2026-12-11)
+
+### Tests
+
+- gate the premultiplied sampling test on headless
+- narrow past the spare room in the natural-width test
+
 ## 0.8.0 (2026-12-11)
 
 ### Features
