@@ -13,6 +13,7 @@ const GLYPH_W: f32 = 11.0;
 const GAP: f32 = 7.0;
 /// A text glyph's size, and a Phosphor glyph's (1.2em of it).
 const GLYPH_SIZE: f32 = 10.0;
+#[cfg(feature = "phosphor-icons")]
 const ICON_SIZE: f32 = 12.0;
 /// The carve under every line of a row (`--carve`): black at 50%, 1px up.
 const CARVE_ALPHA: u8 = 128;

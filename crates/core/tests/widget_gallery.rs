@@ -8929,6 +8929,86 @@ fn render_gallery(
             label(&mut dctx, out.body, "(body area)");
         }
 
+        flow.section(
+            list,
+            Category::Windows,
+            "TitleStrip",
+            "an OS window's own title bar: keys, focus line, traffic-light inset",
+        );
+        {
+            use wgpu_gameui::{
+                CaptionKeys, FrameState, TITLE_BAR_HEIGHT, TitleStrip, WindowControl,
+            };
+
+            let s = StyleResolver::new(&theme);
+            let focused = FrameState {
+                maximised: false,
+                focused: true,
+            };
+            let long = "Settings — Notification servers, rules, calendar feeds and everything else";
+            let all = CaptionKeys::All;
+            let cases: [(&str, TitleStrip, CaptionKeys, Option<WindowControl>); 6] = [
+                (
+                    "Own frame · focused",
+                    TitleStrip::new("Cross Notifier")
+                        .own_frame(true)
+                        .state(focused),
+                    all,
+                    None,
+                ),
+                (
+                    "Own frame · not focused",
+                    TitleStrip::new("Cross Notifier").own_frame(true),
+                    all,
+                    None,
+                ),
+                (
+                    "Maximised · restore key hovered",
+                    TitleStrip::new("Cross Notifier")
+                        .own_frame(true)
+                        .state(FrameState {
+                            maximised: true,
+                            focused: true,
+                        }),
+                    all,
+                    Some(WindowControl::ToggleMaximise),
+                ),
+                (
+                    "Close only · close key hovered",
+                    TitleStrip::new("Settings").own_frame(true).state(focused),
+                    CaptionKeys::Close,
+                    Some(WindowControl::Close),
+                ),
+                (
+                    "macOS · after the traffic lights",
+                    TitleStrip::new("Settings").own_frame(false).inset(68.0),
+                    all,
+                    None,
+                ),
+                (
+                    "A long title",
+                    TitleStrip::new(long).own_frame(true).state(focused),
+                    all,
+                    None,
+                ),
+            ];
+            for (label, strip, keys, hover) in cases {
+                let r = flow.cell(list, label, 420.0, TITLE_BAR_HEIGHT + 32.0);
+                list.quad(r.x, r.y, r.width, r.height, s.color(StyleKey::Background));
+                let bar = Rect::new(r.x, r.y, r.width, TITLE_BAR_HEIGHT);
+                let input = match hover.and_then(|control| keys.rect(control, bar, &s)) {
+                    Some(key) => InputState {
+                        mouse_x: key.x + key.width * 0.5,
+                        mouse_y: key.y + key.height * 0.5,
+                        ..InputState::default()
+                    },
+                    None => InputState::default(),
+                };
+                let mut dctx = DrawContext::new(list, &mut focus, &theme, &input, W as f32, 600.0);
+                strip.keys(keys).draw(bar, &mut dctx);
+            }
+        }
+
         settings_tips = settings_sections(&mut flow, list, &theme);
 
         // --- Backdrop blur (UiBlur) ----------------------------------------

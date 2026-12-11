@@ -126,6 +126,8 @@ mod style;
 #[cfg(test)]
 mod test_fonts;
 mod theme;
+#[cfg(feature = "winit")]
+mod title_bar_winit;
 mod typography;
 mod ui_context;
 mod widgets;
@@ -142,7 +144,7 @@ pub use chrome::{
     Background, ChromeTheme, DockChrome, DockSectionChrome, Edge, EdgeStyle, EdgeWidths,
     FloatingSurfaceChrome, GradientAxis, GroupListChrome, InspectorChrome, MenuBarChrome,
     MenuSheetChrome, QuadStyle, ScrollbarChrome, SheetChrome, SplitterChrome, StatusBarChrome,
-    StructuralLine, SurfacePainter, TimelineChrome, ToolbarChrome, WindowChrome,
+    StructuralLine, SurfacePainter, TimelineChrome, TitleBarChrome, ToolbarChrome, WindowChrome,
 };
 pub use click_tracker::{
     CLICK_SLOP, ClickTracker, DEFAULT_DOUBLE_CLICK_THRESHOLD, DEFAULT_HOLD_THRESHOLD,

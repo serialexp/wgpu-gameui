@@ -512,6 +512,23 @@ pub struct WindowChrome {
     pub grip_colors: [[f32; 4]; 2],
 }
 
+/// The title strip across the top of an OS window that draws its own title
+/// bar (see [`TitleStrip`](crate::TitleStrip)): the strip, the light line
+/// along its top, the rule under it, and the focus line of a window that is
+/// not focused. A focused window's focus line is the theme's accent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TitleBarChrome {
+    /// The strip's surface.
+    pub background: Background,
+    /// The light line just inside the strip's top edge (under the focus
+    /// line, where the window draws one).
+    pub highlight: EdgeStyle,
+    /// The rule along the strip's foot.
+    pub rule: EdgeStyle,
+    /// The focus line while the window is not focused.
+    pub focus_line_off: [f32; 4],
+}
+
 /// All finite component chrome families in the default design language.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChromeTheme {
@@ -555,6 +572,8 @@ pub struct ChromeTheme {
     pub inspector: InspectorChrome,
     /// Movable window chrome.
     pub window: WindowChrome,
+    /// The title strip of an OS window that draws its own title bar.
+    pub title_bar: TitleBarChrome,
 }
 
 /// Allocation-free staged painter for one explicitly boxed component surface.
@@ -1127,6 +1146,20 @@ impl ChromeTheme {
                 close_hover: quad(Background::Solid(rgb8([0x2e, 0x31, 0x35]))),
                 grip_colors: [rgb8([0x50, 0x52, 0x53]), rgb8([0x94, 0x96, 0x97])],
             },
+            // The Settings window's strip in the cross-notifier design, and
+            // agent-ui's `--os-focus-line-off`.
+            title_bar: TitleBarChrome {
+                background: gradient([0x27, 0x2d, 0x33], [0x18, 0x1c, 0x20]),
+                highlight: EdgeStyle {
+                    thickness: 1.0,
+                    color: [1.0, 1.0, 1.0, 0.11],
+                },
+                rule: EdgeStyle {
+                    thickness: 1.0,
+                    color: rgb8([0x0a, 0x0b, 0x0d]),
+                },
+                focus_line_off: rgb8([0x24, 0x29, 0x2e]),
+            },
         }
     }
 }
@@ -1547,6 +1580,21 @@ impl Visit for WindowChrome {
     }
 }
 
+impl Visit for TitleBarChrome {
+    fn visit(&mut self, v: &mut ChromeVisitor) {
+        let TitleBarChrome {
+            background,
+            highlight,
+            rule,
+            focus_line_off,
+        } = self;
+        background.visit(v);
+        highlight.visit(v);
+        rule.visit(v);
+        focus_line_off.visit(v);
+    }
+}
+
 impl Visit for ChromeTheme {
     fn visit(&mut self, v: &mut ChromeVisitor) {
         let ChromeTheme {
@@ -1569,6 +1617,7 @@ impl Visit for ChromeTheme {
             sheet,
             inspector,
             window,
+            title_bar,
         } = self;
         menu_bar.visit(v);
         menu_sheet.visit(v);
@@ -1589,6 +1638,7 @@ impl Visit for ChromeTheme {
         sheet.visit(v);
         inspector.visit(v);
         window.visit(v);
+        title_bar.visit(v);
     }
 }
 

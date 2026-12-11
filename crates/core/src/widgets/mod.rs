@@ -98,6 +98,7 @@ mod text_input;
 mod thumb;
 #[cfg(feature = "phosphor-icons")]
 mod timeline;
+mod title_bar;
 mod toast;
 mod toggle;
 #[cfg(feature = "phosphor-icons")]
@@ -280,6 +281,10 @@ pub use thumb::{Thumb, hue_of, initials};
 pub use timeline::{
     Interp, KeyRef, Keyframe, Marker, TIMELINE_DEFAULT_ZOOM, Timeline, TimelineEdit,
     TimelineOutput, TimelineState, Track, TrackId, timecode,
+};
+pub use title_bar::{
+    CaptionKeys, FOCUS_LINE, FrameState, OWN_FRAME, RESIZE_BAND, ResizeEdge, TITLE_BAR_HEIGHT,
+    TitleBar, TitleStrip, WindowControl, draw_focus_line, resize_edge_at,
 };
 pub use toast::{Corner, DEFAULT_TTL, Toast, ToastStack};
 pub use toggle::Toggle;

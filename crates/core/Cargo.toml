@@ -64,6 +64,13 @@ serde_json = { version = "1", optional = true }
 # Translating window events into `HostEvent`s (`HostEvent::from_winit`).
 winit = { version = "0.30", optional = true }
 
+# With `winit`: placing the traffic lights in an app-drawn title bar, and
+# handing a press on it to AppKit to move or zoom the window (`TitleBar`).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSResponder", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSUserDefaults"] }
+
 [features]
 default = ["bundled-font", "phosphor-icons", "headless", "forge-cursors"]
 # Generic retained Tree-sitter highlighting API.
@@ -100,8 +107,9 @@ forge-cursors = ["dep:resvg"]
 # need `headless` as well.
 automation = ["dep:serde", "dep:serde_json"]
 # `HostEvent::from_winit`: one translation of winit's input events for every
-# host.
-winit = ["dep:winit"]
+# host. Also the window side of an app-drawn title bar (`TitleBar::apply`,
+# `sync`, `press`; `ResizeEdge` as winit's `ResizeDirection`).
+winit = ["dep:winit", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 # Test switches for batching (`docs/design/draw-call-batching.md`):
 # `UiRenderer::set_paint_order` draws in paint order, as before batching, and
 # `UiRenderer::set_check_plan` checks each list's batches against a brute-force

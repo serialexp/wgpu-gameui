@@ -769,6 +769,7 @@ pub struct StyleOverlay {
     sheet: Option<crate::SheetChrome>,
     inspector: Option<crate::InspectorChrome>,
     window: Option<crate::WindowChrome>,
+    title_bar: Option<crate::TitleBarChrome>,
 }
 
 impl StyleOverlay {
@@ -977,6 +978,15 @@ impl StyleOverlay {
     pub fn window(&self) -> Option<crate::WindowChrome> {
         self.window
     }
+    /// Override OS title-strip chrome.
+    pub fn set_title_bar(&mut self, value: crate::TitleBarChrome) -> &mut Self {
+        self.title_bar = Some(value);
+        self
+    }
+    /// Return the OS title-strip override.
+    pub fn title_bar(&self) -> Option<crate::TitleBarChrome> {
+        self.title_bar
+    }
 
     /// Whether the overlay has no scalar, color, or component overrides.
     pub fn is_empty(&self) -> bool {
@@ -1001,6 +1011,7 @@ impl StyleOverlay {
             && self.sheet.is_none()
             && self.inspector.is_none()
             && self.window.is_none()
+            && self.title_bar.is_none()
     }
 
     /// Drop all scalar, color, and typed component overrides while retaining
@@ -1027,6 +1038,7 @@ impl StyleOverlay {
         self.sheet = None;
         self.inspector = None;
         self.window = None;
+        self.title_bar = None;
     }
 }
 
@@ -1226,6 +1238,12 @@ impl<'a> StyleResolver<'a> {
         self.overlay
             .and_then(StyleOverlay::window)
             .unwrap_or(self.theme.chrome.window)
+    }
+    /// Resolve OS title-strip chrome in O(1).
+    pub fn title_bar(&self) -> crate::TitleBarChrome {
+        self.overlay
+            .and_then(StyleOverlay::title_bar)
+            .unwrap_or(self.theme.chrome.title_bar)
     }
 
     /// A body [`TextBlock`] styled through the resolver: [`FontSize`](StyleKey::FontSize)
@@ -1463,6 +1481,21 @@ mod tests {
         assert_eq!(StyleResolver::new(&theme).window(), theme.chrome.window);
         overlay.clear();
         assert_eq!(overlay.window(), None);
+
+        let mut title_bar = theme.chrome.title_bar;
+        title_bar.focus_line_off = [0.4, 0.3, 0.2, 1.0];
+        overlay.set_title_bar(title_bar);
+        assert!(!overlay.is_empty());
+        assert_eq!(
+            StyleResolver::with_overlay(&theme, &overlay).title_bar(),
+            title_bar
+        );
+        assert_eq!(
+            StyleResolver::new(&theme).title_bar(),
+            theme.chrome.title_bar
+        );
+        overlay.clear();
+        assert_eq!(overlay.title_bar(), None);
 
         let mut section = theme.chrome.dock_section;
         section.top_rule.color = [0.4, 0.3, 0.2, 1.0];
