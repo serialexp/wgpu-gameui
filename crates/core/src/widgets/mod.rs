@@ -252,10 +252,11 @@ pub use separator::{Orientation, Separator};
 pub use settings::{
     CustomFrame, CustomLayout, CustomPlan, CustomRow, CustomStop, FIELD_LABEL_W, PageBadge,
     PageBadgeTone, PathKind, PlacedRow, SETTINGS_WINDOW_MIN_SIZE, SETTINGS_WINDOW_SIZE, Setting,
-    SettingDefault, SettingField, SettingKind, SettingOption, SettingSection, SettingStatus,
-    SettingStatusTone, SettingValue, SettingsFrame, SettingsHooks, SettingsOutput, SettingsPage,
-    SettingsSchema, SettingsSection, SettingsState, SettingsTab, SettingsValues, SettingsView,
-    SettingsWindow, SettingsWindowState, StopArrows,
+    SettingDefault, SettingField, SettingKind, SettingList, SettingListAction, SettingListEditor,
+    SettingListField, SettingListItem, SettingListPart, SettingListState, SettingOption,
+    SettingSection, SettingStatus, SettingStatusTone, SettingValue, SettingsFrame, SettingsHooks,
+    SettingsOutput, SettingsPage, SettingsSchema, SettingsSection, SettingsState, SettingsTab,
+    SettingsValues, SettingsView, SettingsWindow, SettingsWindowState, StopArrows,
 };
 pub use sheet::{SHEET_BLUR, SHEET_WIDTH, Sheet, SheetAction, SheetAlign, SheetOutput, SheetSlot};
 pub use slider::{Slider, SliderOutput};

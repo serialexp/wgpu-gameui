@@ -2,6 +2,8 @@
 //! press do to the values and to focus.
 
 use super::*;
+
+mod list;
 use crate::layout::Rect;
 use crate::widgets::binding::{Binding, KeyCode, PadButton};
 use crate::{

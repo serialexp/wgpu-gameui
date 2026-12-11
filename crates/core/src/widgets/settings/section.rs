@@ -17,7 +17,7 @@ const DESCRIPTION_PAD_TOP: f32 = 7.0;
 const DESCRIPTION_PAD_BOTTOM: f32 = 4.0;
 /// The action key: its face's height, its caption's size and the space
 /// either side of it.
-const ACTION_FACE_H: f32 = 18.0;
+pub(super) const ACTION_FACE_H: f32 = 18.0;
 const ACTION_FONT: f32 = 10.5;
 const ACTION_PAD_X: f32 = 8.0;
 /// What sits between a search crumb's tab and page.
@@ -110,8 +110,7 @@ impl<'a> SettingSection<'a> {
         styles: &StyleResolver,
     ) -> Option<Rect> {
         let (caption, _) = self.action?;
-        let width = action_key(caption).intrinsic_size(list, styles).0;
-        let height = ACTION_FACE_H + styles.scalar(StyleKey::Travel);
+        let (width, height) = action_key_size(caption, list, styles);
         let strip = top + MARGIN_TOP;
         Some(Rect::new(
             (right - width).max(left),
@@ -204,12 +203,24 @@ impl<'a> SettingSection<'a> {
     }
 }
 
-/// The design's small ghost key for a section's action.
-fn action_key(caption: &str) -> Button {
+/// The design's small ghost key for a section's action, and a list
+/// editor's Remove.
+pub(super) fn action_key(caption: &str) -> Button {
     Button::new(caption)
         .tone(Tone::Ghost)
         .font_size(ACTION_FONT)
         .pad_x(ACTION_PAD_X)
+}
+
+/// How wide and tall [`action_key`] is with `caption`: its face, and the
+/// travel under it.
+pub(super) fn action_key_size(
+    caption: &str,
+    list: &mut DrawList,
+    styles: &StyleResolver,
+) -> (f32, f32) {
+    let width = action_key(caption).intrinsic_size(list, styles).0;
+    (width, ACTION_FACE_H + styles.scalar(StyleKey::Travel))
 }
 
 #[cfg(test)]

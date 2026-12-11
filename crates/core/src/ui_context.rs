@@ -2895,6 +2895,15 @@ impl<'a> UiContext<'a> {
         out
     }
 
+    /// The surface's [`DragCapture`], for a widget that runs its own drag
+    /// over what it draws (a list whose rows are dragged to reorder): it
+    /// claims the capture on a press so no other draggable follows the same
+    /// pointer, and releases it when the drag ends. `None` on a draw-only
+    /// context.
+    pub fn drag_capture(&mut self) -> Option<&mut DragCapture> {
+        self.state.as_deref_mut().map(|state| &mut state.drag)
+    }
+
     /// Begin a scrollable viewport. The caller must set
     /// [`UiState::scroll.content_size`](ScrollState::content_size) **before**
     /// calling this verb. Returns the inner content [`Rect`] for laying out

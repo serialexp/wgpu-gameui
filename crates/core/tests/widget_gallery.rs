@@ -311,11 +311,13 @@ fn hud_sections(
 
 /// The settings view's schema: two tabs, so the strip and the page list show.
 mod gallery_settings {
+    use wgpu_gameui::layout::Rect;
     use wgpu_gameui::{
         Binding, CustomFrame, CustomLayout, CustomPlan, CustomRow, CustomStop, DrawList, FocusId,
-        KeyCode, PageBadge, PageBadgeTone, PlacedRow, Setting, SettingOption, SettingSection,
-        SettingsHooks, SettingsPage, SettingsSchema, SettingsSection, SettingsTab, StyleKey,
-        UiContext,
+        Ink, KeyCode, PageBadge, PageBadgeTone, PlacedRow, Setting, SettingField, SettingList,
+        SettingListEditor, SettingListItem, SettingListPart, SettingListState, SettingOption,
+        SettingSection, SettingsHooks, SettingsPage, SettingsSchema, SettingsSection, SettingsTab,
+        StyleKey, StyleResolver, TextBlock, TextInputOptions, TextSize, UiContext,
     };
 
     const QUALITY: &[SettingOption] = &[
@@ -492,6 +494,195 @@ mod gallery_settings {
                     list.quad(left, row.top + row.height - 1.0, right - left, 1.0, rule);
                 }
             }
+        }
+    }
+
+    /// The SettingList cases' own schema: a Network tab whose Servers and
+    /// Rules pages the app draws.
+    const SERVERS: u32 = 2;
+    const RULES: u32 = 3;
+    const NETWORK: &[SettingsPage] = &[
+        SettingsPage::custom("servers", "Servers", SERVERS).glyph("hard-drives"),
+        SettingsPage::custom("rules", "Rules", RULES).glyph("funnel"),
+    ];
+    pub(super) const LIST_SCHEMA: SettingsSchema =
+        SettingsSchema::new(&[SettingsTab::new("network", "Network", NETWORK)]);
+
+    const ADD_ITEM: FocusId = 0xADD;
+    /// The focus id of an editor's field `i` is `FIELD + i`.
+    const FIELD: FocusId = 0xF1E1D;
+    /// The gap between a summary's name and its detail, as Forge's.
+    const SUMMARY_GAP: f32 = 3.0;
+
+    /// One item of a [`Listed`] page: its name, the mono line under it,
+    /// and whether it is on (`None`: it can't be switched).
+    pub(super) struct Entry {
+        pub(super) key: u64,
+        pub(super) name: &'static str,
+        pub(super) detail: &'static str,
+        pub(super) on: Option<bool>,
+    }
+
+    /// An editor's field: its label, value, hint and error.
+    pub(super) struct Field {
+        pub(super) label: &'static str,
+        pub(super) value: &'static str,
+        pub(super) hint: Option<&'static str>,
+        pub(super) error: Option<&'static str>,
+    }
+
+    /// Hooks that draw a [`SettingList`] under a section head, the shape of
+    /// cross-notifier's Servers and Rules pages.
+    pub(super) struct Listed {
+        pub(super) list: SettingList,
+        pub(super) state: SettingListState,
+        pub(super) head: SettingSection<'static>,
+        pub(super) entries: Vec<Entry>,
+        pub(super) editing: Option<u64>,
+        pub(super) title: &'static str,
+        pub(super) remove: &'static str,
+        pub(super) fields: Vec<Field>,
+        /// Where each summary was drawn last frame, by key.
+        pub(super) summaries: Vec<(u64, Rect)>,
+    }
+
+    impl Listed {
+        fn setting_field(field: &Field) -> SettingField<'_> {
+            let mut out = SettingField::new(field.label);
+            if let Some(hint) = field.hint {
+                out = out.hint(hint);
+            }
+            if let Some(error) = field.error {
+                out = out.error(error);
+            }
+            out
+        }
+
+        fn name(styles: &StyleResolver, text: &str, x: f32, y: f32) -> TextBlock {
+            styles.theme().text(text, x, y)
+        }
+
+        fn detail(styles: &StyleResolver, text: &str, x: f32, y: f32) -> TextBlock {
+            styles.mono_block(text, x, y, TextSize::Meta, Ink::Caption)
+        }
+    }
+
+    impl SettingsHooks for Listed {
+        fn plan_custom(
+            &mut self,
+            _tag: u32,
+            _query: Option<&str>,
+            layout: &CustomLayout,
+            list: &mut DrawList,
+        ) -> CustomPlan {
+            let styles = layout.styles;
+            let edges = (layout.left, layout.right);
+            let width = edges.1 - edges.0;
+            let head = CustomRow {
+                id: 0,
+                height: self.head.height(width, list, styles),
+                stops: vec![CustomStop::new(ADD_ITEM)],
+            };
+            let summary_h = list.measure_block(&Self::name(styles, "A", 0.0, 0.0)).1
+                + SUMMARY_GAP
+                + list.measure_block(&Self::detail(styles, "A", 0.0, 0.0)).1;
+            let control_h = styles.scalar(StyleKey::InputHeight);
+            let field_w = SettingList::field_width(edges, styles);
+            let items: Vec<SettingListItem> = self
+                .entries
+                .iter()
+                .map(|entry| {
+                    let mut item = SettingListItem::new(entry.key, summary_h);
+                    if let Some(on) = entry.on {
+                        item = item.on(on);
+                    }
+                    if self.editing != Some(entry.key) {
+                        return item;
+                    }
+                    let editor = self.fields.iter().enumerate().fold(
+                        SettingListEditor::new()
+                            .title(self.title)
+                            .remove_label(self.remove),
+                        |editor, (i, field)| {
+                            let height =
+                                Self::setting_field(field).height(field_w, control_h, list, styles);
+                            editor.field(height, vec![CustomStop::new(FIELD + i as FocusId)])
+                        },
+                    );
+                    item.editing(editor)
+                })
+                .collect();
+            let rows = self.list.plan(&items, &mut self.state, list, styles);
+            CustomPlan {
+                count: items.len(),
+                rows: std::iter::once(head).chain(rows).collect(),
+            }
+        }
+
+        fn draw_custom(
+            &mut self,
+            _tag: u32,
+            row: &PlacedRow,
+            frame: &mut CustomFrame,
+            ui: &mut UiContext,
+        ) {
+            let styles = frame.styles;
+            if row.id == 0 {
+                self.head
+                    .draw((frame.left, frame.right), row.top, styles, ui);
+                return;
+            }
+            let (entries, fields, summaries) = (&self.entries, &self.fields, &mut self.summaries);
+            let list = self.list;
+            list.draw(row, &mut self.state, frame, ui, |part, ui| match part {
+                SettingListPart::Summary { key, rect, .. } => {
+                    summaries.retain(|(each, _)| *each != key);
+                    summaries.push((key, rect));
+                    let Some(entry) = entries.iter().find(|entry| entry.key == key) else {
+                        return;
+                    };
+                    let list = ui.list();
+                    let name = Self::name(styles, entry.name, rect.x, rect.y)
+                        .with_max_width(rect.width)
+                        .with_ellipsis();
+                    let below = rect.y + list.measure_block(&name).1 + SUMMARY_GAP;
+                    list.text(name);
+                    list.text(
+                        Self::detail(styles, entry.detail, rect.x, below)
+                            .with_max_width(rect.width)
+                            .with_ellipsis(),
+                    );
+                }
+                SettingListPart::Field {
+                    field, edges, top, ..
+                } => {
+                    let Some(spec) = fields.get(field) else {
+                        return;
+                    };
+                    let setting = Self::setting_field(spec);
+                    let control_h = styles.scalar(StyleKey::InputHeight);
+                    let control = setting.draw(edges, top, control_h, ui.list(), styles);
+                    ui.push();
+                    ui.translate(control.x, control.y);
+                    let mut text = spec.value.to_owned();
+                    let options = TextInputOptions {
+                        mono: true,
+                        invalid: setting.invalid(),
+                    };
+                    let _ = ui.text_input_with(
+                        FIELD + field as FocusId,
+                        &mut text,
+                        "",
+                        Some(control.width),
+                        options,
+                    );
+                    ui.pop();
+                }
+            });
+        }
+
+        fn finish_custom(&mut self, _tag: u32, frame: &mut CustomFrame, ui: &mut UiContext) {
+            let _ = self.list.finish(&mut self.state, frame, ui);
         }
     }
 }
@@ -808,7 +999,211 @@ fn settings_sections(
         drop(ui);
         ui_state.end_frame(&[]);
     }
+
+    setting_list_section(flow, list, theme);
     tips
+}
+
+/// The SettingList section: the Servers and Rules shapes on their custom
+/// pages, an editor showing an error, and a drag on its way.
+fn setting_list_section(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
+    use gallery_settings::{Entry, Field, LIST_SCHEMA, Listed};
+    use wgpu_gameui::{
+        KeyboardNav, SettingList, SettingListState, SettingSection, SettingsFrame, SettingsState,
+        SettingsValues, SettingsView,
+    };
+
+    flow.section(
+        list,
+        Category::Settings,
+        "SettingList",
+        "an ordered list edited in place: rows, an open editor, a drag",
+    );
+    let servers = |editing: Option<u64>, error: bool| Listed {
+        list: SettingList::new(0x5E_0000)
+            .numbered(false)
+            .reorderable(false),
+        state: SettingListState::new(),
+        head: SettingSection::new("Notification servers")
+            .count(2)
+            .action("Add Server", 0xADD),
+        entries: vec![
+            Entry {
+                key: 1,
+                name: "Work",
+                detail: "wss://notify.example.com/ws",
+                on: Some(true),
+            },
+            Entry {
+                key: 2,
+                name: "Home lab",
+                detail: "ws://10.0.0.12:9876/ws",
+                on: Some(false),
+            },
+        ],
+        editing,
+        title: "server",
+        remove: "Remove",
+        fields: vec![
+            Field {
+                label: "Name",
+                value: "Work",
+                hint: None,
+                error: None,
+            },
+            Field {
+                label: "Address",
+                value: if error {
+                    "notify.example.com:99999"
+                } else {
+                    "wss://notify.example.com/ws"
+                },
+                hint: Some("ws:// or wss://, with the port."),
+                error: error.then_some("Needs ws:// or wss:// in front."),
+            },
+        ],
+        summaries: Vec::new(),
+    };
+    let rules = |editing: Option<u64>| Listed {
+        list: SettingList::new(0x5F_0000),
+        state: SettingListState::new(),
+        head: SettingSection::new("Rules")
+            .count(4)
+            .action("Add Rule", 0xADD)
+            .describe("Checked top to bottom; the first that matches wins."),
+        entries: vec![
+            Entry {
+                key: 1,
+                name: "Deploys",
+                detail: "source = ci · sound: chime",
+                on: Some(true),
+            },
+            Entry {
+                key: 2,
+                name: "Pager",
+                detail: "title ~ /^PAGE/ · keep on screen",
+                on: Some(true),
+            },
+            Entry {
+                key: 3,
+                name: "Newsletters",
+                detail: "source = mail · suppress",
+                on: Some(false),
+            },
+            Entry {
+                key: 4,
+                name: "Everything else",
+                detail: "* · default",
+                on: Some(true),
+            },
+        ],
+        editing,
+        title: "rule",
+        remove: "Remove rule",
+        fields: vec![
+            Field {
+                label: "Name",
+                value: "Pager",
+                hint: None,
+                error: None,
+            },
+            Field {
+                label: "Title",
+                value: "^PAGE",
+                hint: Some("A regular expression."),
+                error: None,
+            },
+        ],
+        summaries: Vec::new(),
+    };
+    // Each case: its label, the page, the hooks, and where a drag goes
+    // (from an item's summary to a point in another's).
+    type Drag = Option<(u64, u64)>;
+    let cases: [(&str, &str, Listed, Drag); 5] = [
+        ("Servers · collapsed", "servers", servers(None, false), None),
+        (
+            "Servers · editing",
+            "servers",
+            servers(Some(1), false),
+            None,
+        ),
+        (
+            "Servers · an error",
+            "servers",
+            servers(Some(1), true),
+            None,
+        ),
+        ("Rules · editing the second", "rules", rules(Some(2)), None),
+        (
+            "Rules · dragging the first",
+            "rules",
+            rules(None),
+            Some((1, 3)),
+        ),
+    ];
+    for (label, page, mut hooks, drag) in cases {
+        let r = flow.cell(list, label, 560.0, 400.0);
+        let mut values = SettingsValues::new(LIST_SCHEMA);
+        let mut state = SettingsState::new();
+        state.show_page(&LIST_SCHEMA, page);
+        let mut ui_state = UiState::new();
+        ui_state.set_screen(W as f32, 100_000.0);
+        // The frames before the one shown go to a scratch list: one to
+        // place the rows, then the drag's press and its moves.
+        let mut inputs = vec![InputState::default()];
+        if let Some((from, to)) = drag {
+            let mut scratch = DrawList::new();
+            let mut input = InputState::default();
+            ui_state.begin_frame(&mut input, theme, 0.0, &KeyboardNav);
+            let frame = SettingsFrame::new(&mut scratch, &input, &mut ui_state, theme);
+            SettingsView::new(LIST_SCHEMA).hooks(&mut hooks).draw(
+                r,
+                &mut values,
+                &mut state,
+                frame,
+            );
+            ui_state.end_frame(&[]);
+            let at = |key: u64| {
+                let rect = hooks
+                    .summaries
+                    .iter()
+                    .find(|(each, _)| *each == key)
+                    .map(|(_, rect)| *rect)
+                    .expect("a summary");
+                (rect.x + rect.width * 0.3, rect.y + rect.height * 0.5)
+            };
+            let (start, end) = (at(from), at(to));
+            let pressed = InputState {
+                mouse_x: start.0,
+                mouse_y: start.1,
+                mouse_down: true,
+                mouse_clicked: true,
+                ..InputState::default()
+            };
+            // Below the middle of the target: the slot after it.
+            let held = InputState {
+                mouse_x: end.0,
+                mouse_y: end.1 + 6.0,
+                mouse_down: true,
+                ..InputState::default()
+            };
+            inputs = vec![pressed, held.clone(), held];
+        }
+        let last = inputs.len() - 1;
+        for (i, mut input) in inputs.into_iter().enumerate() {
+            let mut scratch = DrawList::new();
+            let target = if i == last { &mut *list } else { &mut scratch };
+            ui_state.begin_frame(&mut input, theme, 0.0, &KeyboardNav);
+            let frame = SettingsFrame::new(target, &input, &mut ui_state, theme);
+            SettingsView::new(LIST_SCHEMA).hooks(&mut hooks).draw(
+                r,
+                &mut values,
+                &mut state,
+                frame,
+            );
+            ui_state.end_frame(&[]);
+        }
+    }
 }
 
 /// The ViewGizmo section: orbit and axis views over a stand-in scene, and the

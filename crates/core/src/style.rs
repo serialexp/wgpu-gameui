@@ -394,7 +394,7 @@ style_keys! {
     /// Deep sunken surface, e.g. an empty-state box (`--well-deep`).
     WellDeep("well_deep", Color),
     /// A side column set a little below its panel, e.g. a settings page
-    /// list beside the page it picks.
+    /// list beside the page it picks, or a list editor's footer.
     SideFill("side_fill", Color),
     /// The thin rule between stacked rows, e.g. settings under a section.
     RowRule("row_rule", Color),

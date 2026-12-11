@@ -17,6 +17,20 @@ still open.
 
 ## Settings window follow-ups (2026-11-30)
 
+- [ ] **A drag capture outlives a widget that stops drawing.** If the page
+      holding a `SettingList` (or any widget that takes `DragCapture`) stops
+      being drawn mid-drag, nothing releases the capture, so no other widget
+      can start a drag until the app restarts it. `UiState::begin_frame`
+      could drop a capture whose owner didn't renew it last frame.
+- [ ] **`SettingList` drags have no ghost and don't scroll the page.**
+      Forge's list uses the browser's drag image, and the browser scrolls
+      a page while an item is held near its edge; the list only fades the
+      item and draws the drop line. Auto-scroll needs `CustomFrame` to let
+      a custom row nudge the page's scroll.
+- [ ] **`SettingList`'s grip is a dot grid, not Forge's bold
+      `dots-six-vertical` glyph**, since only the regular Phosphor weight is
+      bundled (same gap as the page list's `:weight` suffix).
+
 - [ ] **No balanced wrapping for a section's description.** Forge sets it
       with `textWrap: pretty`, which keeps a lone word off the last line;
       `SettingSection` wraps it greedily. Needs a wrap mode in the shaper

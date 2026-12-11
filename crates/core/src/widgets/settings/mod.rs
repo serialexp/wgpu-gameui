@@ -1,4 +1,5 @@
 mod field;
+mod list;
 mod page_list;
 mod schema;
 mod section;
@@ -10,6 +11,10 @@ mod view;
 mod window;
 
 pub use field::{FIELD_LABEL_W, SettingField};
+pub use list::{
+    SettingList, SettingListAction, SettingListEditor, SettingListField, SettingListItem,
+    SettingListPart, SettingListState,
+};
 pub use page_list::{PageBadge, PageBadgeTone};
 pub use schema::{
     PathKind, Setting, SettingDefault, SettingKind, SettingOption, SettingsPage, SettingsSchema,
