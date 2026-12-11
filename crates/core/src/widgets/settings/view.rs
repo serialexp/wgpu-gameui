@@ -42,6 +42,9 @@ const SECTION_TOP: f32 = 10.0;
 const ROW_PAD_Y: f32 = 8.0;
 const COLUMN_GAP: f32 = 12.0;
 const CONTROL_W: f32 = 200.0;
+/// The most of a row a choice may widen its control into, leftwards, so
+/// its labels show whole (Forge lets them run over the column instead).
+const MAX_CONTROL_SHARE: f32 = 0.6;
 const RESET_W: f32 = 18.0;
 /// The reset key in its column, and how far below the row's top padding.
 const RESET_KEY: f32 = 17.0;
@@ -1186,14 +1189,44 @@ impl Layout {
         (left, control_x, reset_x, right)
     }
 
-    fn label_width(&self) -> f32 {
-        let (left, control_x, _, _) = self.columns();
-        (control_x - COLUMN_GAP - left).max(1.0)
-    }
-
     fn control_width(&self) -> f32 {
         let (_, control_x, reset_x, _) = self.columns();
         (reset_x - COLUMN_GAP - control_x).max(1.0)
+    }
+
+    /// Where `setting`'s control starts and how wide it is: the control
+    /// column, widened leftwards for a choice whose labels need more room,
+    /// up to [`MAX_CONTROL_SHARE`] of the row.
+    fn control_span(
+        &self,
+        setting: &Setting,
+        list: &mut DrawList,
+        styles: &StyleResolver,
+    ) -> (f32, f32) {
+        let (left, control_x, reset_x, _) = self.columns();
+        let end = reset_x - COLUMN_GAP;
+        let width = self.control_width();
+        let SettingKind::Choice(options) = setting.kind else {
+            return (control_x, width);
+        };
+        let tabs: Vec<SpanTab> = options.iter().map(|o| SpanTab::new(o.label)).collect();
+        let most = ((end - left) * MAX_CONTROL_SHARE).max(width);
+        let width = SpanTabs::new(&tabs)
+            .natural_width(list, styles)
+            .clamp(width, most);
+        (end - width, width)
+    }
+
+    /// How wide `setting`'s label and the lines under it may run.
+    fn setting_label_width(
+        &self,
+        setting: &Setting,
+        list: &mut DrawList,
+        styles: &StyleResolver,
+    ) -> f32 {
+        let (left, ..) = self.columns();
+        let (control_x, _) = self.control_span(setting, list, styles);
+        (control_x - COLUMN_GAP - left).max(1.0)
     }
 
     /// Where page list row `index` sits under the list's scroll.
@@ -2048,7 +2081,7 @@ fn row_height(
     list: &mut DrawList,
     styles: &StyleResolver,
 ) -> f32 {
-    let width = layout.label_width();
+    let width = layout.setting_label_width(setting, list, styles);
     let mut text = styles.text_size(TextSize::Row) * 1.25;
     for line in [Some(setting.description), unavailable]
         .into_iter()
@@ -2308,7 +2341,7 @@ fn draw_page<'a>(
     };
     let query = state.query.trim().to_lowercase();
     let query = (!query.is_empty()).then_some(query.as_str());
-    let (left, control_x, reset_x, right) = layout.columns();
+    let (left, _, reset_x, right) = layout.columns();
     let shows = |row: &Row| {
         let visible = row.y + row.height >= offset && row.y <= offset + inner.height;
         let holds = row.stops.iter().any(|stop| Some(stop.id) == focused);
@@ -2393,12 +2426,9 @@ fn draw_page<'a>(
                 }
                 Item::Setting(place, setting) => {
                     let y = top + ROW_PAD_Y;
-                    let control = Rect::new(
-                        control_x,
-                        y,
-                        layout.control_width(),
-                        control_height(setting, styles),
-                    );
+                    let (control_x, control_w) = layout.control_span(setting, ui.list(), styles);
+                    let control =
+                        Rect::new(control_x, y, control_w, control_height(setting, styles));
                     let key = match setting.has_value() && values.is_changed(setting.key) {
                         true => RESET_KEY,
                         false => 0.0,
@@ -2659,7 +2689,7 @@ fn draw_setting_row(
 ) -> Option<Act> {
     let (left, _, reset_x, right) = layout.columns();
     let changed = setting.has_value() && values.is_changed(setting.key);
-    let width = layout.label_width();
+    let width = layout.setting_label_width(setting, ui.list(), styles);
     let size = styles.text_size(TextSize::Row);
     let mut y = rect.y + ROW_PAD_Y + LABEL_TOP;
     if changed {

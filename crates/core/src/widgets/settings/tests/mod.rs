@@ -509,6 +509,57 @@ fn a_path_is_a_mono_field_with_a_browse_key_after_it() {
 }
 
 #[test]
+fn a_choice_widens_leftwards_until_its_labels_fit() {
+    const PANELS: &[SettingOption] = &[
+        SettingOption::new("auto", "Auto"),
+        SettingOption::new("light", "Light panel"),
+        SettingOption::new("dark", "Dark panel"),
+    ];
+    static TRAY: &[Setting] = &[
+        Setting::choice("tray.icon", "Tray icon", "auto", PANELS)
+            .describe("Auto reads the desktop colour scheme; pick a variant if it guesses wrong."),
+        Setting::toggle("tray.dot", "Unread dot", true),
+    ];
+    static SCHEMA: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
+        "all",
+        "All",
+        &[SettingsPage::new(
+            "tray",
+            "Tray",
+            &[SettingsSection::new("", TRAY)],
+        )],
+    )]);
+    let mut h = Harness::new(SCHEMA);
+    h.idle();
+    let choice = h.state.control_rect("tray.icon").expect("drawn");
+    let toggle = h.state.control_rect("tray.dot").expect("drawn");
+    assert!(choice.width > toggle.width, "{choice:?} {toggle:?}");
+    assert_eq!(choice.right(), toggle.right(), "it keeps its right edge");
+    assert!(choice.x < toggle.x, "and grows to the left");
+
+    let styles = crate::StyleResolver::new(&h.theme);
+    for label in ["Auto", "Light panel", "Dark panel"] {
+        let need = styles.sans_width(&mut h.list, label, crate::style::TextSize::Menu);
+        let text = drawn_text(&h, label).expect(label);
+        assert!(
+            text.max_width >= need,
+            "{label} clipped: {}",
+            text.max_width
+        );
+    }
+    // The description wraps short of the wider control.
+    let note = (h.list.texts.iter())
+        .find(|t| t.content.as_str().starts_with("Auto reads"))
+        .expect("the description");
+    assert!(
+        note.x + note.max_width < choice.x,
+        "{} + {} {choice:?}",
+        note.x,
+        note.max_width
+    );
+}
+
+#[test]
 fn the_browse_key_asks_the_app_for_a_path() {
     let mut h = Harness::new(PATHS);
     h.idle();

@@ -112,6 +112,25 @@ impl<'a> SpanTabs<'a> {
         s.scalar(StyleKey::DocTabHeight)
     }
 
+    /// The narrowest strip that shows every tab whole: tabs share the
+    /// width equally, so each gets the room the widest one needs.
+    pub fn natural_width(&self, list: &mut DrawList, s: &StyleResolver) -> f32 {
+        let n = self.tabs.len();
+        if n == 0 {
+            return STRIP_PAD * 2.0;
+        }
+        let tab_pad = s.scalar(StyleKey::TabPadX) - TAB_PAD_INSET;
+        let widest = (self.tabs.iter())
+            .map(|tab| {
+                let (glyph_w, count_w, dot_w) = part_widths(list, s, tab, tab.dirty);
+                glyph_w + s.sans_width(list, tab.label, TextSize::Menu) + count_w + dot_w
+            })
+            .fold(0.0, f32::max);
+        // Labels are measured unrounded; a pixel spare keeps them whole.
+        let tab_w = (widest + tab_pad * 2.0 + 1.0).ceil();
+        STRIP_PAD * 2.0 + TAB_GAP * (n - 1) as f32 + tab_w * n as f32
+    }
+
     /// The rect of tab `i` in a strip filling `rect`, before its step.
     fn slot(&self, rect: Rect, i: usize) -> Rect {
         let n = self.tabs.len().max(1) as f32;
@@ -189,20 +208,15 @@ impl<'a> SpanTabs<'a> {
     }
 }
 
-/// Lay a tab's glyph, label, count and dot out centred in `r`.
-fn draw_parts(list: &mut DrawList, s: &StyleResolver, tab: &SpanTab, r: Rect, on: bool, fade: f32) {
-    let (ink, glyph_ink) = match (tab.disabled, on) {
-        (true, _) => (Ink::Disabled, Ink::DisabledGlyph),
-        (false, true) => (Ink::Max, Ink::Icon),
-        (false, false) => (Ink::Tab, Ink::Caption),
-    };
-    let tone = |mut c: [f32; 4]| {
-        c[3] *= fade;
-        c
-    };
-    let label_size = s.text_size(TextSize::Menu);
-    let meta = s.text_size(TextSize::Meta);
-    // Measured in the faces they are drawn in.
+/// The room a tab's glyph, count and (when `dot`) unsaved dot take beside
+/// its label, each with the gap after it. Measured in the faces they are
+/// drawn in.
+fn part_widths(
+    list: &mut DrawList,
+    s: &StyleResolver,
+    tab: &SpanTab,
+    dot: bool,
+) -> (f32, f32, f32) {
     let sans = s.theme().font.as_ref();
     let glyph_w = if tab.glyph.is_empty() {
         0.0
@@ -216,8 +230,25 @@ fn draw_parts(list: &mut DrawList, s: &StyleResolver, tab: &SpanTab, r: Rect, on
     } else {
         s.mono_width(list, tab.count, TextSize::Meta) + PART_GAP
     };
-    let dot = tab.dirty && !on;
     let dot_w = if dot { DOT + PART_GAP } else { 0.0 };
+    (glyph_w, count_w, dot_w)
+}
+
+/// Lay a tab's glyph, label, count and dot out centred in `r`.
+fn draw_parts(list: &mut DrawList, s: &StyleResolver, tab: &SpanTab, r: Rect, on: bool, fade: f32) {
+    let (ink, glyph_ink) = match (tab.disabled, on) {
+        (true, _) => (Ink::Disabled, Ink::DisabledGlyph),
+        (false, true) => (Ink::Max, Ink::Icon),
+        (false, false) => (Ink::Tab, Ink::Caption),
+    };
+    let tone = |mut c: [f32; 4]| {
+        c[3] *= fade;
+        c
+    };
+    let label_size = s.text_size(TextSize::Menu);
+    let meta = s.text_size(TextSize::Meta);
+    let dot = tab.dirty && !on;
+    let (glyph_w, count_w, dot_w) = part_widths(list, s, tab, dot);
     let tab_pad = s.scalar(StyleKey::TabPadX) - TAB_PAD_INSET;
     let room = (r.width - tab_pad * 2.0 - glyph_w - count_w - dot_w).max(0.0);
     let label_w = s.sans_width(list, tab.label, TextSize::Menu).min(room);
@@ -357,6 +388,51 @@ mod tests {
         };
         assert_eq!(label_x(&forge), STRIP_PAD + 8.0);
         assert_eq!(label_x(&overlay), STRIP_PAD + 12.0);
+    }
+
+    #[test]
+    fn the_natural_width_shows_every_label_whole() {
+        let theme = Theme::forge();
+        let s = StyleResolver::new(&theme);
+        let tabs = tabs();
+        let strip = SpanTabs::new(&tabs);
+        let mut list = DrawList::new();
+        let width = strip.natural_width(&mut list, &s);
+        for active in 0..tabs.len() {
+            let mut list = DrawList::new();
+            strip.draw(
+                Rect::new(0.0, 0.0, width, 27.0),
+                active,
+                &mut list,
+                &s,
+                &InputState::default(),
+            );
+            for tab in &tabs {
+                let need = s.sans_width(&mut list, tab.label, TextSize::Menu);
+                let text = list.texts.iter().find(|t| t.content == tab.label).unwrap();
+                assert!(
+                    text.max_width >= need,
+                    "{} clipped to {} of {need}",
+                    tab.label,
+                    text.max_width
+                );
+            }
+        }
+        // Any narrower and the widest label (with its dot) no longer fits.
+        let mut list = DrawList::new();
+        strip.draw(
+            Rect::new(0.0, 0.0, width - 8.0, 27.0),
+            0,
+            &mut list,
+            &s,
+            &InputState::default(),
+        );
+        let clipped = tabs.iter().any(|tab| {
+            let need = s.sans_width(&mut list, tab.label, TextSize::Menu);
+            let text = list.texts.iter().find(|t| t.content == tab.label).unwrap();
+            text.max_width < need
+        });
+        assert!(clipped, "the natural width is the narrowest that fits");
     }
 
     #[test]
