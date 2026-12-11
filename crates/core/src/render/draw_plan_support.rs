@@ -40,6 +40,7 @@ fn resolved(binding: Binding) -> Resolved {
             h: 16,
         },
         texture: (16, 16),
+        premultiplied: true,
     }
 }
 

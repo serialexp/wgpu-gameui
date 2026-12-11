@@ -193,13 +193,36 @@ impl Binding {
     }
 }
 
-/// What drawing a sprite needs: its texture, where it is in it, and how large
-/// that texture is (to turn the region into UVs).
+/// What drawing a sprite needs: its texture, where it is in it, how large
+/// that texture is (to turn the region into UVs), and whether its colours are
+/// stored premultiplied by alpha.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Resolved {
     pub binding: Binding,
     pub region: AtlasRegion,
     pub texture: (u32, u32),
+    /// Pixels loaded through [`Textures`] are stored premultiplied (see
+    /// [`premultiply`]), and the shader un-premultiplies them after
+    /// sampling; a caller's own texture is sampled as the straight colour it is.
+    pub premultiplied: bool,
+}
+
+/// Scale each pixel's colour by its alpha, in place.
+///
+/// Sprites are stored this way so that filtering between a pixel and a
+/// transparent neighbour blends in nothing: stored straight, the neighbour's
+/// colour (usually black) would be mixed in, and every scaled edge would
+/// grow a dark rim. The shader divides the alpha back out after sampling.
+pub(crate) fn premultiply(pixels: &mut [u8]) {
+    for px in pixels.chunks_exact_mut(4) {
+        let a = u16::from(px[3]);
+        if a == 255 {
+            continue;
+        }
+        for c in &mut px[..3] {
+            *c = ((u16::from(*c) * a + 127) / 255) as u8;
+        }
+    }
 }
 
 impl Resolved {
@@ -387,16 +410,18 @@ impl Textures {
                 got: pixels.len(),
             });
         }
+        if let Placement::Own = placement {
+            self.check_own_size(width, height)?;
+        }
+        // Owned pixels are premultiplied in place: a screenful isn't copied.
+        let mut pixels = pixels.into_owned();
+        premultiply(&mut pixels);
         let home =
             match placement {
-                Placement::Own => {
-                    self.check_own_size(width, height)?;
-                    Home::Own {
-                        // Owned pixels move in: a screenful isn't copied.
-                        pixels: Some(pixels.into_owned()),
-                        gpu: None,
-                    }
-                }
+                Placement::Own => Home::Own {
+                    pixels: Some(pixels),
+                    gpu: None,
+                },
                 Placement::Atlas(atlas) => {
                     let shared = self
                         .atlases
@@ -409,7 +434,7 @@ impl Textures {
                             max: shared.atlas.max_size().saturating_sub(2),
                         });
                     }
-                    let slot = shared.atlas.insert(width, height, &pixels).ok_or(
+                    let slot = shared.atlas.insert(width, height, pixels).ok_or(
                         SpriteError::AtlasFull {
                             atlas,
                             width,
@@ -474,7 +499,9 @@ impl Textures {
                 got: pixels.len(),
             });
         }
-        let queued = waiting.replace(pixels.into_owned()).is_some();
+        let mut pixels = pixels.into_owned();
+        premultiply(&mut pixels);
+        let queued = waiting.replace(pixels).is_some();
         if !queued {
             self.pending.push(id);
         }
@@ -622,6 +649,7 @@ impl Textures {
     /// Where to sample `id` from, or `None` for an unknown sprite.
     pub fn resolve(&self, id: SpriteId) -> Option<Resolved> {
         let sprite = self.sprite(id)?;
+        let premultiplied = !matches!(sprite.home, Home::External { .. });
         let binding = match sprite.home {
             Home::Own { .. } | Home::External { .. } => Binding::Own(id),
             Home::Yuv { .. } => Binding::Yuv(id),
@@ -631,6 +659,7 @@ impl Textures {
                     binding: Binding::Atlas(atlas),
                     region: shared.atlas.region(slot)?,
                     texture: (shared.atlas.width(), shared.atlas.height()),
+                    premultiplied,
                 });
             }
         };
@@ -644,6 +673,7 @@ impl Textures {
                 h: sprite.height,
             },
             texture: (sprite.width, sprite.height),
+            premultiplied,
         })
     }
 

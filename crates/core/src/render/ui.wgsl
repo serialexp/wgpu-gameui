@@ -778,6 +778,7 @@ struct IconVsIn {
     @location(4) tint: vec4<f32>,
     @location(5) clip: vec4<f32>,     // x, y, w, h
     @location(6) flags: vec4<f32>,    // clip_enabled, tile_wrap, tile_span.u, tile_span.v
+    @location(7) texels: vec4<f32>,   // premultiplied, _, _, _
 };
 
 struct IconVsOut {
@@ -788,7 +789,7 @@ struct IconVsOut {
     @location(3) clip_enabled: f32,
     @location(4) frag_pos: vec2<f32>,
     @location(5) uv_rect: vec4<f32>,     // copied through for the tile path
-    @location(6) flags: vec4<f32>,   // x = tile_wrap, yz = one-tile UV span
+    @location(6) flags: vec4<f32>,   // x = tile_wrap, yz = one-tile UV span, w = premultiplied
 };
 
 @vertex
@@ -811,7 +812,7 @@ fn vs_icon(in: IconVsIn) -> IconVsOut {
     out.clip_enabled = in.flags.x;
     out.frag_pos = world;
     out.uv_rect = in.uv_rect;
-    out.flags = vec4<f32>(in.flags.y, in.flags.z, in.flags.w, 0.0);
+    out.flags = vec4<f32>(in.flags.y, in.flags.z, in.flags.w, in.texels.x);
     return out;
 }
 
@@ -837,10 +838,25 @@ fn icon_uv(in: IconVsOut) -> vec2<f32> {
     return uv;
 }
 
+// A loaded sprite stores its colours premultiplied by alpha, so filtering
+// between a texel and a transparent neighbour blends in no colour (stored
+// straight, the neighbour's black would darken every scaled edge). Divide the
+// alpha back out to get the straight colour the rest of the pipeline blends.
+// A caller's own texture (`premultiplied` off) is straight already.
+fn straight_texel(sampled: vec4<f32>, premultiplied: f32) -> vec4<f32> {
+    if (premultiplied < 0.5) {
+        return sampled;
+    }
+    if (sampled.a <= 0.0) {
+        return vec4<f32>(0.0);
+    }
+    return vec4<f32>(sampled.rgb / sampled.a, sampled.a);
+}
+
 @fragment
 fn fs_icon(in: IconVsOut) -> @location(0) vec4<f32> {
     let sampled = textureSample(atlas_tex, atlas_sampler, icon_uv(in));
-    return sampled * in.tint;
+    return straight_texel(sampled, in.flags.w) * in.tint;
 }
 
 // ---- YUV sprite path ------------------------------------------------------
@@ -909,7 +925,7 @@ struct NineVsIn {
     @location(0) corner: vec2<f32>,
     // Per-instance:
     @location(1) lin: vec4<f32>,          // affine linear part: a, b, c, d (row-major)
-    @location(2) tp: vec4<f32>,           // tx, ty, clip_enabled, _pad
+    @location(2) tp: vec4<f32>,           // tx, ty, clip_enabled, premultiplied
     @location(3) origin_size: vec4<f32>,  // local x, y, w, h (pre-transform)
     @location(4) uv_outer: vec4<f32>,     // u0, v0, u3, v3 (outer edges)
     @location(5) uv_inner: vec4<f32>,     // u1, v1, u2, v2 (inner border seams)
@@ -929,6 +945,7 @@ struct NineVsOut {
     @location(6) clip: vec4<f32>,
     @location(7) clip_enabled: f32,
     @location(8) frag_pos: vec2<f32>,
+    @location(9) premultiplied: f32,
 };
 
 @vertex
@@ -948,6 +965,7 @@ fn vs_nine_slice(in: NineVsIn) -> NineVsOut {
     out.clip = in.clip;
     out.clip_enabled = in.tp.z;
     out.frag_pos = vec2<f32>(wx, wy);
+    out.premultiplied = in.tp.w;
     return out;
 }
 
@@ -990,5 +1008,5 @@ fn fs_nine_slice(in: NineVsOut) -> @location(0) vec4<f32> {
     let v = nine_axis(in.cell.y, in.size.y, in.border.y, in.border.w,
                       in.uv_outer.y, in.uv_inner.y, in.uv_inner.w, in.uv_outer.w);
     let sampled = textureSample(atlas_tex, atlas_sampler, vec2<f32>(u, v));
-    return sampled * in.tint;
+    return straight_texel(sampled, in.premultiplied) * in.tint;
 }

@@ -271,17 +271,22 @@ pub(crate) struct IconInstance {
     /// `uv_rect` spans `tile_count` tiles after `apply_crop_uv`, so its own
     /// size can't serve as the wrap modulus). See [`DrawList::image_tiled`].
     flags: [f32; 4],
+    /// `[premultiplied, _, _, _]`: `> 0.5` when the texture stores colours
+    /// premultiplied by alpha (every loaded sprite; see `premultiply`), so the
+    /// fragment shader divides the alpha back out after sampling.
+    texels: [f32; 4],
 }
 
 /// Per-instance icon attributes — matches [`IconInstance`] / `vs_icon`
 /// (location 0 is the base-mesh corner).
-const ICON_INSTANCE_ATTRIBS: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
+const ICON_INSTANCE_ATTRIBS: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
     1 => Float32x4, // c_tl_tr
     2 => Float32x4, // c_br_bl
     3 => Float32x4, // uv_rect
     4 => Float32x4, // tint
     5 => Float32x4, // clip
     6 => Float32x4, // flags
+    7 => Float32x4, // texels
 ];
 
 const COLOR_VERTEX_ATTRIBS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
@@ -332,7 +337,9 @@ pub(crate) const QUAD_INDICES: [u16; 6] = [0, 1, 2, 2, 3, 0];
 pub(crate) struct NineSliceInstance {
     /// Affine linear part `[a, b, c, d]` (row-major, from [`Affine2`]).
     lin: [f32; 4],
-    /// `[tx, ty, clip_enabled, _pad]`.
+    /// `[tx, ty, clip_enabled, premultiplied]`: `premultiplied > 0.5` when
+    /// the texture stores colours premultiplied by alpha (see
+    /// [`IconInstance`]'s `texels`).
     translate: [f32; 4],
     /// Local-space `[x, y, w, h]` (pre-transform).
     origin_size: [f32; 4],
@@ -2924,7 +2931,15 @@ pub(crate) fn icon_instance(icon: &IconDraw, at: &Resolved) -> IconInstance {
         }
         _ => [0.0, 0.0],
     };
-    build_icon_instance(icon.corners, uv, icon.tint, clip, icon.wrap, tile_span)
+    build_icon_instance(
+        icon.corners,
+        uv,
+        icon.tint,
+        clip,
+        icon.wrap,
+        tile_span,
+        at.premultiplied,
+    )
 }
 
 /// The instance drawing panel `draw` from `at`, with border insets `border`.
@@ -2946,6 +2961,7 @@ pub(crate) fn nine_slice_instance(
         border,
         aw,
         ah,
+        at.premultiplied,
     )
 }
 
@@ -2961,6 +2977,7 @@ fn build_icon_instance(
     clip: Option<[f32; 4]>,
     wrap: bool,
     tile_span: [f32; 2], // one-tile UV span (atlas units); [0,0] unless wrapping
+    premultiplied: bool,
 ) -> IconInstance {
     let (clip_rect, clip_enabled) = match clip {
         Some(r) => (r, 1.0),
@@ -2984,6 +3001,7 @@ fn build_icon_instance(
             tile_span[0],
             tile_span[1],
         ],
+        texels: [f32::from(u8::from(premultiplied)), 0.0, 0.0, 0.0],
     }
 }
 
@@ -3005,6 +3023,7 @@ fn build_nine_slice_instance(
     border: [u32; 4],
     atlas_w: u32,
     atlas_h: u32,
+    premultiplied: bool,
 ) -> NineSliceInstance {
     let bl = border[0] as f32;
     let bt = border[1] as f32;
@@ -3030,7 +3049,12 @@ fn build_nine_slice_instance(
 
     NineSliceInstance {
         lin: [transform.a, transform.b, transform.c, transform.d],
-        translate: [transform.tx, transform.ty, clip_enabled, 0.0],
+        translate: [
+            transform.tx,
+            transform.ty,
+            clip_enabled,
+            f32::from(u8::from(premultiplied)),
+        ],
         origin_size: [x, y, w, h],
         uv_outer: [u0, v0, u3, v3],
         uv_inner: [u1, v1, u2, v2],
@@ -3302,7 +3326,9 @@ mod tests {
             Some([1.0, 2.0, 3.0, 4.0]),
             false,
             [0.0, 0.0],
+            true,
         );
+        assert_eq!(inst.texels[0], 1.0); // premultiplied
         assert_eq!(inst.c_tl_tr, [10.0, 20.0, 110.0, 20.0]);
         assert_eq!(inst.c_br_bl, [110.0, 70.0, 10.0, 70.0]);
         assert_eq!(inst.uv_rect, [0.1, 0.2, 0.3, 0.4]);
@@ -3321,7 +3347,9 @@ mod tests {
             None,
             false,
             [0.0, 0.0],
+            false,
         );
+        assert_eq!(inst.texels[0], 0.0); // a caller's straight texture
         assert_eq!(inst.flags[0], 0.0); // clip disabled
         assert_eq!(inst.clip, [0.0; 4]);
     }
@@ -3349,9 +3377,10 @@ mod tests {
             [4, 4, 4, 4],
             64,
             64,
+            true,
         );
         assert_eq!(inst.lin, [1.0, 0.0, 0.0, 1.0]);
-        assert_eq!(inst.translate, [7.0, 11.0, 0.0, 0.0]);
+        assert_eq!(inst.translate, [7.0, 11.0, 0.0, 1.0]);
         assert_eq!(inst.origin_size, [5.0, 6.0, 100.0, 80.0]);
         assert_eq!(inst.border, [4.0, 4.0, 4.0, 4.0]);
     }
@@ -3377,6 +3406,7 @@ mod tests {
             [8, 8, 8, 8],
             64,
             64,
+            true,
         );
         // Outer UV origin = region origin (0,0); far edge = 32/64 = 0.5.
         approx4(inst.uv_outer, [0.0, 0.0, 0.5, 0.5]);
@@ -3407,6 +3437,7 @@ mod tests {
             [2, 2, 2, 2],
             64,
             64,
+            true,
         );
         assert!(inst.lin[1].abs() > 1e-3 || inst.lin[2].abs() > 1e-3);
         assert_eq!(inst.translate[2], 1.0); // clip_enabled

@@ -227,14 +227,57 @@ fn updating_a_sprite_keeps_its_id_and_uploads_only_the_latest_pixels() {
         .insert(Some("frame"), 2, 2, pixels(2, 2), Placement::Own)
         .unwrap();
     textures.update_rgba(frame, vec![7; 16]).unwrap();
-    textures.update_rgba(frame, &[9; 16]).unwrap();
+    let latest = [9, 9, 9, 255].repeat(4);
+    textures.update_rgba(frame, &latest).unwrap();
     assert_eq!(textures.pending, [frame], "one upload waits, not three");
-    assert_eq!(waiting(&textures, frame), Some(&[9; 16][..]));
+    assert_eq!(waiting(&textures, frame), Some(&latest[..]));
     assert_eq!(textures.id_for("frame"), Some(frame));
     assert_eq!(
         textures.resolve(frame).unwrap().binding,
         Binding::Own(frame)
     );
+}
+
+#[test]
+fn premultiplying_scales_colour_by_alpha_and_leaves_opaque_pixels_alone() {
+    let mut px = vec![
+        200, 100, 50, 255, // opaque: unchanged
+        200, 100, 50, 128, // half: about halved, rounded
+        200, 100, 50, 0, // transparent: no colour left
+        255, 255, 255, 1,
+    ];
+    premultiply(&mut px);
+    assert_eq!(
+        px,
+        [200, 100, 50, 255, 100, 50, 25, 128, 0, 0, 0, 0, 1, 1, 1, 1]
+    );
+}
+
+#[test]
+fn loaded_and_updated_sprites_are_stored_premultiplied() {
+    let mut textures = Textures::new(4096);
+    let half_red = [255, 0, 0, 128].repeat(4);
+    let own = textures
+        .insert(None, 2, 2, &half_red[..], Placement::Own)
+        .unwrap();
+    let stored = [128, 0, 0, 128].repeat(4);
+    assert_eq!(waiting(&textures, own), Some(&stored[..]));
+    textures.update_rgba(own, &half_red[..]).unwrap();
+    assert_eq!(waiting(&textures, own), Some(&stored[..]));
+    assert!(textures.resolve(own).unwrap().premultiplied);
+
+    let atlas = textures.create_atlas(1024);
+    let packed = textures
+        .insert(None, 2, 2, &half_red[..], Placement::Atlas(atlas))
+        .unwrap();
+    let Home::Atlas { slot, .. } = textures.sprite(packed).unwrap().home else {
+        panic!("the sprite should be in the atlas");
+    };
+    let shared = &textures.atlases[atlas.0 as usize].atlas;
+    let region = shared.region(slot).unwrap();
+    let at = ((region.y * shared.width() + region.x) * 4) as usize;
+    assert_eq!(&shared.build_pixel_buffer()[at..at + 4], &stored[..4]);
+    assert!(textures.resolve(packed).unwrap().premultiplied);
 }
 
 #[test]

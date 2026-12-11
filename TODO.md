@@ -15,6 +15,26 @@ still open.
 
 ---
 
+## Ignored GPU tests failing on macOS (2026-12-11)
+
+Found running `cargo test --workspace -- --include-ignored` on macOS (Metal);
+the same failures happen at `310b59e`, before premultiplied sprites landed.
+
+- [ ] **`batch_order::batches_draw_the_same_pixels_as_paint_order`**: batched
+      and paint-order frames differ for "shadowed text around a box" (297 px),
+      "rotated chrome" (118 / 22 px) and "icons over text" (65 px), all at
+      scale 1.
+- [ ] **`frame_oracle::the_glyph_atlas_growing_between_frames`**: 123 / 66 px
+      differ (`AtlasSampling`) at scale 2.
+- [ ] **The `keys.rs` doctest (line 13) doesn't compile** once run: it is a
+      bare `WindowEvent::KeyboardInput { .. } =>` match arm. Mark it `text` or
+      wrap it in a `match`.
+- [ ] **`wgpu-gameui-media` `measure::*`** need `test_output/bench_1080p.mp4`
+      (`crates/media/tests/fixtures/make.sh bench`); they could skip with a
+      note when it is missing instead of panicking.
+
+---
+
 ## Settings window follow-ups (2026-11-30)
 
 - [ ] **A drag capture outlives a widget that stops drawing.** If the page

@@ -183,7 +183,7 @@ impl SpriteAtlas {
     /// A previously [`remove`](Self::remove)d slot is recycled if one is
     /// available, so the slot space does not grow without bound under
     /// load-then-unload churn.
-    pub fn insert(&mut self, w: u32, h: u32, pixels: &[u8]) -> Option<AtlasSlot> {
+    pub fn insert(&mut self, w: u32, h: u32, pixels: Vec<u8>) -> Option<AtlasSlot> {
         assert_eq!(
             pixels.len(),
             (w * h * 4) as usize,
@@ -200,10 +200,7 @@ impl SpriteAtlas {
             }
         };
 
-        let stored = StoredSprite {
-            region,
-            pixels: pixels.to_vec(),
-        };
+        let stored = StoredSprite { region, pixels };
         // Reuse a tombstoned slot if one is free; otherwise append. Either way the
         // slot index is the sprite's stable id.
         let id = if let Some(recycled) = self.free_list.pop() {
@@ -498,9 +495,9 @@ mod tests {
     fn pack_disjoint_regions() {
         let mut atlas = SpriteAtlas::new();
         let pixels = vec![255u8; 16 * 16 * 4];
-        let a = atlas.insert(16, 16, &pixels).unwrap();
-        let b = atlas.insert(16, 16, &pixels).unwrap();
-        let c = atlas.insert(16, 16, &pixels).unwrap();
+        let a = atlas.insert(16, 16, pixels.clone()).unwrap();
+        let b = atlas.insert(16, 16, pixels.clone()).unwrap();
+        let c = atlas.insert(16, 16, pixels.clone()).unwrap();
 
         let ra = atlas.region(a).unwrap();
         let rb = atlas.region(b).unwrap();
@@ -523,12 +520,12 @@ mod tests {
             "starts at its maximum when that is small"
         );
         let pixels = vec![0u8; 100 * 100 * 4];
-        let first = atlas.insert(100, 100, &pixels).unwrap();
-        assert_eq!(atlas.insert(100, 100, &pixels), None);
+        let first = atlas.insert(100, 100, pixels.clone()).unwrap();
+        assert_eq!(atlas.insert(100, 100, pixels.clone()), None);
         // The refusal left the first sprite alone, and a small one still fits
         // beside it.
         assert!(atlas.region(first).is_some());
-        assert!(atlas.insert(16, 16, &vec![0u8; 16 * 16 * 4]).is_some());
+        assert!(atlas.insert(16, 16, vec![0u8; 16 * 16 * 4]).is_some());
         assert!(atlas.could_fit(126, 126));
         assert!(!atlas.could_fit(127, 1), "the halo needs room too");
     }
@@ -538,10 +535,10 @@ mod tests {
         let mut atlas = SpriteAtlas::with_max_size(2048);
         let pixels = vec![0u8; 1000 * 1000 * 4];
         for _ in 0..4 {
-            atlas.insert(1000, 1000, &pixels).unwrap();
+            atlas.insert(1000, 1000, pixels.clone()).unwrap();
         }
         assert_eq!((atlas.width(), atlas.height()), (2048, 2048));
-        assert_eq!(atlas.insert(1000, 1000, &pixels), None);
+        assert_eq!(atlas.insert(1000, 1000, pixels.clone()), None);
         assert_eq!(atlas.width(), 2048);
     }
 
@@ -552,9 +549,9 @@ mod tests {
         let mut atlas = SpriteAtlas::new();
         let big = 512u32;
         let pixels = vec![0u8; (big * big * 4) as usize];
-        let _a = atlas.insert(big, big, &pixels).unwrap();
+        let _a = atlas.insert(big, big, pixels.clone()).unwrap();
         assert_eq!(atlas.width(), INITIAL_ATLAS_SIZE);
-        let _b = atlas.insert(big, big, &pixels).unwrap();
+        let _b = atlas.insert(big, big, pixels.clone()).unwrap();
         // Second insert should have triggered a grow.
         assert!(
             atlas.width() > INITIAL_ATLAS_SIZE,
@@ -574,7 +571,7 @@ mod tests {
         for i in 0..50 {
             let s = 16 + (i % 5) * 4;
             let pixels = vec![0u8; (s * s * 4) as usize];
-            let id = atlas.insert(s, s, &pixels).unwrap();
+            let id = atlas.insert(s, s, pixels.clone()).unwrap();
             regions.push(atlas.region(id).unwrap());
         }
         for i in 0..regions.len() {
@@ -616,8 +613,8 @@ mod tests {
         let green = [0u8, 255, 0, 255];
         let red_pixels: Vec<u8> = red.repeat(8 * 8);
         let green_pixels: Vec<u8> = green.repeat(8 * 8);
-        let r_id = atlas.insert(8, 8, &red_pixels).unwrap();
-        let g_id = atlas.insert(8, 8, &green_pixels).unwrap();
+        let r_id = atlas.insert(8, 8, red_pixels.clone()).unwrap();
+        let g_id = atlas.insert(8, 8, green_pixels.clone()).unwrap();
         let buf = atlas.build_pixel_buffer();
         let stride = (atlas.width() * 4) as usize;
         let read = |x: u32, y: u32| -> [u8; 4] {
@@ -660,8 +657,8 @@ mod tests {
     fn remove_tombstones_slot() {
         let mut atlas = SpriteAtlas::new();
         let pixels = vec![0u8; 8 * 8 * 4];
-        let a = atlas.insert(8, 8, &pixels).unwrap();
-        let b = atlas.insert(8, 8, &pixels).unwrap();
+        let a = atlas.insert(8, 8, pixels.clone()).unwrap();
+        let b = atlas.insert(8, 8, pixels.clone()).unwrap();
 
         // Removing `a` tombstones its slot.
         assert!(atlas.remove(a));
@@ -679,13 +676,13 @@ mod tests {
     fn slot_reuse_after_remove() {
         let mut atlas = SpriteAtlas::new();
         let pixels = vec![1u8; 8 * 8 * 4];
-        let a = atlas.insert(8, 8, &pixels).unwrap();
+        let a = atlas.insert(8, 8, pixels.clone()).unwrap();
 
         assert!(atlas.remove(a));
 
         // The next insert recycles `a`'s tombstoned slot rather than appending a
         // new index — so the slot space does not grow under churn.
-        let b = atlas.insert(8, 8, &pixels).unwrap();
+        let b = atlas.insert(8, 8, pixels.clone()).unwrap();
         assert_eq!(b, a, "tombstoned slot index is recycled");
         assert!(atlas.region(b).is_some());
     }
@@ -698,7 +695,7 @@ mod tests {
         let big = 256u32;
         let pixels = vec![0u8; (big * big * 4) as usize];
         let ids: Vec<_> = (0..4)
-            .map(|_| atlas.insert(big, big, &pixels).unwrap())
+            .map(|_| atlas.insert(big, big, pixels.clone()).unwrap())
             .collect();
         let footprint_before = atlas.next_shelf_y;
 
@@ -756,9 +753,9 @@ mod tests {
         let sizes = [(21, 21), (60, 12), (27, 8), (23, 22), (37, 16)];
         let ids: Vec<_> = sizes
             .iter()
-            .map(|&(w, h)| atlas.insert(w, h, &vec![0; (w * h * 4) as usize]).unwrap())
+            .map(|&(w, h)| atlas.insert(w, h, vec![0; (w * h * 4) as usize]).unwrap())
             .collect();
-        let tiny = atlas.insert(1, 1, &[0; 4]).unwrap();
+        let tiny = atlas.insert(1, 1, vec![0; 4]).unwrap();
         assert!(atlas.remove(tiny));
         let before: Vec<_> = ids.iter().map(|&id| atlas.region(id).unwrap()).collect();
         let footprint = atlas.next_shelf_y;
@@ -771,14 +768,14 @@ mod tests {
         assert_eq!((atlas.width(), atlas.height()), (64, 64));
         assert!(!atlas.take_dirty(), "nothing to upload again");
         // And it still takes what fits where it had room.
-        assert!(atlas.insert(4, 4, &[0; 64]).is_some());
+        assert!(atlas.insert(4, 4, vec![0; 64]).is_some());
     }
 
     #[test]
     fn compact_is_noop_without_tombstones() {
         let mut atlas = SpriteAtlas::new();
         let pixels = vec![0u8; 8 * 8 * 4];
-        let id = atlas.insert(8, 8, &pixels).unwrap();
+        let id = atlas.insert(8, 8, pixels.clone()).unwrap();
         let region_before = atlas.region(id).unwrap();
         // No tombstones → compaction does nothing (and must not corrupt state).
         assert_eq!(atlas.compact(), Compaction::Unchanged);
@@ -796,7 +793,7 @@ mod tests {
         let mut atlas = SpriteAtlas::new();
         let red = [255u8, 0, 0, 255];
         let red_pixels: Vec<u8> = red.repeat(8 * 8);
-        let id = atlas.insert(8, 8, &red_pixels).unwrap();
+        let id = atlas.insert(8, 8, red_pixels.clone()).unwrap();
         let region = atlas.region(id).unwrap();
 
         assert!(atlas.remove(id));
