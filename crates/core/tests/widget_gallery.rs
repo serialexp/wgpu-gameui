@@ -432,10 +432,17 @@ mod gallery_settings {
             .describe("Loaded top to bottom; the first that opens wins.")
     }
 
-    /// Hooks that draw the Saves page's slots after its settings.
-    pub(super) struct Slots;
+    /// Hooks that draw the Saves page's slots after its settings, and say
+    /// whether a file system is there to browse.
+    pub(super) struct Slots {
+        pub(super) files: bool,
+    }
 
     impl SettingsHooks for Slots {
+        fn can_browse(&self, _setting: &Setting) -> bool {
+            self.files
+        }
+
         fn plan_custom(
             &mut self,
             _tag: u32,
@@ -490,7 +497,15 @@ mod gallery_settings {
 
 /// The settings view in its states, and the window that hosts it over a
 /// screen.
-fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
+///
+/// Returns the states of the cases whose browse key is hovered, for their
+/// tooltips to paint on a layer after the base pass, as a host's would.
+#[must_use]
+fn settings_sections(
+    flow: &mut Flow,
+    list: &mut DrawList,
+    theme: &Theme,
+) -> Vec<wgpu_gameui::SettingsState> {
     use gallery_settings::SCHEMA;
     use wgpu_gameui::{
         KeyboardNav, SettingSection, SettingsFrame, SettingsState, SettingsValues, SettingsView,
@@ -564,7 +579,7 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
         frame_input(&mut ui_state, &mut input);
         let frame = SettingsFrame::new(list, &input, &mut ui_state, theme);
         let mut flagged = gallery_settings::Flagged;
-        let mut slots = gallery_settings::Slots;
+        let mut slots = gallery_settings::Slots { files: true };
         let view = SettingsView::new(SCHEMA);
         let mut view = match which {
             Hooks::None => view,
@@ -574,6 +589,48 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
         let out = view.draw(r, &mut values, &mut state, frame);
         assert!(out.changed.is_empty(), "an idle view writes nothing");
         ui_state.end_frame(&[]);
+    }
+
+    // The Saves page with the pointer on the Save folder's browse key: a
+    // first frame on a scratch list places the key, the second hovers it.
+    // Without a file system the key is off but still says why.
+    let mut tips = Vec::new();
+    for (label, files) in [
+        ("Saves · browse key hovered", true),
+        ("Saves · no file system, key hovered", false),
+    ] {
+        let r = flow.cell(list, label, 560.0, 340.0);
+        let mut values = values();
+        let mut state = SettingsState::new();
+        state.show_page(&SCHEMA, "saves");
+        let mut slots = gallery_settings::Slots { files };
+        let mut ui_state = UiState::new();
+        let mut scratch = DrawList::new();
+        let mut input = InputState::default();
+        // A screen as tall as the page, so the tooltip isn't kept above
+        // a cell far down the gallery.
+        ui_state.set_screen(W as f32, 100_000.0);
+        ui_state.begin_frame(&mut input, theme, 0.0, &KeyboardNav);
+        let frame = SettingsFrame::new(&mut scratch, &input, &mut ui_state, theme);
+        SettingsView::new(SCHEMA)
+            .hooks(&mut slots)
+            .draw(r, &mut values, &mut state, frame);
+        ui_state.end_frame(&[]);
+        let key = state
+            .browse_rect("save_dir")
+            .expect("the Save folder's browse key");
+        let mut input = InputState {
+            mouse_x: key.x + key.width * 0.5,
+            mouse_y: key.y + key.height * 0.5,
+            ..InputState::default()
+        };
+        ui_state.begin_frame(&mut input, theme, 0.0, &KeyboardNav);
+        let frame = SettingsFrame::new(list, &input, &mut ui_state, theme);
+        SettingsView::new(SCHEMA)
+            .hooks(&mut slots)
+            .draw(r, &mut values, &mut state, frame);
+        ui_state.end_frame(&[]);
+        tips.push(state);
     }
 
     flow.section(
@@ -640,6 +697,7 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
         drop(ui);
         ui_state.end_frame(&[]);
     }
+    tips
 }
 
 /// The ViewGizmo section: orbit and axis views over a stand-in scene, and the
@@ -3365,6 +3423,9 @@ fn render_gallery(
         .map(|l| DragItem::new(l))
         .collect();
     let drag_ghost: (DragListState, InputState);
+    // The settings cases whose browse key is hovered; their tooltips paint
+    // after the base pass.
+    let settings_tips: Vec<wgpu_gameui::SettingsState>;
 
     // =====================================================================
     // Build the base layer. The `list` borrow on `layers` is released at the
@@ -8362,7 +8423,7 @@ fn render_gallery(
             label(&mut dctx, out.body, "(body area)");
         }
 
-        settings_sections(&mut flow, list, &theme);
+        settings_tips = settings_sections(&mut flow, list, &theme);
 
         // --- Backdrop blur (UiBlur) ----------------------------------------
         // Reserve a cell; the blur samples an app-provided "scene" texture into
@@ -8512,6 +8573,11 @@ fn render_gallery(
                 &InputState::default(),
             );
         }
+    }
+
+    // The hovered browse keys' tooltips, each on its own tooltip layer.
+    for state in &settings_tips {
+        state.draw_tooltip_layer(&mut layers, &StyleResolver::new(&theme));
     }
 
     // The drag list's ghost, on a tooltip layer over the mid-drag list.

@@ -556,6 +556,139 @@ fn a_gamepad_steps_from_a_path_onto_its_browse_key_then_its_reset_key() {
     assert_eq!(h.focused(), Some(browse));
 }
 
+/// The tooltip the view leaves for the host this frame: its box and its
+/// words.
+fn tip(h: &Harness) -> Option<(Rect, Vec<String>)> {
+    let mut layers = crate::LayerStack::new();
+    h.state
+        .draw_tooltip_layer(&mut layers, &crate::StyleResolver::new(&h.theme));
+    let layer = layers
+        .layers()
+        .iter()
+        .find(|layer| layer.kind == crate::layer::LayerKind::Tooltip)?;
+    let words = layer.list.texts.iter().map(|text| text.content.to_string());
+    Some((layer.rect, words.collect()))
+}
+
+fn hover(h: &mut Harness, rect: Rect) {
+    let (x, y) = centre(rect);
+    h.frame(InputState {
+        mouse_x: x,
+        mouse_y: y,
+        ..InputState::default()
+    });
+}
+
+#[test]
+fn hovering_a_browse_key_says_what_it_picks() {
+    let mut h = Harness::new(PATHS);
+    h.idle();
+    assert!(tip(&h).is_none(), "nothing hovered, no tooltip");
+    let key = h.state.browse_rect("cal.file").expect("a browse key");
+    hover(&mut h, key);
+    let (rect, words) = tip(&h).expect("hovering the key shows its tooltip");
+    assert_eq!(words, ["Choose file\u{2026}"]);
+    // Above the key, as Forge's tooltip sits.
+    assert!(rect.bottom() <= key.y, "{rect:?} {key:?}");
+    let key = h.state.browse_rect("log.dir").expect("a browse key");
+    hover(&mut h, key);
+    assert_eq!(tip(&h).expect("a tooltip").1, ["Choose folder\u{2026}"]);
+    // Off the key: gone the same frame.
+    let field = h.state.control_rect("cal.file").expect("drawn");
+    hover(&mut h, field);
+    assert!(tip(&h).is_none());
+}
+
+#[test]
+fn a_browse_key_with_the_focus_shows_its_tooltip_too() {
+    let mut h = Harness::new(PATHS);
+    h.idle();
+    let right = GamepadNav {
+        dpad_right: true,
+        ..GamepadNav::default()
+    };
+    let left = GamepadNav {
+        dpad_left: true,
+        ..GamepadNav::default()
+    };
+    h.focus("cal.file");
+    h.pad(GamepadNav::default());
+    assert!(tip(&h).is_none(), "the field has no tooltip");
+    h.pad(right);
+    assert_eq!(tip(&h).expect("a tooltip").1, ["Choose file\u{2026}"]);
+    h.pad(left);
+    assert!(tip(&h).is_none());
+}
+
+/// Hooks for an app that cannot browse.
+struct NoFiles;
+
+impl SettingsHooks for NoFiles {
+    fn can_browse(&self, setting: &Setting) -> bool {
+        let _ = setting;
+        false
+    }
+}
+
+#[test]
+fn a_browse_key_the_app_cannot_answer_is_off_and_says_why() {
+    let mut h = Harness::new(PATHS);
+    h.values
+        .set("cal.file", SettingValue::Text("/tmp/work.ics".into()));
+    let pad = GamepadNav::default();
+    h.frame_hooked(InputState::default(), pad, &mut NoFiles);
+    let key = h.state.browse_rect("cal.file").expect("still drawn");
+    // A click asks for nothing.
+    let (x, y) = centre(key);
+    let mut asked = Vec::new();
+    for input in [
+        InputState::default(),
+        InputState {
+            mouse_down: true,
+            mouse_clicked: true,
+            ..InputState::default()
+        },
+        InputState {
+            mouse_released: true,
+            ..InputState::default()
+        },
+    ] {
+        let input = InputState {
+            mouse_x: x,
+            mouse_y: y,
+            ..input
+        };
+        asked.extend(h.frame_hooked(input, pad, &mut NoFiles).browse);
+    }
+    assert!(asked.is_empty(), "{asked:?}");
+    // Hovered, it says why.
+    let at = InputState {
+        mouse_x: x,
+        mouse_y: y,
+        ..InputState::default()
+    };
+    h.frame_hooked(at, pad, &mut NoFiles);
+    assert_eq!(tip(&h).expect("a tooltip").1, ["No file system connected"]);
+    // A gamepad steps past it, onto the reset key.
+    h.focus("cal.file");
+    let right = GamepadNav {
+        dpad_right: true,
+        ..GamepadNav::default()
+    };
+    h.frame_hooked(InputState::default(), right, &mut NoFiles);
+    let focused = h.focused().expect("focus");
+    assert_ne!(focused, h.field("cal.file"));
+    h.frame_hooked(
+        InputState::default(),
+        GamepadNav {
+            south: true,
+            ..GamepadNav::default()
+        },
+        &mut NoFiles,
+    );
+    assert!(!h.values.is_changed("cal.file"), "A pressed the reset key");
+}
+
 /// Open the Keys page, focus Jump and press it, so it waits for a key.
 fn arm_jump(h: &mut Harness) {
     assert!(h.state.show_page(&SCHEMA, "keys"));

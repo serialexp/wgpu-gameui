@@ -2,7 +2,7 @@
 
 use super::page_list::{NavRow, PageBadge, PageBadgeTone, carved, draw_nav_row};
 use super::schema::{
-    Setting, SettingKind, SettingOption, SettingsPage, SettingsSchema, SettingsTab,
+    PathKind, Setting, SettingKind, SettingOption, SettingsPage, SettingsSchema, SettingsTab,
 };
 use super::section::SettingSection;
 use super::values::{SettingValue, SettingsValues};
@@ -10,9 +10,10 @@ use crate::layout::Rect;
 use crate::widgets::binding::{Binding, KeyCode, PadButton};
 use crate::{
     BoxShadow, Button, CornerRadii, DockPanel, DockPanelState, DockSide, DockTab, DrawContext,
-    DrawList, DropdownId, FocusId, FocusState, GamepadNav, Ink, InputState, NavInput, ScrollState,
-    ScrollView, SpanTab, SpanTabs, StyleKey, StyleResolver, TextBlock, TextInputOptions, TextSize,
-    TextStyleRange, Theme, Toggle, Tone, UiContext, UiState, Underline, Weight,
+    DrawList, DropdownId, FocusId, FocusState, GamepadNav, Ink, InputState, LayerStack, NavInput,
+    ScrollState, ScrollView, SpanTab, SpanTabs, StyleKey, StyleResolver, TextBlock,
+    TextInputOptions, TextSize, TextStyleRange, Theme, Toggle, Tone, TooltipHint, UiContext,
+    UiState, Underline, Weight,
 };
 
 /// The page list's column's width by default, and the space inside it.
@@ -79,6 +80,10 @@ const BROWSE_OFFSET: u64 = 0x3000;
 /// and the gap between the key and the field.
 const BROWSE_PAD_X: f32 = 7.0;
 const BROWSE_GAP: f32 = 4.0;
+/// What a path's browse key's tooltip says (Forge's words).
+const CHOOSE_FILE: &str = "Choose file\u{2026}";
+const CHOOSE_FOLDER: &str = "Choose folder\u{2026}";
+const NO_FILE_SYSTEM: &str = "No file system connected";
 
 /// What a binding's key says while it waits.
 const LISTENING: &str = "press a key\u{2026} (Esc cancels)";
@@ -118,6 +123,14 @@ pub trait SettingsHooks {
     fn hidden(&self, setting: &Setting) -> bool {
         let _ = setting;
         false
+    }
+
+    /// Whether the app can answer the path `setting`'s browse key with a
+    /// picker. While it can't, the key is drawn off, a gamepad steps past it,
+    /// and its tooltip says no file system is connected.
+    fn can_browse(&self, setting: &Setting) -> bool {
+        let _ = setting;
+        true
     }
 
     /// The note at the right of the footer ("saved to …"). `tab` is the open
@@ -320,6 +333,18 @@ struct Placed {
     nav: Vec<Rect>,
     tabs: bool,
     search: Option<Rect>,
+    /// The tooltip to show over the view, for the host to paint.
+    tip: Option<Tip>,
+}
+
+/// A tooltip the last frame asked for: a browse key hovered or focused.
+#[derive(Clone, Copy, Debug)]
+struct Tip {
+    label: &'static str,
+    /// The key, on the screen.
+    anchor: Rect,
+    /// What the tooltip is kept inside.
+    viewport: Rect,
 }
 
 /// Where the last frame drew one setting's parts, on the screen.
@@ -439,6 +464,15 @@ impl SettingsState {
 
     fn placed_setting(&self, key: &str) -> Option<&PlacedSetting> {
         self.placed.settings.iter().find(|placed| placed.key == key)
+    }
+
+    /// Paint the tooltip the last frame asked for (a path's browse key,
+    /// hovered or focused) onto a tooltip layer of `layers`. Call it after
+    /// the view is drawn, as a dropdown's list is.
+    pub fn draw_tooltip_layer(&self, layers: &mut LayerStack, style: &StyleResolver) {
+        if let Some(tip) = self.placed.tip {
+            TooltipHint::new(tip.label).draw_into_layers(layers, style, tip.anchor, tip.viewport);
+        }
     }
 
     /// Where the last frame drew the page's Restore Defaults key.
@@ -738,8 +772,9 @@ impl<'a> Planner<'_, 'a> {
         let stop = (!off).then(|| self.state.field(place));
         let reset = (!off && setting.has_value() && self.values.is_changed(setting.key))
             .then(|| self.state.reset_id(place));
-        let browse = (!off && matches!(setting.kind, SettingKind::Path { .. }))
-            .then(|| self.state.browse_id(place));
+        let browse =
+            (!off && matches!(setting.kind, SettingKind::Path { .. }) && hooks.can_browse(setting))
+                .then(|| self.state.browse_id(place));
         self.push(Item::Setting(place, setting), height, stop, reset, nav)
             .browse = browse;
     }
@@ -2176,6 +2211,7 @@ fn draw_page<'a>(
     let mut out = PageOut::default();
     state.placed.settings.clear();
     state.placed.restore = None;
+    state.placed.tip = None;
     let rect = layout.page;
     state.placed.page = Some(rect);
     if plan.searching && plan.nav.is_empty() {
@@ -2196,6 +2232,11 @@ fn draw_page<'a>(
     let mut pointer = page_input.clone();
     pointer.mouse_y += offset;
     let focused = ui_state.focus.focused();
+    let focus_visible = ui_state.focus.focus_visible();
+    let viewport = match ui_state.screen() {
+        [width, height] if width > 0.0 && height > 0.0 => Rect::new(0.0, 0.0, width, height),
+        _ => rect,
+    };
     let query = state.query.trim().to_lowercase();
     let query = (!query.is_empty()).then_some(query.as_str());
     let (left, control_x, reset_x, right) = layout.columns();
@@ -2280,8 +2321,33 @@ fn draw_page<'a>(
                     let reset = Rect::new(reset_x, y + RESET_TOP - offset, key, key);
                     let on_screen =
                         |rect: Rect| Rect::new(rect.x, rect.y - offset, rect.width, rect.height);
-                    let browse = matches!(setting.kind, SettingKind::Path { .. })
-                        .then(|| on_screen(browse_rect(control, ui.list(), styles)));
+                    let key = match setting.kind {
+                        SettingKind::Path { kind, .. } => {
+                            Some((kind, browse_rect(control, ui.list(), styles)))
+                        }
+                        _ => None,
+                    };
+                    let browse = key.map(|(_, key)| on_screen(key));
+                    if let Some((kind, key)) = key
+                        && hooks.unavailable(setting).is_none()
+                    {
+                        let can = hooks.can_browse(setting);
+                        let hovered = key.contains(pointer.mouse_x, pointer.mouse_y);
+                        let has_focus =
+                            can && focus_visible && focused == Some(state.browse_id(place));
+                        if hovered || has_focus {
+                            let label = match (can, kind) {
+                                (false, _) => NO_FILE_SYSTEM,
+                                (true, PathKind::File) => CHOOSE_FILE,
+                                (true, PathKind::Folder) => CHOOSE_FOLDER,
+                            };
+                            state.placed.tip = Some(Tip {
+                                label,
+                                anchor: on_screen(key),
+                                viewport,
+                            });
+                        }
+                    }
                     state.placed.settings.push(PlacedSetting {
                         key: setting.key.to_owned(),
                         control: on_screen(control),
@@ -2652,7 +2718,9 @@ fn draw_control(
             ui.pop();
             at(ui, key.x);
             let browse = ui.button(
-                browse_key().focusable(ids.browse),
+                browse_key()
+                    .enabled(hooks.can_browse(setting))
+                    .focusable(ids.browse),
                 Some(key.width),
                 Some(key.height),
             );
