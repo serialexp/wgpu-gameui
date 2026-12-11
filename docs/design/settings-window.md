@@ -1,7 +1,7 @@
 # Settings window
 
 **Status:** In progress
-**Last updated:** 2026-12-11 (Forge refresh: custom rows take a line of keys and their own tooltips)
+**Last updated:** 2026-12-11 (Forge refresh: `SettingField`)
 
 ## Implementation status
 
@@ -29,6 +29,7 @@ Tracking the gap between this design and what's on the main branch.
 - [x] Forge refresh, `SettingStatus` / `SettingStatusTone`: the 6 px dot in Forge's `StatusDot` tones (glow, dark ring, light top edge; idle unlit grey; off an empty socket) on the middle of the word's x-height, the mono 10 px word in the tone's ink, the muted 10.5 px detail on 14 px lines wrapping under itself; `height` / `draw` for custom pages; gallery section `settings/SettingStatus` (e8ce08e). The detail wraps greedily, not with Forge's `textWrap: pretty`, as the section description does
 
 - [x] Custom rows with several keys: `CustomRow::stops` (`CustomStop`, `StopArrows`) replaces the single focus id; setting rows use the same line (field → browse → reset), so a gamepad walks any row's keys left to right and lands on a row's first key going up or down. `CustomFrame::tooltip` gives custom rows hover and focus tooltips through `draw_tooltip_layer` (e0eb7f8). Groundwork for `SettingList`, whose rows hold a switch and an edit key, and whose editor has up/down keys and a Remove / Done footer
+- [x] Forge refresh, `SettingField`: an editor's field, the carved 11 px label 4 px down in a 92 px column, the app's control 10 px after it, and under the control, 4 px apart, the 10.5 px errors in the danger ink or, while there are none, the muted hint on 1.4 lines; `height` / `draw` (which gives back the control's rect) and `invalid` for the control's error ring; gallery section `settings/SettingField` (199b544). Lines wrap greedily, not with `textWrap: pretty`
 
 ### Outstanding
 
