@@ -9,6 +9,10 @@
 //! footer are not drawn yet. Whoever owns it keeps it open and closes it
 //! (Esc, a click outside, its zone again); this places and paints it.
 //!
+//! A zone that tells several things at once (a server's memory, its
+//! processors and its disks) opens a [`StatusSheet`]: its details one under
+//! the other in one sheet, a rule across the sheet between them.
+//!
 //! [`StatusZone::drop_up`]: super::StatusZone::drop_up
 
 use crate::chrome::SurfacePainter;
@@ -56,6 +60,9 @@ const VALUE_GAP: f32 = 10.0;
 const META_GAP: f32 = 8.0;
 /// Between the sheet and its zone's key.
 const ABOVE_KEY: f32 = 5.0;
+/// The rule between a [`StatusSheet`]'s details: the room it takes (its
+/// light line sits inside the next detail's padding).
+const RULE_H: f32 = 1.0;
 
 /// The colour a row's value (and meter) takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,41 +245,13 @@ impl<'a> StatusDetail<'a> {
 
     /// Where it goes over the key `anchor`, kept inside `bounds`.
     pub fn place(&self, anchor: ZoneAnchor, bounds: Rect) -> Rect {
-        let [width, height] = self.size();
-        let x = match anchor.side {
-            ZoneSide::Left => anchor.rect.x,
-            ZoneSide::Right => anchor.rect.right() - width,
-        };
-        let x = x.min(bounds.right() - width).max(bounds.x);
-        let y = (anchor.rect.y - ABOVE_KEY - height).max(bounds.y);
-        Rect::new(x, y, width, height)
+        place(self.size(), anchor, bounds)
     }
 
     /// Paint it in `rect` (see [`Self::place`]).
     pub fn draw(&self, rect: Rect, list: &mut DrawList, s: &StyleResolver) {
         list.push_debug_scope_rect("StatusDetail", rect);
-        // Forge's drop-up is the menu sheet's surface: `--surface-sheet`,
-        // a near-black edge and `--shadow-sheet`.
-        let chrome = s.menu_sheet();
-        let borders = chrome.surface.border_widths;
-        let padding_box = Rect::new(
-            rect.x + borders.left,
-            rect.y + borders.top,
-            (rect.width - borders.left - borders.right).max(0.0),
-            (rect.height - borders.top - borders.bottom).max(0.0),
-        );
-        let mut painter = SurfacePainter::new(
-            list,
-            rect,
-            padding_box,
-            CornerRadii::default(),
-            chrome.surface,
-            &chrome.shadows,
-            &chrome.lines,
-        );
-        painter.paint_pre_content();
-        self.draw_content(rect, painter.draw_list(), s);
-        painter.paint_post_content();
+        paint_sheet(rect, list, s, |list| self.draw_content(rect, list, s));
         list.pop_debug_scope();
     }
 
@@ -301,18 +280,23 @@ impl<'a> StatusDetail<'a> {
         };
         if self.has_header() {
             next(&mut y, list);
-            let mut title_end = right;
-            if let Some(meta) = self.meta {
-                let width = s.mono_width(list, meta, TextSize::Meta);
-                let ty = vcentered_line_y(y, LINE, s.text_size(TextSize::Meta));
-                list.text(s.mono_block(meta, right - width, ty, TextSize::Meta, Ink::Second));
-                title_end = right - width - META_GAP;
-            }
+            // The title is a word or two and says what the detail is, so it
+            // stays whole; a meta too long for the rest gives way.
+            let mut meta_from = x;
             if let Some(title) = self.title {
                 let ty = vcentered_line_y(y, LINE, s.text_size(TextSize::Caption));
+                let block = s.caption_block(title, x, ty, Tracking::Caption, Ink::Caption);
+                let width = list.measure_block(&block).0;
+                list.text(block.with_max_width((right - x).max(1.0)).with_ellipsis());
+                meta_from = x + width + META_GAP;
+            }
+            if let Some(meta) = self.meta {
+                let room = (right - meta_from).max(1.0);
+                let width = s.mono_width(list, meta, TextSize::Meta).min(room);
+                let ty = vcentered_line_y(y, LINE, s.text_size(TextSize::Meta));
                 list.text(
-                    s.caption_block(title, x, ty, Tracking::Caption, Ink::Caption)
-                        .with_max_width((title_end - x).max(1.0))
+                    s.mono_block(meta, right - width, ty, TextSize::Meta, Ink::Second)
+                        .with_max_width(room)
                         .with_ellipsis(),
                 );
             }
@@ -358,6 +342,107 @@ impl<'a> StatusDetail<'a> {
             y += row.height() + ROW_GAP;
         }
     }
+}
+
+/// Several [`StatusDetail`]s in one sheet, one under the other, each
+/// with its own padding, parted by a rule across the sheet. As wide as the
+/// widest of them; each is drawn at the sheet's width.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StatusSheet<'a> {
+    details: &'a [StatusDetail<'a>],
+}
+
+impl<'a> StatusSheet<'a> {
+    /// A sheet of `details`, top down.
+    pub const fn new(details: &'a [StatusDetail<'a>]) -> Self {
+        Self { details }
+    }
+
+    /// Its width and height.
+    pub fn size(&self) -> [f32; 2] {
+        let width = self
+            .details
+            .iter()
+            .map(|detail| detail.size()[0])
+            .fold(MIN_WIDTH, f32::max);
+        let height = self
+            .details
+            .iter()
+            .map(|detail| detail.size()[1])
+            .sum::<f32>()
+            + RULE_H * self.details.len().saturating_sub(1) as f32;
+        [width, height]
+    }
+
+    /// Where it goes over the key `anchor`, kept inside `bounds`.
+    pub fn place(&self, anchor: ZoneAnchor, bounds: Rect) -> Rect {
+        place(self.size(), anchor, bounds)
+    }
+
+    /// Paint it in `rect` (see [`Self::place`]).
+    pub fn draw(&self, rect: Rect, list: &mut DrawList, s: &StyleResolver) {
+        list.push_debug_scope_rect("StatusSheet", rect);
+        let [rule, rule_hi] = s.status_bar().divider;
+        paint_sheet(rect, list, s, |list| {
+            let mut y = rect.y;
+            for (index, detail) in self.details.iter().enumerate() {
+                if index > 0 {
+                    // Forge's rule: a dark line with a light one under it,
+                    // the second inside the next detail's padding.
+                    list.quad(rect.x + 1.0, y, rect.width - 2.0, 1.0, rule.color);
+                    list.quad(rect.x + 1.0, y + 1.0, rect.width - 2.0, 1.0, rule_hi.color);
+                    y += RULE_H;
+                }
+                let height = detail.size()[1];
+                detail.draw_content(Rect::new(rect.x, y, rect.width, height), list, s);
+                y += height;
+            }
+        });
+        list.pop_debug_scope();
+    }
+}
+
+/// A sheet of `size` over the key `anchor`, kept inside `bounds`: above
+/// the key, on the key's side.
+fn place([width, height]: [f32; 2], anchor: ZoneAnchor, bounds: Rect) -> Rect {
+    let x = match anchor.side {
+        ZoneSide::Left => anchor.rect.x,
+        ZoneSide::Right => anchor.rect.right() - width,
+    };
+    let x = x.min(bounds.right() - width).max(bounds.x);
+    let y = (anchor.rect.y - ABOVE_KEY - height).max(bounds.y);
+    Rect::new(x, y, width, height)
+}
+
+/// Forge's drop-up sheet in `rect`, with `content` drawn on it: the menu
+/// sheet's surface (`--surface-sheet`, a near-black edge and
+/// `--shadow-sheet`).
+fn paint_sheet(
+    rect: Rect,
+    list: &mut DrawList,
+    s: &StyleResolver,
+    content: impl FnOnce(&mut DrawList),
+) {
+    let chrome = s.menu_sheet();
+    let borders = chrome.surface.border_widths;
+    let padding_box = Rect::new(
+        rect.x + borders.left,
+        rect.y + borders.top,
+        (rect.width - borders.left - borders.right).max(0.0),
+        (rect.height - borders.top - borders.bottom).max(0.0),
+    );
+    let mut painter = SurfacePainter::new(
+        list,
+        rect,
+        padding_box,
+        CornerRadii::default(),
+        chrome.surface,
+        &chrome.shadows,
+        &chrome.lines,
+    );
+    painter.paint_pre_content();
+    content(painter.draw_list());
+    painter.paint_post_content();
 }
 
 /// A spark from `x` to `right`, its well's top at `y`.
@@ -544,6 +629,52 @@ mod tests {
     }
 
     #[test]
+    fn a_sheet_stacks_its_details_under_one_surface_parted_by_rules() {
+        let theme = Theme::default();
+        let s = StyleResolver::new(&theme);
+        let memory = StatusDetail::new(&ROWS[..1]).title("Memory").width(280.0);
+        let disks = StatusDetail::new(&ROWS[1..]).title("Disks").width(260.0);
+        let details = [memory, disks];
+        let sheet = StatusSheet::new(&details);
+        let [width, height] = sheet.size();
+        assert_eq!(width, 280.0, "as wide as the widest");
+        assert_eq!(height, memory.size()[1] + RULE_H + disks.size()[1]);
+
+        let rect = Rect::new(0.0, 0.0, width, height);
+        let mut list = DrawList::new();
+        sheet.draw(rect, &mut list, &s);
+        let y = |content: &str| {
+            list.texts
+                .iter()
+                .find(|block| block.content == content)
+                .unwrap_or_else(|| panic!("{content} drawn"))
+                .y
+        };
+        // The second detail starts past the first and the rule.
+        assert!(y("DISKS") > memory.size()[1] + RULE_H);
+        assert!(y("MEMORY") < memory.size()[1]);
+        // The rule spans the sheet at the seam.
+        let [rule, _] = s.status_bar().divider;
+        let seam = memory.size()[1];
+        assert!(
+            list.chrome_instances().any(|c| {
+                let [x, y, w, h] = c.rect;
+                y == seam && h == 1.0 && x == 1.0 && w == width - 2.0 && c.bg == rule.color
+            }),
+            "a rule at {seam}"
+        );
+        // Placed like a detail of its size.
+        let key = Rect::new(500.0, 578.0, 90.0, 18.0);
+        let anchor = ZoneAnchor {
+            rect: key,
+            side: ZoneSide::Right,
+        };
+        let placed = sheet.place(anchor, Rect::new(0.0, 0.0, 800.0, 600.0));
+        assert_eq!(placed.right(), key.right());
+        assert_eq!(placed.bottom(), key.y - ABOVE_KEY);
+    }
+
+    #[test]
     fn rows_draw_their_label_and_value_in_their_tone() {
         let theme = Theme::default();
         let s = StyleResolver::new(&theme);
@@ -567,5 +698,29 @@ mod tests {
         let (width, _) = list.measure_block(older);
         assert!((older.x + width - (rect.right() - PAD_X)).abs() < 0.5);
         assert!(text("leviticus:8787").y < text("71%").y);
+    }
+
+    #[test]
+    fn a_meta_too_long_for_the_line_gives_way_to_the_title() {
+        let theme = Theme::default();
+        let s = StyleResolver::new(&theme);
+        let meta = "16 cores · warn at 85% · alert at 95% · and a little more";
+        let detail = StatusDetail::new(&ROWS).title("Server cpu").meta(meta);
+        let rect = Rect::new(0.0, 0.0, STATUS_DETAIL_WIDTH, detail.size()[1]);
+        let mut list = DrawList::new();
+        detail.draw(rect, &mut list, &s);
+        let texts = list.texts.clone();
+        let title = texts.iter().find(|b| b.content == "SERVER CPU").unwrap();
+        let meta = texts.iter().find(|b| b.content == meta).unwrap();
+        let whole = s.caption_block("Server cpu", 0.0, 0.0, Tracking::Caption, Ink::Caption);
+        let (title_w, _) = list.measure_block(title);
+        assert!(
+            (title_w - list.measure_block(&whole).0).abs() < 0.5,
+            "the title whole"
+        );
+        // The meta is cut to the room after it, up to the right edge.
+        assert!(meta.x >= PAD_X + title_w + META_GAP - 0.5);
+        assert!((meta.x + meta.max_width - (rect.right() - PAD_X)).abs() < 0.5);
+        assert!(list.measure_block(meta).0 > meta.max_width, "it was cut");
     }
 }

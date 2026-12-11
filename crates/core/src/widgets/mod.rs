@@ -264,7 +264,9 @@ pub use slider::{Slider, SliderOutput};
 pub use span_tabs::{SpanTab, SpanTabs};
 pub use splitter::{SplitAxis, Splitter, SplitterOutput};
 pub use status_bar::{StatusCell, draw as draw_status_bar, status_bar_height};
-pub use status_detail::{DetailRow, DetailSpark, DetailTone, STATUS_DETAIL_WIDTH, StatusDetail};
+pub use status_detail::{
+    DetailRow, DetailSpark, DetailTone, STATUS_DETAIL_WIDTH, StatusDetail, StatusSheet,
+};
 pub use status_dot::{STATUS_DOT_SIZE, Status, status_dot};
 pub use status_icon::{STATUS_ICON_INLINE_SIZE, STATUS_ICON_SIZE, StatusIcon};
 pub use status_zones::{

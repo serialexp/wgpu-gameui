@@ -3,8 +3,9 @@
 //! A 26px band in 10px mono. At the left, dock toggle keys (latched to the
 //! accent while their dock shows); then zones, hairline-divided, left to
 //! right; and a group of zones pushed to the right end. A zone is a row of
-//! parts: text in any ink, a status dot, an inline meter, or a value held
-//! right-aligned in a minimum width (so changing numbers don't jitter). A
+//! parts: text in any ink, a status dot, an inline meter, a value held
+//! right-aligned in a minimum width (so changing numbers don't jitter), or
+//! an icon before text in one colour (Forge's warning chip). A
 //! zone can be clickable, and drawn pressed while what it opens shows.
 //! A drop-up zone is a key with a `▴` after its parts, held in while the
 //! detail it opens ([`StatusDetail`](super::StatusDetail)) shows above it;
@@ -17,6 +18,9 @@ use crate::InputState;
 use crate::layout::Rect;
 use crate::shadow::{BoxShadow, CornerRadii};
 use crate::style::{Ink, StyleKey, StyleResolver, TextSize};
+
+#[cfg(feature = "phosphor-icons")]
+use crate::render::PhosphorIcon;
 
 use super::DrawList;
 use super::glyphs::up_triangle;
@@ -56,6 +60,12 @@ const MARKER_H: f32 = 3.0;
 const MARKER_GAP: f32 = PART_GAP - 1.0;
 /// A toggle latched on: its edge.
 const TOGGLE_EDGE: [f32; 4] = [0.0, 0.0, 0.0, 0.55];
+/// An [`StatusPart::IconText`]'s icon (11px in Forge), and the space
+/// between it and its text.
+#[cfg(feature = "phosphor-icons")]
+const ICON: f32 = 11.0;
+#[cfg(feature = "phosphor-icons")]
+const ICON_GAP: f32 = 4.0;
 
 /// One part of a [`StatusZone`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,6 +80,10 @@ pub enum StatusPart<'a> {
     Dot(Status),
     /// An inline meter this wide.
     Meter(f32, MeterFill),
+    /// An icon and text after it, both in this colour: a warning chip
+    /// ("⚠ cpu 91%").
+    #[cfg(feature = "phosphor-icons")]
+    IconText(PhosphorIcon, &'a str, [f32; 4]),
 }
 
 /// A zone of a [`ZonedStatusBar`]: parts in a row.
@@ -170,6 +184,8 @@ fn part_width(list: &mut DrawList, s: &StyleResolver, part: &StatusPart) -> f32 
         StatusPart::Value(text, _, min) => mono_width(list, s, text).max(min),
         StatusPart::Dot(status) => status.size(),
         StatusPart::Meter(width, _) => width,
+        #[cfg(feature = "phosphor-icons")]
+        StatusPart::IconText(_, text, _) => ICON + ICON_GAP + mono_width(list, s, text),
     }
 }
 
@@ -466,6 +482,18 @@ fn draw_zone(
                 let my = (cy - INLINE_METER_HEIGHT * 0.5).round();
                 inline_meter(list, s, Rect::new(x, my, width, INLINE_METER_HEIGHT), fill);
             }
+            #[cfg(feature = "phosphor-icons")]
+            StatusPart::IconText(icon, text, color) => {
+                let iy = (cy - ICON * 0.5).round();
+                list.phosphor_icon(Rect::new(x, iy, ICON, ICON), icon, color);
+                let tx = x + ICON + ICON_GAP;
+                list.text(
+                    s.mono_block(text, tx, ty, TextSize::Meta, Ink::Muted)
+                        .with_color_f32(color)
+                        .with_max_width((end - tx).max(0.0))
+                        .with_ellipsis(),
+                );
+            }
         }
         x += w + PART_GAP;
     }
@@ -697,6 +725,41 @@ mod tests {
         let plain = parts_width(&mut list, &s, &StatusZone::new(&conn));
         let drop_up = parts_width(&mut list, &s, &StatusZone::new(&conn).drop_up(false));
         assert_eq!(drop_up, plain + MARKER_GAP + MARKER_W);
+    }
+
+    #[cfg(feature = "phosphor-icons")]
+    #[test]
+    fn an_icon_text_part_draws_its_icon_then_its_text_in_one_colour() {
+        let theme = Theme::forge();
+        let s = StyleResolver::new(&theme);
+        let warn = [0.9, 0.7, 0.3, 1.0];
+        let parts = [
+            StatusPart::Text("server"),
+            StatusPart::IconText(PhosphorIcon::Warning, "cpu 91%", warn),
+        ];
+        let right = [StatusZone::new(&parts)];
+        let bar = ZonedStatusBar::new(&[], &[], &right);
+        let mut list = DrawList::new();
+        bar.draw(
+            Rect::new(0.0, 0.0, 600.0, 26.0),
+            &mut list,
+            &s,
+            &InputState::default(),
+        );
+        let icon = list.icons_msdf.first().expect("the icon is drawn");
+        assert_eq!(icon.tint, warn);
+        let texts = list.texts.clone();
+        let text = texts
+            .iter()
+            .find(|text| text.content == "cpu 91%")
+            .expect("its text");
+        let server = texts
+            .iter()
+            .find(|text| text.content == "server")
+            .expect("the part before it");
+        let (server_w, _) = list.measure_block(server);
+        assert_eq!(text.x, server.x + server_w + PART_GAP + ICON + ICON_GAP);
+        assert_eq!(text.color, crate::color::text_color(warn));
     }
 
     #[test]
