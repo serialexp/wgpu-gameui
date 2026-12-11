@@ -235,15 +235,67 @@ pub struct CustomPlan {
 }
 
 /// One custom row.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CustomRow {
     /// The app's name for the row.
     pub id: u64,
     /// How tall it is.
     pub height: f32,
-    /// The focus id of what the row offers to press, so a gamepad can step
-    /// onto it; `None` for a row with nothing to press.
-    pub focus: Option<FocusId>,
+    /// What a gamepad can step onto in the row, left to right: up and down
+    /// land on the first, left and right walk along them, and left of the
+    /// first is the page list. Empty for a row with nothing to press.
+    pub stops: Vec<CustomStop>,
+}
+
+/// Something a gamepad (or the arrow keys) can step onto in a row of the
+/// page: a setting's field, its browse and reset keys, or a custom row's
+/// widgets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CustomStop {
+    /// The widget's focus id.
+    pub id: FocusId,
+    /// Who the left and right arrows belong to while it has the focus.
+    pub arrows: StopArrows,
+}
+
+impl CustomStop {
+    /// A key, a switch or a dropdown: left and right step past it.
+    pub const fn new(id: FocusId) -> Self {
+        Self {
+            id,
+            arrows: StopArrows::Step,
+        }
+    }
+
+    /// A text field: the arrow keys move its caret, a gamepad still steps.
+    pub const fn text(id: FocusId) -> Self {
+        Self {
+            id,
+            arrows: StopArrows::Keys,
+        }
+    }
+
+    /// A slider or a row of tabs: left and right are its own, from the keys
+    /// and the gamepad alike.
+    pub const fn own_arrows(id: FocusId) -> Self {
+        Self {
+            id,
+            arrows: StopArrows::Own,
+        }
+    }
+}
+
+/// Who a row's left and right arrows belong to while a [`CustomStop`] has
+/// the focus.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StopArrows {
+    /// The view's: they step to the stop beside it.
+    #[default]
+    Step,
+    /// The arrow keys are the widget's (a caret); a gamepad's steps.
+    Keys,
+    /// The widget's, from the keys and the gamepad alike.
+    Own,
 }
 
 /// A custom row where this frame put it.
@@ -283,9 +335,33 @@ pub struct CustomFrame<'c> {
     pub styles: &'c StyleResolver<'c>,
     show_page: Option<String>,
     reveal: Option<u64>,
+    /// How far the page is scrolled: the space rows are drawn in, less this,
+    /// is the screen.
+    offset: f32,
+    focused: Option<FocusId>,
+    focus_visible: bool,
+    /// What a tooltip is kept inside.
+    viewport: Rect,
+    tip: Option<Tip>,
 }
 
 impl CustomFrame<'_> {
+    /// Show `label` in a tooltip over `rect` (in the space rows are drawn
+    /// in) while the pointer is on it, or while `id` has the focus from the
+    /// keyboard or a gamepad. The host paints it with
+    /// [`SettingsState::draw_tooltip_layer`].
+    pub fn tooltip(&mut self, label: &str, rect: Rect, id: Option<FocusId>) {
+        let hovered = rect.contains(self.pointer.mouse_x, self.pointer.mouse_y);
+        let focused = self.focus_visible && id.is_some() && self.focused == id;
+        if hovered || focused {
+            self.tip = Some(Tip {
+                label: label.to_owned(),
+                anchor: Rect::new(rect.x, rect.y - self.offset, rect.width, rect.height),
+                viewport: self.viewport,
+            });
+        }
+    }
+
     /// Show the page `page_id` once this frame is drawn, ending any search.
     pub fn show_page(&mut self, page_id: &str) {
         self.show_page = Some(page_id.to_owned());
@@ -337,10 +413,11 @@ struct Placed {
     tip: Option<Tip>,
 }
 
-/// A tooltip the last frame asked for: a browse key hovered or focused.
-#[derive(Clone, Copy, Debug)]
+/// A tooltip the last frame asked for: a browse key or a custom row's
+/// widget, hovered or focused.
+#[derive(Clone, Debug)]
 struct Tip {
-    label: &'static str,
+    label: String,
     /// The key, on the screen.
     anchor: Rect,
     /// What the tooltip is kept inside.
@@ -466,12 +543,12 @@ impl SettingsState {
         self.placed.settings.iter().find(|placed| placed.key == key)
     }
 
-    /// Paint the tooltip the last frame asked for (a path's browse key,
-    /// hovered or focused) onto a tooltip layer of `layers`. Call it after
-    /// the view is drawn, as a dropdown's list is.
+    /// Paint the tooltip the last frame asked for (a path's browse key or a
+    /// custom row's widget, hovered or focused) onto a tooltip layer of
+    /// `layers`. Call it after the view is drawn, as a dropdown's list is.
     pub fn draw_tooltip_layer(&self, layers: &mut LayerStack, style: &StyleResolver) {
-        if let Some(tip) = self.placed.tip {
-            TooltipHint::new(tip.label).draw_into_layers(layers, style, tip.anchor, tip.viewport);
+        if let Some(tip) = &self.placed.tip {
+            TooltipHint::new(&tip.label).draw_into_layers(layers, style, tip.anchor, tip.viewport);
         }
     }
 
@@ -652,8 +729,9 @@ enum Item<'a> {
     Section(SettingSection<'a>),
     /// A setting, with its place in the schema.
     Setting(usize, &'a Setting<'a>),
-    /// A row of a custom page, with the page's tag.
-    Custom(&'a SettingsPage<'a>, u32, CustomRow),
+    /// A row of a custom page, with the page's tag and the row's
+    /// [`CustomRow::id`].
+    Custom(&'a SettingsPage<'a>, u32, u64),
 }
 
 struct Row<'a> {
@@ -661,12 +739,10 @@ struct Row<'a> {
     /// Down from the top of the pane's content.
     y: f32,
     height: f32,
-    /// What a gamepad steps onto in this row.
-    stop: Option<FocusId>,
-    /// The row's reset key, while it has one.
-    reset: Option<FocusId>,
-    /// A path's browse key, between its field and its reset key.
-    browse: Option<FocusId>,
+    /// What a gamepad steps onto in this row, left to right: a setting's
+    /// field, a path's browse key and the reset key; the header's Restore
+    /// Defaults; a custom row's own.
+    stops: Vec<CustomStop>,
     /// The page list row it belongs to.
     nav: Option<usize>,
 }
@@ -698,7 +774,7 @@ impl Plan<'_> {
     /// The row a gamepad first lands on under page list row `nav` (any, for
     /// `None`): the first setting, or the header's key when there is none.
     fn first_stop(&self, nav: Option<usize>) -> Option<usize> {
-        let under = |row: &&Row| row.stop.is_some() && (nav.is_none() || row.nav == nav);
+        let under = |row: &&Row| !row.stops.is_empty() && (nav.is_none() || row.nav == nav);
         let rows = || self.rows.iter().enumerate().filter(|(_, row)| under(row));
         rows()
             .find(|(_, row)| !matches!(row.item, Item::Header(_)))
@@ -710,7 +786,7 @@ impl Plan<'_> {
     fn next_stop(&self, from: usize, step: isize) -> Option<usize> {
         let mut index = from as isize + step;
         while index >= 0 && (index as usize) < self.rows.len() {
-            if self.rows[index as usize].stop.is_some() {
+            if !self.rows[index as usize].stops.is_empty() {
                 return Some(index as usize);
             }
             index += step;
@@ -734,28 +810,31 @@ impl<'a> Planner<'_, 'a> {
     fn section(&mut self, head: SettingSection<'a>, nav: Option<usize>, list: &mut DrawList) {
         let (left, _, _, right) = self.layout.columns();
         let height = head.height(right - left, list, self.styles);
-        self.push(Item::Section(head), height, None, None, nav);
+        self.push(Item::Section(head), height, Vec::new(), nav);
     }
 
-    fn push(
-        &mut self,
-        item: Item<'a>,
-        height: f32,
-        stop: Option<FocusId>,
-        reset: Option<FocusId>,
-        nav: Option<usize>,
-    ) -> &mut Row<'a> {
+    fn push(&mut self, item: Item<'a>, height: f32, stops: Vec<CustomStop>, nav: Option<usize>) {
         self.rows.push(Row {
             item,
             y: self.y,
             height,
-            stop,
-            reset,
-            browse: None,
+            stops,
             nav,
         });
         self.y += height;
-        self.rows.last_mut().expect("just pushed")
+    }
+
+    /// A custom page's rows.
+    fn custom(
+        &mut self,
+        page: &'a SettingsPage<'a>,
+        tag: u32,
+        rows: Vec<CustomRow>,
+        nav: Option<usize>,
+    ) {
+        for row in rows {
+            self.push(Item::Custom(page, tag, row.id), row.height, row.stops, nav);
+        }
     }
 
     fn setting(
@@ -769,14 +848,24 @@ impl<'a> Planner<'_, 'a> {
         let unavailable = hooks.unavailable(setting);
         let off = unavailable.is_some();
         let height = row_height(setting, unavailable, self.layout, list, self.styles);
-        let stop = (!off).then(|| self.state.field(place));
-        let reset = (!off && setting.has_value() && self.values.is_changed(setting.key))
-            .then(|| self.state.reset_id(place));
-        let browse =
-            (!off && matches!(setting.kind, SettingKind::Path { .. }) && hooks.can_browse(setting))
-                .then(|| self.state.browse_id(place));
-        self.push(Item::Setting(place, setting), height, stop, reset, nav)
-            .browse = browse;
+        let mut stops = Vec::new();
+        if !off {
+            let field = self.state.field(place);
+            stops.push(match setting.kind {
+                SettingKind::Slider { .. } => CustomStop::own_arrows(field),
+                SettingKind::Text { .. }
+                | SettingKind::Path { .. }
+                | SettingKind::Number { .. } => CustomStop::text(field),
+                _ => CustomStop::new(field),
+            });
+            if matches!(setting.kind, SettingKind::Path { .. }) && hooks.can_browse(setting) {
+                stops.push(CustomStop::new(self.state.browse_id(place)));
+            }
+            if setting.has_value() && self.values.is_changed(setting.key) {
+                stops.push(CustomStop::new(self.state.reset_id(place)));
+            }
+        }
+        self.push(Item::Setting(place, setting), height, stops, nav);
     }
 
     /// A page's sections and their settings, the first of which is at
@@ -866,26 +955,17 @@ fn plan<'a>(
         };
         let nav = Some(open);
         let restore = restore_key(page, values, hooks) == Some(true);
-        planner.push(
-            Item::Header(page),
-            HEADER_H,
-            restore.then(|| state.restore_id()),
-            None,
-            nav,
-        );
+        let stops = match restore {
+            true => vec![CustomStop::new(state.restore_id())],
+            false => Vec::new(),
+        };
+        planner.push(Item::Header(page), HEADER_H, stops, nav);
         // The sections first, then the app's rows.
         let place = first_place(schema, state.tab, open);
         planner.sections(page, place, nav, hooks, list);
         if let Some(tag) = page.custom {
-            for row in hooks.plan_custom(tag, None, &custom_layout, list).rows {
-                planner.push(
-                    Item::Custom(page, tag, row),
-                    row.height,
-                    row.focus,
-                    None,
-                    nav,
-                );
-            }
+            let rows = hooks.plan_custom(tag, None, &custom_layout, list).rows;
+            planner.custom(page, tag, rows, nav);
         }
         plan.rows = planner.rows;
         return plan;
@@ -933,7 +1013,7 @@ fn plan<'a>(
     if hits.is_empty() {
         return plan;
     }
-    planner.push(Item::Matches(found), HEADER_H, None, None, None);
+    planner.push(Item::Matches(found), HEADER_H, Vec::new(), None);
     for (nav, hit) in hits.into_iter().enumerate() {
         let nav = Some(nav);
         // One tab needs no naming: the crumb is the page alone.
@@ -946,15 +1026,7 @@ fn plan<'a>(
             planner.setting(place, setting, nav, hooks, list);
         }
         if let Some((tag, rows)) = hit.custom {
-            for row in rows {
-                planner.push(
-                    Item::Custom(hit.page, tag, row),
-                    row.height,
-                    row.focus,
-                    None,
-                    nav,
-                );
-            }
+            planner.custom(hit.page, tag, rows, nav);
         }
     }
     plan.rows = planner.rows;
@@ -1197,9 +1269,8 @@ enum After {
 enum Spot {
     Search,
     Nav(usize),
-    Row(usize),
-    Browse(usize),
-    Reset(usize),
+    /// A row of the page, and which of its stops.
+    Row(usize, usize),
 }
 
 impl<'v, 'a> SettingsView<'v, 'a> {
@@ -1349,7 +1420,7 @@ impl<'v, 'a> SettingsView<'v, 'a> {
             && let Some(row) = plan
                 .rows
                 .iter()
-                .find(|row| matches!(row.item, Item::Custom(_, _, custom) if custom.id == reveal))
+                .find(|row| matches!(row.item, Item::Custom(_, _, id) if id == reveal))
         {
             state
                 .scroll
@@ -1470,10 +1541,10 @@ impl<'v, 'a> SettingsView<'v, 'a> {
             // The key has nothing left to do: focus moves onto the page.
             if focus.is_focused(state.restore_id())
                 && let Some(row) = plan.first_stop(None)
-                && let Some(stop) = plan.rows[row].stop
-                && stop != state.restore_id()
+                && let Some(stop) = plan.rows[row].stops.first()
+                && stop.id != state.restore_id()
             {
-                focus.focus(stop);
+                focus.focus(stop.id);
             }
         }
         if let Some(place) = page.listen {
@@ -1542,7 +1613,7 @@ fn land(
     }
 }
 
-/// Focus row `row`'s stop and scroll it into view.
+/// Focus row `row`'s first stop and scroll it into view.
 fn focus_row(
     state: &mut SettingsState,
     plan: &Plan,
@@ -1551,8 +1622,8 @@ fn focus_row(
     row: usize,
 ) {
     let row = &plan.rows[row];
-    if let Some(stop) = row.stop {
-        focus.focus(stop);
+    if let Some(stop) = row.stops.first() {
+        focus.focus(stop.id);
         focus.set_focus_visible(true);
     }
     state
@@ -1580,16 +1651,10 @@ fn locate(focus: &FocusState, state: &SettingsState, plan: &Plan) -> Option<Spot
     if let Some(index) = (0..plan.nav.len()).find(|&index| state.nav_id(index) == id) {
         return Some(Spot::Nav(index));
     }
-    if let Some(index) = plan.rows.iter().position(|row| row.stop == Some(id)) {
-        return Some(Spot::Row(index));
-    }
-    if let Some(index) = plan.rows.iter().position(|row| row.browse == Some(id)) {
-        return Some(Spot::Browse(index));
-    }
-    plan.rows
-        .iter()
-        .position(|row| row.reset == Some(id))
-        .map(Spot::Reset)
+    plan.rows.iter().enumerate().find_map(|(index, row)| {
+        let stop = row.stops.iter().position(|stop| stop.id == id)?;
+        Some(Spot::Row(index, stop))
+    })
 }
 
 /// Move focus the way this frame's directions, confirm and cancel ask, and
@@ -1609,14 +1674,14 @@ fn steer<'a>(
     let nav = input.nav;
     let spot = locate(focus, state, plan);
     let has_nav = layout.nav.is_some() && !plan.nav.is_empty();
-    let setting = |spot: Option<Spot>| match spot {
-        Some(Spot::Row(index)) => match plan.rows[index].item {
+    // A setting's field, which is the first stop of its row.
+    let focused = match spot {
+        Some(Spot::Row(index, 0)) => match plan.rows[index].item {
             Item::Setting(_, setting) => Some(setting),
             _ => None,
         },
         _ => None,
     };
-    let focused = setting(spot);
     let kind = focused.map(|setting| setting.kind);
     // The row's page list row, for stepping back to it.
     let home = |row: usize| plan.rows[row].nav.or_else(|| plan.open_nav(state));
@@ -1625,7 +1690,7 @@ fn steer<'a>(
         input.nav.cancel = false;
         focus.claim_escape();
         match spot {
-            Some(Spot::Row(row) | Spot::Browse(row) | Spot::Reset(row)) if has_nav => {
+            Some(Spot::Row(row, _)) if has_nav => {
                 if let Some(index) = home(row) {
                     focus_nav(state, layout, focus, index);
                     return None;
@@ -1646,7 +1711,7 @@ fn steer<'a>(
     // move a number's caret instead.
     let pad_left = nav.left && !input.key_left;
     let pad_right = nav.right && !input.key_right;
-    if let (Some(setting), Some(Spot::Row(row))) = (focused, spot) {
+    if let (Some(setting), Some(Spot::Row(row, _))) = (focused, spot) {
         match setting.kind {
             SettingKind::Choice(options) if nav.left != nav.right => {
                 input.nav.left = false;
@@ -1669,7 +1734,9 @@ fn steer<'a>(
                             out.changed.push(setting.key);
                         }
                     }
-                    None => return step_out(state, plan, layout, focus, row, nav.right, has_nav),
+                    None => {
+                        return step_out(state, plan, layout, focus, (row, 0), nav.right, has_nav);
+                    }
                 }
                 return None;
             }
@@ -1698,16 +1765,17 @@ fn steer<'a>(
         }
     }
 
-    // Sideways: the page list, a row, a path's browse key and a row's reset
-    // key sit in a line.
-    // A slider keeps both arrows, and a text field or a number keeps the
+    // Sideways: the page list and a row's stops sit in a line. A stop says
+    // whether the arrows are its own: a slider keeps both, a text field the
     // arrow keys for its caret.
-    let keeps_sideways = match kind {
-        Some(SettingKind::Slider { .. }) => true,
-        Some(SettingKind::Text { .. } | SettingKind::Path { .. } | SettingKind::Number { .. }) => {
-            input.key_left || input.key_right
-        }
-        _ => matches!(spot, Some(Spot::Search)),
+    let keeps_sideways = match spot {
+        Some(Spot::Search) => true,
+        Some(Spot::Row(row, stop)) => match plan.rows[row].stops[stop].arrows {
+            StopArrows::Step => false,
+            StopArrows::Keys => input.key_left || input.key_right,
+            StopArrows::Own => true,
+        },
+        _ => false,
     };
     if nav.left != nav.right && !keeps_sideways {
         input.nav.left = false;
@@ -1724,20 +1792,9 @@ fn steer<'a>(
                     focus_row(state, plan, layout, focus, row);
                 }
             }
-            Some(Spot::Row(row)) => {
-                return step_out(state, plan, layout, focus, row, nav.right, has_nav);
+            Some(Spot::Row(row, stop)) => {
+                return step_out(state, plan, layout, focus, (row, stop), nav.right, has_nav);
             }
-            Some(Spot::Browse(row)) => {
-                if nav.left {
-                    focus_row(state, plan, layout, focus, row);
-                } else {
-                    focus_stop(focus, plan.rows[row].reset);
-                }
-            }
-            Some(Spot::Reset(row)) if nav.left => match plan.rows[row].browse {
-                Some(browse) => focus_stop(focus, Some(browse)),
-                None => focus_row(state, plan, layout, focus, row),
-            },
             _ => {}
         }
         return None;
@@ -1773,32 +1830,32 @@ fn steer<'a>(
     None
 }
 
-/// Step sideways out of row `row`: right onto its browse key or else its
-/// reset key, left back to its page list row.
+/// Step sideways from stop `at` (row, stop): along the row's stops, and
+/// left of its first back to its page list row.
 fn step_out(
     state: &mut SettingsState,
     plan: &Plan,
     layout: &Layout,
     focus: &mut FocusState,
-    row: usize,
+    (row, stop): (usize, usize),
     right: bool,
     has_nav: bool,
 ) -> Option<After> {
-    if right {
-        let row = &plan.rows[row];
-        focus_stop(focus, row.browse.or(row.reset));
-    } else if has_nav && let Some(index) = plan.rows[row].nav.or_else(|| plan.open_nav(state)) {
+    let stops = &plan.rows[row].stops;
+    let to = match right {
+        true => stops.get(stop + 1),
+        false => stop.checked_sub(1).and_then(|to| stops.get(to)),
+    };
+    if let Some(to) = to {
+        focus.focus(to.id);
+        focus.set_focus_visible(true);
+    } else if !right
+        && has_nav
+        && let Some(index) = plan.rows[row].nav.or_else(|| plan.open_nav(state))
+    {
         focus_nav(state, layout, focus, index);
     }
     None
-}
-
-/// Focus `stop`, when there is one, in the same row.
-fn focus_stop(focus: &mut FocusState, stop: Option<FocusId>) {
-    if let Some(stop) = stop {
-        focus.focus(stop);
-        focus.set_focus_visible(true);
-    }
 }
 
 /// Move up (`step` -1) or down (+1) from `spot`: along the page list, or
@@ -1840,7 +1897,7 @@ fn move_along(
             }
             None
         }
-        Some(Spot::Row(row) | Spot::Browse(row) | Spot::Reset(row)) => {
+        Some(Spot::Row(row, _)) => {
             if let Some(to) = plan.next_stop(row, step) {
                 focus_row(state, plan, layout, focus, to);
             }
@@ -2190,6 +2247,18 @@ struct PageOut<'a> {
     reveal: Option<u64>,
 }
 
+impl PageOut<'_> {
+    /// What a custom frame asked for. The latest request wins; a tooltip it
+    /// asked for goes in `tip`.
+    fn take(&mut self, frame: CustomFrame, tip: &mut Option<Tip>) {
+        self.show_page = frame.show_page.or(self.show_page.take());
+        self.reveal = frame.reveal.or(self.reveal);
+        if frame.tip.is_some() {
+            *tip = frame.tip;
+        }
+    }
+}
+
 /// The page pane: the open page's rows, or a search's, scrolling.
 #[allow(clippy::too_many_arguments)]
 fn draw_page<'a>(
@@ -2242,8 +2311,7 @@ fn draw_page<'a>(
     let (left, control_x, reset_x, right) = layout.columns();
     let shows = |row: &Row| {
         let visible = row.y + row.height >= offset && row.y <= offset + inner.height;
-        let holds = focused.is_some()
-            && (row.stop == focused || row.reset == focused || row.browse == focused);
+        let holds = row.stops.iter().any(|stop| Some(stop.id) == focused);
         let listens = matches!(row.item, Item::Setting(place, _) if state.listening == Some(place));
         visible || holds || listens
     };
@@ -2252,15 +2320,32 @@ fn draw_page<'a>(
         .iter()
         .filter(|row| shows(row))
         .filter_map(|row| match row.item {
-            Item::Custom(_, tag, custom) => Some(PlacedRow {
+            Item::Custom(_, tag, id) => Some(PlacedRow {
                 tag,
-                id: custom.id,
+                id,
                 top: inner.y + row.y,
                 height: row.height,
             }),
             _ => None,
         })
         .collect();
+    let custom_frame = |page: &'a SettingsPage<'a>| CustomFrame {
+        page: page.id,
+        query,
+        left,
+        right,
+        input: &page_input,
+        pointer: &pointer,
+        rows: &placed,
+        styles,
+        show_page: None,
+        reveal: None,
+        offset,
+        focused,
+        focus_visible,
+        viewport,
+        tip: None,
+    };
     let mut custom_pages: Vec<(&'a SettingsPage<'a>, u32)> = Vec::new();
     {
         let mut ui = UiContext::interactive(list, &page_input, ui_state, theme);
@@ -2342,7 +2427,7 @@ fn draw_page<'a>(
                                 (true, PathKind::Folder) => CHOOSE_FOLDER,
                             };
                             state.placed.tip = Some(Tip {
-                                label,
+                                label: label.to_owned(),
                                 anchor: on_screen(key),
                                 viewport,
                             });
@@ -2373,50 +2458,26 @@ fn draw_page<'a>(
                         None => {}
                     }
                 }
-                Item::Custom(page, tag, custom) => {
+                Item::Custom(page, tag, id) => {
                     if !custom_pages.iter().any(|(_, seen)| *seen == tag) {
                         custom_pages.push((page, tag));
                     }
                     let placed_row = PlacedRow {
                         tag,
-                        id: custom.id,
+                        id,
                         top,
                         height: row.height,
                     };
-                    let mut frame = CustomFrame {
-                        page: page.id,
-                        query,
-                        left,
-                        right,
-                        input: &page_input,
-                        pointer: &pointer,
-                        rows: &placed,
-                        styles,
-                        show_page: None,
-                        reveal: None,
-                    };
+                    let mut frame = custom_frame(page);
                     hooks.draw_custom(tag, &placed_row, &mut frame, &mut ui);
-                    out.show_page = frame.show_page.or(out.show_page);
-                    out.reveal = frame.reveal.or(out.reveal);
+                    out.take(frame, &mut state.placed.tip);
                 }
             }
         }
         for (page, tag) in custom_pages {
-            let mut frame = CustomFrame {
-                page: page.id,
-                query,
-                left,
-                right,
-                input: &page_input,
-                pointer: &pointer,
-                rows: &placed,
-                styles,
-                show_page: None,
-                reveal: None,
-            };
+            let mut frame = custom_frame(page);
             hooks.finish_custom(tag, &mut frame, &mut ui);
-            out.show_page = frame.show_page.or(out.show_page);
-            out.reveal = frame.reveal.or(out.reveal);
+            out.take(frame, &mut state.placed.tip);
         }
     }
     view.end(&mut state.scroll, list, styles, &scroll_input, begun);

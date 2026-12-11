@@ -1071,7 +1071,7 @@ impl SettingsHooks for Recorder {
                     1 => servers_head().height(layout.right - layout.left, list, layout.styles),
                     _ => 30.0,
                 },
-                focus: None,
+                stops: Vec::new(),
             })
             .collect();
         CustomPlan {
@@ -1258,13 +1258,19 @@ fn a_search_counts_a_mixed_pages_settings_and_rows() {
     assert_eq!(hooks.drawn, [1]);
 }
 
-/// A custom page taller than the view, revealing its last row.
+/// A custom page taller than the view, revealing its last row, which has a
+/// key with a tooltip.
 struct Tall {
     /// Whether the last row was asked into view yet.
     revealed: bool,
     /// Each drawn row's top, in the page's scrolled space.
     tops: Vec<(u64, f32)>,
+    /// Where the last row's key was drawn, in the page's scrolled space.
+    key: Option<Rect>,
 }
+
+/// The key on [`Tall`]'s last row.
+const KEY_LAST: FocusId = 0xA4;
 
 impl SettingsHooks for Tall {
     fn plan_custom(
@@ -1278,7 +1284,10 @@ impl SettingsHooks for Tall {
             .map(|id| CustomRow {
                 id,
                 height: 40.0,
-                focus: None,
+                stops: match id {
+                    40 => vec![CustomStop::new(KEY_LAST)],
+                    _ => Vec::new(),
+                },
             })
             .collect();
         CustomPlan {
@@ -1292,13 +1301,19 @@ impl SettingsHooks for Tall {
         _tag: u32,
         row: &PlacedRow,
         frame: &mut CustomFrame,
-        _ui: &mut UiContext,
+        ui: &mut UiContext,
     ) {
         if !self.revealed {
             self.revealed = true;
             frame.reveal(40);
         }
         self.tops.push((row.id, row.top));
+        if row.id == 40 {
+            ui.with_draw_context(|cx| cx.register_focus(KEY_LAST));
+            let key = Rect::new(frame.left, row.top + 10.0, 20.0, 20.0);
+            self.key = Some(key);
+            frame.tooltip("Last", key, Some(KEY_LAST));
+        }
     }
 }
 
@@ -1308,6 +1323,7 @@ fn the_page_scroll_maps_a_custom_row_onto_the_screen() {
     let mut hooks = Tall {
         revealed: false,
         tops: Vec::new(),
+        key: None,
     };
     let pad = GamepadNav::default();
     assert!(h.state.show_page(&HOOKED, "servers"));
@@ -1333,6 +1349,7 @@ fn the_app_can_ask_a_custom_row_into_view() {
     let mut hooks = Tall {
         revealed: true,
         tops: Vec::new(),
+        key: None,
     };
     let pad = GamepadNav::default();
     assert!(h.state.show_page(&HOOKED, "servers"));
@@ -1670,4 +1687,267 @@ fn a_hidden_setting_leaves_its_page_the_search_and_the_counts() {
     h.click_hooked(x, y, &mut hooks);
     assert!(!h.values.is_changed("net.sync"));
     assert!(h.values.is_changed("net.provider"), "hidden, so kept");
+}
+
+const KEY_A: FocusId = 0xA1;
+const KEY_B: FocusId = 0xA2;
+const KEY_C: FocusId = 0xA3;
+
+/// Custom rows with keys in a line, the shape of a list's row (a switch and
+/// an edit key) over a row with one key that shows a tooltip.
+#[derive(Default)]
+struct Line {
+    /// Where the last frame drew the second row's key, in the page's space.
+    key: Option<Rect>,
+}
+
+impl SettingsHooks for Line {
+    fn plan_custom(
+        &mut self,
+        _tag: u32,
+        _query: Option<&str>,
+        _layout: &CustomLayout,
+        _list: &mut DrawList,
+    ) -> CustomPlan {
+        let rows = vec![
+            CustomRow {
+                id: 1,
+                height: 30.0,
+                stops: vec![CustomStop::new(KEY_A), CustomStop::text(KEY_B)],
+            },
+            CustomRow {
+                id: 2,
+                height: 30.0,
+                stops: vec![CustomStop::new(KEY_C)],
+            },
+        ];
+        CustomPlan {
+            count: rows.len(),
+            rows,
+        }
+    }
+
+    fn draw_custom(
+        &mut self,
+        _tag: u32,
+        row: &PlacedRow,
+        frame: &mut CustomFrame,
+        ui: &mut UiContext,
+    ) {
+        let ids: &[FocusId] = match row.id {
+            1 => &[KEY_A, KEY_B],
+            _ => &[KEY_C],
+        };
+        ui.with_draw_context(|cx| {
+            for &id in ids {
+                cx.register_focus(id);
+            }
+        });
+        if row.id == 2 {
+            let key = Rect::new(frame.left, row.top + 5.0, 20.0, 20.0);
+            self.key = Some(key);
+            frame.tooltip("Edit", key, Some(KEY_C));
+        }
+    }
+}
+
+/// A frame of the Servers page drawn by `hooks`, with `input` and `pad`.
+fn line_frame(h: &mut Harness, hooks: &mut Line, input: InputState, pad: GamepadNav) {
+    h.frame_hooked(input, pad, hooks);
+}
+
+fn pad_side(right: bool) -> GamepadNav {
+    GamepadNav {
+        dpad_left: !right,
+        dpad_right: right,
+        ..GamepadNav::default()
+    }
+}
+
+#[test]
+fn a_gamepad_walks_a_custom_rows_keys_along_its_line() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Line::default();
+    assert!(h.state.show_page(&HOOKED, "servers"));
+    let idle = InputState::default();
+    line_frame(&mut h, &mut hooks, idle.clone(), GamepadNav::default());
+    // From the page list, right lands on the row's first key.
+    h.ui.focus.focus(h.state.nav_id(1));
+    line_frame(&mut h, &mut hooks, idle.clone(), pad_side(true));
+    assert_eq!(h.focused(), Some(KEY_A));
+    line_frame(&mut h, &mut hooks, idle.clone(), pad_side(true));
+    assert_eq!(h.focused(), Some(KEY_B));
+    // Past the last key, right goes nowhere.
+    line_frame(&mut h, &mut hooks, idle.clone(), pad_side(true));
+    assert_eq!(h.focused(), Some(KEY_B));
+    line_frame(&mut h, &mut hooks, idle.clone(), pad_side(false));
+    assert_eq!(h.focused(), Some(KEY_A));
+    // Left of the first key is the page list.
+    line_frame(&mut h, &mut hooks, idle.clone(), pad_side(false));
+    assert_eq!(h.focused(), Some(h.state.nav_id(1)));
+}
+
+#[test]
+fn down_from_any_key_of_a_custom_row_lands_on_the_next_rows_first() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Line::default();
+    assert!(h.state.show_page(&HOOKED, "servers"));
+    let idle = InputState::default();
+    line_frame(&mut h, &mut hooks, idle.clone(), GamepadNav::default());
+    h.ui.focus.focus(KEY_B);
+    let down = GamepadNav {
+        dpad_down: true,
+        ..GamepadNav::default()
+    };
+    line_frame(&mut h, &mut hooks, idle.clone(), down);
+    assert_eq!(h.focused(), Some(KEY_C));
+    let up = GamepadNav {
+        dpad_up: true,
+        ..GamepadNav::default()
+    };
+    line_frame(&mut h, &mut hooks, idle.clone(), up);
+    assert_eq!(h.focused(), Some(KEY_A));
+    // B steps back to the page list too.
+    h.ui.focus.focus(KEY_B);
+    let b = GamepadNav {
+        east: true,
+        ..GamepadNav::default()
+    };
+    line_frame(&mut h, &mut hooks, idle, b);
+    assert_eq!(h.focused(), Some(h.state.nav_id(1)));
+}
+
+#[test]
+fn a_text_key_in_a_custom_row_keeps_the_arrow_keys() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Line::default();
+    assert!(h.state.show_page(&HOOKED, "servers"));
+    line_frame(
+        &mut h,
+        &mut hooks,
+        InputState::default(),
+        GamepadNav::default(),
+    );
+    h.ui.focus.focus(KEY_B);
+    let arrow = InputState {
+        key_left: true,
+        ..InputState::default()
+    };
+    line_frame(&mut h, &mut hooks, arrow, GamepadNav::default());
+    assert_eq!(h.focused(), Some(KEY_B), "the caret's");
+    // A gamepad still steps.
+    line_frame(&mut h, &mut hooks, InputState::default(), pad_side(false));
+    assert_eq!(h.focused(), Some(KEY_A));
+    // A plain key takes the arrows for the view.
+    let arrow = InputState {
+        key_right: true,
+        ..InputState::default()
+    };
+    line_frame(&mut h, &mut hooks, arrow, GamepadNav::default());
+    assert_eq!(h.focused(), Some(KEY_B));
+}
+
+#[test]
+fn a_custom_row_asks_for_a_tooltip_on_hover_and_on_focus() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Line::default();
+    assert!(h.state.show_page(&HOOKED, "servers"));
+    let idle = InputState::default();
+    line_frame(&mut h, &mut hooks, idle.clone(), GamepadNav::default());
+    assert!(tip(&h).is_none());
+    let key = hooks.key.expect("drawn");
+    // The page has not scrolled, so its space is the screen's.
+    let (x, y) = centre(key);
+    let at = InputState {
+        mouse_x: x,
+        mouse_y: y,
+        ..InputState::default()
+    };
+    line_frame(&mut h, &mut hooks, at, GamepadNav::default());
+    let (rect, words) = tip(&h).expect("a tooltip");
+    assert_eq!(words, ["Edit"]);
+    assert!(rect.bottom() <= key.y, "above the key: {rect:?} {key:?}");
+    // Focused from the keyboard, it shows without the pointer.
+    line_frame(&mut h, &mut hooks, idle.clone(), GamepadNav::default());
+    assert!(tip(&h).is_none());
+    h.ui.focus.focus(KEY_C);
+    h.ui.focus.set_focus_visible(true);
+    line_frame(&mut h, &mut hooks, idle, GamepadNav::default());
+    assert_eq!(tip(&h).expect("a tooltip").1, ["Edit"]);
+}
+
+#[test]
+fn a_custom_rows_tooltip_sits_over_its_key_on_a_scrolled_page() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Tall {
+        revealed: true,
+        tops: Vec::new(),
+        key: None,
+    };
+    let pad = GamepadNav::default();
+    assert!(h.state.show_page(&HOOKED, "servers"));
+    h.state.reveal(40);
+    for _ in 0..60 {
+        h.frame_hooked(InputState::default(), pad, &mut hooks);
+    }
+    let scroll = h.state.page_scroll();
+    assert!(scroll > 0.0, "the reveal scrolled the page");
+    h.ui.focus.focus(KEY_LAST);
+    h.ui.focus.set_focus_visible(true);
+    h.frame_hooked(InputState::default(), pad, &mut hooks);
+    let key = hooks.key.expect("drawn");
+    let on_screen = key.y - scroll;
+    let (rect, words) = tip(&h).expect("a tooltip");
+    assert_eq!(words, ["Last"]);
+    assert!(
+        rect.bottom() <= on_screen && rect.bottom() > on_screen - 20.0,
+        "just above the key on the screen: {rect:?} {on_screen}"
+    );
+}
+
+#[test]
+fn a_focused_custom_row_is_still_drawn_once_scrolled_away() {
+    let mut h = Harness::new(HOOKED);
+    let mut hooks = Tall {
+        revealed: true,
+        tops: Vec::new(),
+        key: None,
+    };
+    let pad = GamepadNav::default();
+    assert!(h.state.show_page(&HOOKED, "servers"));
+    h.frame_hooked(InputState::default(), pad, &mut hooks);
+    hooks.tops.clear();
+    h.frame_hooked(InputState::default(), pad, &mut hooks);
+    assert!(
+        !hooks.tops.iter().any(|(id, _)| *id == 40),
+        "out of view, the last row is not drawn"
+    );
+    // Focus on its key keeps it drawn, so the key keeps the focus.
+    h.ui.focus.focus(KEY_LAST);
+    for _ in 0..3 {
+        hooks.tops.clear();
+        h.frame_hooked(InputState::default(), pad, &mut hooks);
+    }
+    assert_eq!(h.state.page_scroll(), 0.0);
+    assert!(hooks.tops.iter().any(|(id, _)| *id == 40));
+    assert_eq!(h.focused(), Some(KEY_LAST));
+}
+
+#[test]
+fn a_slider_keeps_the_gamepads_left_and_right() {
+    let mut h = Harness::new(SCHEMA);
+    h.idle();
+    h.focus("video.gamma");
+    let field = h.field("video.gamma");
+    h.pad(pad_side(false));
+    assert_eq!(
+        h.focused(),
+        Some(field),
+        "the slider's, not the page list's"
+    );
+    assert!(h.values.number("video.gamma") < 1.0);
+    h.pad(pad_side(true));
+    h.pad(pad_side(true));
+    assert_eq!(h.focused(), Some(field));
+    assert!(h.values.number("video.gamma") > 1.0);
 }

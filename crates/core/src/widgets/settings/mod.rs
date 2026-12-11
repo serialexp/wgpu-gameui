@@ -17,8 +17,8 @@ pub use section::SettingSection;
 pub use status::{SettingStatus, SettingStatusTone};
 pub use values::{SettingValue, SettingsValues};
 pub use view::{
-    CustomFrame, CustomLayout, CustomPlan, CustomRow, PlacedRow, SettingsFrame, SettingsHooks,
-    SettingsOutput, SettingsState, SettingsView,
+    CustomFrame, CustomLayout, CustomPlan, CustomRow, CustomStop, PlacedRow, SettingsFrame,
+    SettingsHooks, SettingsOutput, SettingsState, SettingsView, StopArrows,
 };
 pub use window::{
     SETTINGS_WINDOW_MIN_SIZE, SETTINGS_WINDOW_SIZE, SettingsWindow, SettingsWindowState,

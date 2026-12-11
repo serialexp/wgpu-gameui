@@ -312,9 +312,10 @@ fn hud_sections(
 /// The settings view's schema: two tabs, so the strip and the page list show.
 mod gallery_settings {
     use wgpu_gameui::{
-        Binding, CustomFrame, CustomLayout, CustomPlan, CustomRow, DrawList, FocusId, KeyCode,
-        PageBadge, PageBadgeTone, PlacedRow, Setting, SettingOption, SettingSection, SettingsHooks,
-        SettingsPage, SettingsSchema, SettingsSection, SettingsTab, StyleKey, UiContext,
+        Binding, CustomFrame, CustomLayout, CustomPlan, CustomRow, CustomStop, DrawList, FocusId,
+        KeyCode, PageBadge, PageBadgeTone, PlacedRow, Setting, SettingOption, SettingSection,
+        SettingsHooks, SettingsPage, SettingsSchema, SettingsSection, SettingsTab, StyleKey,
+        UiContext,
     };
 
     const QUALITY: &[SettingOption] = &[
@@ -457,12 +458,12 @@ mod gallery_settings {
             let head = CustomRow {
                 id: 0,
                 height: slots_head().height(width, list, layout.styles),
-                focus: Some(NEW_SLOT),
+                stops: vec![CustomStop::new(NEW_SLOT)],
             };
             let slots = (1..=SLOT_NAMES.len() as u64).map(|id| CustomRow {
                 id,
                 height: SLOT_H,
-                focus: None,
+                stops: Vec::new(),
             });
             CustomPlan {
                 rows: std::iter::once(head).chain(slots).collect(),
