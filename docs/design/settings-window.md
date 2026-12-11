@@ -1,7 +1,7 @@
 # Settings window
 
 **Status:** In progress
-**Last updated:** 2026-12-11 (Forge refresh: path settings landed)
+**Last updated:** 2026-12-11 (Forge refresh: path settings and their browse key's tooltip landed)
 
 ## Implementation status
 
@@ -25,7 +25,7 @@ Tracking the gap between this design and what's on the main branch.
 - [x] Forge refresh, page list: badges a page reports itself, in a tone (`SettingsHooks::page_badge`, `PageBadge`, `PageBadgeTone`); changed counts in the dirty accent; search counts in the match accent; the open row's raised face; Phosphor glyphs by name; the column's outer light line; `nav_width` (baf5519). Two small differences from Forge: the focus ring follows the focused row rather than only the open one, and a glyph's `:weight` suffix isn't read, since only the regular Phosphor weight is bundled
 - [x] Forge refresh, rows: the changed dot in the dirty accent with its glow, the carved label 3 px down, the 17 px reset key, the search's match lit in a label, an unavailable row at 0.45 in its own inks and deaf to input (`UiContext::inert_scope`), and `SettingsHooks::hidden`, which also drops a hidden setting from the counts and from Restore Defaults (edb4101). Two differences from Forge: the reason an unavailable row gives shows as a line under its description (Forge puts it in a tooltip, which a gamepad can't reach), and Forge's `restart` tag isn't ported (nothing uses it yet)
 - [x] Forge refresh, mixed pages: `SettingsPage::custom_rows(tag)` follows a page's sections with the app's rows; the page's changed count and search count add up both, and Restore Defaults works while either part has something to restore, calling `restore_custom` only when the rows do; gallery Saves page (8406dee)
-- [x] Forge refresh, `SettingKind::Path`: `Setting::file` / `Setting::folder` (with `.placeholder` and `.accept`) draw a mono field and a "…" key 4 px after it; the key reports `SettingsOutput::browse` and the app opens its own picker; a gamepad steps field → browse key → reset key; gallery Saves page "Files" section (6278847)
+- [x] Forge refresh, `SettingKind::Path`: `Setting::file` / `Setting::folder` (with `.placeholder` and `.accept`) draw a mono field and a "…" key 4 px after it; the key reports `SettingsOutput::browse` and the app opens its own picker; a gamepad steps field → browse key → reset key; gallery Saves page "Files" section (6278847). The key's tooltip on hover and focus, `SettingsHooks::can_browse` for the off "No file system connected" state, and `SettingsState::draw_tooltip_layer`; gallery hovered cases (b5f1f2f)
 
 ### Outstanding
 
@@ -249,9 +249,12 @@ and what changes here:
   it is unavailable.
 - **Path setting**: a mono text field and a "…" key (padding 0 7 px, 4 px gap). gameui has no
   native file picker, so the key reports the setting's key and the app opens its own.
-  > **2026-12-11 update:** shipped without Forge's "Choose file…" tooltip (a gamepad can't hover)
-  > and without the disabled "No file system connected" state (an app that can't browse uses a
-  > mono text setting instead). See 6278847.
+  > **2026-12-11 update:** the key's tooltip ("Choose file…" / "Choose folder…") shows on hover
+  > and while the key holds visible keyboard or gamepad focus. Forge uses the browser's native
+  > `title` tooltip; gameui has none, so it is Forge's Tooltip (no delay, above the key), which the
+  > host paints with `SettingsState::draw_tooltip_layer`. `SettingsHooks::can_browse` turns the
+  > key off for an app with no file system: drawn disabled, skipped by a gamepad, tooltip "No file
+  > system connected". See 6278847, b5f1f2f.
 - **`SettingStatus`**: a 6 px dot, a mono 10 px state word in the tone's ink (ok / idle /
   running: muted, waiting: soft warning, error: danger hint, off: caption), and the detail in the
   muted ink at 10.5 px on 14 px lines, wrapping under itself.
