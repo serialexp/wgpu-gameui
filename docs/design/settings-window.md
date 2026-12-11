@@ -1,7 +1,7 @@
 # Settings window
 
 **Status:** In progress
-**Last updated:** 2026-12-11 (Forge refresh: `SettingList`)
+**Last updated:** 2026-12-11 (Forge refresh: OS window title bar)
 
 ## Implementation status
 
@@ -31,6 +31,7 @@ Tracking the gap between this design and what's on the main branch.
 - [x] Custom rows with several keys: `CustomRow::stops` (`CustomStop`, `StopArrows`) replaces the single focus id; setting rows use the same line (field → browse → reset), so a gamepad walks any row's keys left to right and lands on a row's first key going up or down. `CustomFrame::tooltip` gives custom rows hover and focus tooltips through `draw_tooltip_layer` (e0eb7f8). Groundwork for `SettingList`, whose rows hold a switch and an edit key, and whose editor has up/down keys and a Remove / Done footer
 - [x] Forge refresh, `SettingField`: an editor's field, the carved 11 px label 4 px down in a 92 px column, the app's control 10 px after it, and under the control, 4 px apart, the 10.5 px errors in the danger ink or, while there are none, the muted hint on 1.4 lines; `height` / `draw` (which gives back the control's rect) and `invalid` for the control's error ring; gallery section `settings/SettingField` (199b544). Lines wrap greedily, not with `textWrap: pretty`
 - [x] Forge refresh, `SettingList`: collapsed rows (12 px grip, 16 px number, the app's summary at 0.45 while off, switch, 17 px edit key, 7 px padding, the row rule) and the editor well 6 px in from its neighbours (24 px head with number, caps title and the up / down keys, the end one off; the app's `SettingField` rows 10 px apart; the footer band with Remove, the mono note and Done). Drag to reorder past a 3 px threshold, with the dragged item at 0.35 and Forge's 2 px accent slot line; a double click on a summary opens it; opening, closing and removing from the keyboard hand the focus on (first field or Done, the edit key, the item that took the removed one's place). `UiContext::drag_capture`; gallery section `settings/SettingList` (cfd717e). Differences from Forge: no drag ghost and no auto-scroll while dragging, and the grip is a dot grid rather than the bold `dots-six-vertical` glyph (all in TODO.md)
+- [x] Forge refresh, OS window title bar: `TitleStrip`, the 28 px strip for a window of its own (opaque gradient, 1 px highlight, foot rule, the carved 11.5 px title after the platform's buttons, ellipsized 8 px before the keys); where the window has no frame of its own (`OWN_FRAME`, Linux) the 2 px focus line (accent while focused) and `CaptionKeys` (minimise / maximise on a 22 + 22 px split key, 5 px, the 26 px close key, 5 px pad; or close only); `resize_edge_at` / `ResizeEdge` for the 6 px band along the edges; `TitleBar` for the platform side (traffic-light inset, maximised, double-click), and with the `winit` feature `apply` / `sync` / `press` (macOS places the traffic lights and hands presses to AppKit). Theme `ChromeTheme::title_bar`; gallery section `windows/TitleStrip`. Promoted from agent-ui's `title_bar.rs` / `window_controls.rs` / `window_edges.rs` (359f5f3). Differences from Forge: the strip's outer glow (`0 -2px 7px` accent) is left out, since it falls above the window; the close key is red while the window is focused and shows Phosphor's X, as agent-ui's does, rather than Forge's plain "×"
 
 ### Outstanding
 
@@ -39,8 +40,7 @@ Tracking the gap between this design and what's on the main branch.
 - [ ] gameui release with the widget (needs Bart's approval)
 - [ ] cross-notifier: wgpu 24 → 30 and the new gameui release
 - [ ] cross-notifier: settings rebuilt on the widget (servers and rules as custom pages)
-- [ ] Forge refresh, OS window title bar: the Forge 28 px strip for a window of its own, with the platform's buttons (macOS traffic lights moved into it, Linux drawn keys and edges), promoted from agent-ui's `title_bar.rs` / `window_controls.rs` / `window_edges.rs`
-- [ ] agent-ui: use gameui's OS title bar instead of its own copy
+- [ ] agent-ui: use gameui's OS title bar instead of its own copy (`TitleStrip` under its menu bar's keys, `TitleBar` for the window side, `resize_edge_at`). The caption keys' trailing pad becomes 5 px, Forge's, where agent-ui's own copy uses 4
 
 ## Why this exists
 
