@@ -697,6 +697,54 @@ fn settings_sections(
         drop(ui);
         ui_state.end_frame(&[]);
     }
+
+    flow.section(
+        list,
+        Category::Settings,
+        "SettingStatus",
+        "a status line: dot, mono word in the tone's ink, wrapped detail",
+    );
+    use wgpu_gameui::{SettingStatus, SettingStatusTone};
+    let lines = [
+        (
+            "Ok",
+            SettingStatus::new(SettingStatusTone::Ok).label("connected"),
+        ),
+        (
+            "Waiting",
+            SettingStatus::new(SettingStatusTone::Waiting)
+                .label("connecting")
+                .detail("Second try in 4 s."),
+        ),
+        (
+            "Running",
+            SettingStatus::new(SettingStatusTone::Running)
+                .label("testing")
+                .detail("wss://notify.example.com/ws"),
+        ),
+        (
+            "Error, wrapping",
+            SettingStatus::new(SettingStatusTone::Error)
+                .label("down")
+                .detail("Connection refused by notify.example.com:9876. Retrying every 30 s."),
+        ),
+        (
+            "Off",
+            SettingStatus::new(SettingStatusTone::Off)
+                .label("not saved")
+                .detail("Connects when you press Done."),
+        ),
+        (
+            "Idle, no word",
+            SettingStatus::new(SettingStatusTone::Idle).detail("Not checked yet."),
+        ),
+    ];
+    for (label, status) in lines {
+        let width = 260.0;
+        let height = status.height(width, list, &styles);
+        let r = flow.cell(list, label, width + 24.0, height + 20.0);
+        status.draw((r.x + 12.0, r.x + 12.0 + width), r.y + 4.0, list, &styles);
+    }
     tips
 }
 
