@@ -1,7 +1,7 @@
 # Settings window
 
 **Status:** In progress
-**Last updated:** 2026-12-11 (Forge refresh: path settings, their browse key's tooltip, and `SettingStatus` landed)
+**Last updated:** 2026-12-11 (Forge refresh: custom rows take a line of keys and their own tooltips)
 
 ## Implementation status
 
@@ -27,6 +27,8 @@ Tracking the gap between this design and what's on the main branch.
 - [x] Forge refresh, mixed pages: `SettingsPage::custom_rows(tag)` follows a page's sections with the app's rows; the page's changed count and search count add up both, and Restore Defaults works while either part has something to restore, calling `restore_custom` only when the rows do; gallery Saves page (8406dee)
 - [x] Forge refresh, `SettingKind::Path`: `Setting::file` / `Setting::folder` (with `.placeholder` and `.accept`) draw a mono field and a "…" key 4 px after it; the key reports `SettingsOutput::browse` and the app opens its own picker; a gamepad steps field → browse key → reset key; gallery Saves page "Files" section (6278847). The key's tooltip on hover and focus, `SettingsHooks::can_browse` for the off "No file system connected" state, and `SettingsState::draw_tooltip_layer`; gallery hovered cases (b5f1f2f)
 - [x] Forge refresh, `SettingStatus` / `SettingStatusTone`: the 6 px dot in Forge's `StatusDot` tones (glow, dark ring, light top edge; idle unlit grey; off an empty socket) on the middle of the word's x-height, the mono 10 px word in the tone's ink, the muted 10.5 px detail on 14 px lines wrapping under itself; `height` / `draw` for custom pages; gallery section `settings/SettingStatus` (e8ce08e). The detail wraps greedily, not with Forge's `textWrap: pretty`, as the section description does
+
+- [x] Custom rows with several keys: `CustomRow::stops` (`CustomStop`, `StopArrows`) replaces the single focus id; setting rows use the same line (field → browse → reset), so a gamepad walks any row's keys left to right and lands on a row's first key going up or down. `CustomFrame::tooltip` gives custom rows hover and focus tooltips through `draw_tooltip_layer` (e0eb7f8). Groundwork for `SettingList`, whose rows hold a switch and an edit key, and whose editor has up/down keys and a Remove / Done footer
 
 ### Outstanding
 
