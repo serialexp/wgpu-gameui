@@ -746,6 +746,68 @@ fn settings_sections(
         let r = flow.cell(list, label, width + 24.0, height + 20.0);
         status.draw((r.x + 12.0, r.x + 12.0 + width), r.y + 4.0, list, &styles);
     }
+
+    flow.section(
+        list,
+        Category::Settings,
+        "SettingField",
+        "an editor's field: carved label, the control, a hint or the errors under it",
+    );
+    use wgpu_gameui::{SettingField, StyleKey, TextInputOptions};
+    let fields = [
+        (
+            "Hint",
+            SettingField::new("Address").hint("ws:// or wss://, with the port."),
+            "wss://notify.example.com/ws",
+        ),
+        (
+            "Errors replace the hint",
+            SettingField::new("Address")
+                .hint("ws:// or wss://, with the port.")
+                .error("Needs ws:// or wss:// in front.")
+                .error("The port has to be 1 to 65535."),
+            "notify.example.com:99999",
+        ),
+        (
+            "Long label",
+            SettingField::new("Shared secret for the server"),
+            "",
+        ),
+    ];
+    let control_h = styles.scalar(StyleKey::InputHeight);
+    for (index, (label, field, text)) in fields.into_iter().enumerate() {
+        let width = 340.0;
+        let height = field.height(width, control_h, list, &styles);
+        let r = flow.cell(list, label, width + 24.0, height + 20.0);
+        let control = field.draw(
+            (r.x + 12.0, r.x + 12.0 + width),
+            r.y + 4.0,
+            control_h,
+            list,
+            &styles,
+        );
+        let mut ui_state = UiState::new();
+        let mut input = InputState::default();
+        frame_input(&mut ui_state, &mut input);
+        let mut ui = UiContext::interactive(list, &input, &mut ui_state, theme);
+        ui.push();
+        ui.translate(control.x, control.y);
+        let mut text = text.to_owned();
+        let options = TextInputOptions {
+            mono: true,
+            invalid: field.invalid(),
+        };
+        let _ = ui.text_input_with(
+            900 + index as u64,
+            &mut text,
+            "secret",
+            Some(control.width),
+            options,
+        );
+        ui.pop();
+        drop(ui);
+        ui_state.end_frame(&[]);
+    }
     tips
 }
 
