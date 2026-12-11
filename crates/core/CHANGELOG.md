@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.8.0 (2026-12-11)
+
+### Features
+
+- section rule, section highlight and danger hint roles
+- Forge section head with count, action key and description
+- Forge page list with badges, Phosphor glyphs and a raised open row
+- Forge setting rows with a glowing dot, dimmed unavailable rows and hidden settings
+- a page of sections can end in the app's own rows
+- a path setting with a browse key
+- a browse key's tooltip and a can_browse hook
+- SettingStatus, a status line for custom pages
+- a line of keys per row and custom-row tooltips
+- add SettingField, a labelled field for list editors
+- add SettingList, an ordered list edited in place
+- add the OS window title bar
+- widen a choice until its labels fit
+- a status sheet of several details, and an icon-text status part
+
+### Bug Fixes
+
+- only budget hinted upgrades from Scalable tiles
+- don't cut a label a rounding error too wide for its room
+- store sprites premultiplied so scaled edges keep their colour
+
+### Performance Improvements
+
+- reuse cached MSDF tiles while scaling and budget hinted upgrades
+
 ## 0.7.1 (2026-12-03)
 
 ### Features
