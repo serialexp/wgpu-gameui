@@ -269,6 +269,27 @@ pub enum SettingKind<'a> {
         /// What the button says ("Reset all", "Open folder").
         caption: &'a str,
     },
+    /// A path on disk: a mono field, with a browse key after it whose press
+    /// is reported as [`SettingsOutput::browse`](crate::SettingsOutput::browse)
+    /// so the app can open its own file picker.
+    Path {
+        /// Whether it names a file or a folder.
+        kind: PathKind,
+        /// Shown while the field is empty.
+        placeholder: &'a str,
+        /// The file extensions a picker should offer, without dots (`"ics"`);
+        /// empty for any.
+        accept: &'a [&'a str],
+    },
+}
+
+/// What a [`Path`](SettingKind::Path) setting names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathKind {
+    /// A file.
+    File,
+    /// A folder.
+    Folder,
 }
 
 /// A setting's default, as the schema states it.
@@ -447,6 +468,29 @@ impl<'a> Setting<'a> {
         )
     }
 
+    /// A path to a file, typed or picked.
+    pub const fn file(key: &'a str, label: &'a str, default: &'a str) -> Self {
+        Self::path(key, label, default, PathKind::File)
+    }
+
+    /// A path to a folder, typed or picked.
+    pub const fn folder(key: &'a str, label: &'a str, default: &'a str) -> Self {
+        Self::path(key, label, default, PathKind::Folder)
+    }
+
+    const fn path(key: &'a str, label: &'a str, default: &'a str, kind: PathKind) -> Self {
+        Self::with(
+            key,
+            label,
+            SettingKind::Path {
+                kind,
+                placeholder: "",
+                accept: &[],
+            },
+            SettingDefault::Text(default),
+        )
+    }
+
     /// Set the sentence drawn under the label.
     pub const fn describe(mut self, description: &'a str) -> Self {
         self.description = description;
@@ -459,11 +503,23 @@ impl<'a> Setting<'a> {
         self
     }
 
-    /// Placeholder text for a [`Text`](SettingKind::Text) setting; no effect
-    /// on other kinds.
+    /// Placeholder text for a [`Text`](SettingKind::Text) or
+    /// [`Path`](SettingKind::Path) setting; no effect on other kinds.
     pub const fn placeholder(mut self, placeholder: &'a str) -> Self {
-        if let SettingKind::Text { mono, .. } = self.kind {
-            self.kind = SettingKind::Text { placeholder, mono };
+        match &mut self.kind {
+            SettingKind::Text { placeholder: p, .. } | SettingKind::Path { placeholder: p, .. } => {
+                *p = placeholder
+            }
+            _ => {}
+        }
+        self
+    }
+
+    /// The extensions a [`Path`](SettingKind::Path) picker should offer,
+    /// without dots; no effect on other kinds.
+    pub const fn accept(mut self, accept: &'a [&'a str]) -> Self {
+        if let SettingKind::Path { accept: a, .. } = &mut self.kind {
+            *a = accept;
         }
         self
     }
@@ -542,9 +598,10 @@ impl<'a> Setting<'a> {
     /// and is one of its options.
     pub fn default_fits(&self) -> bool {
         match (self.kind, self.default) {
-            (SettingKind::Text { .. } | SettingKind::DropdownFrom(_), SettingDefault::Text(_)) => {
-                true
-            }
+            (
+                SettingKind::Text { .. } | SettingKind::Path { .. } | SettingKind::DropdownFrom(_),
+                SettingDefault::Text(_),
+            ) => true,
             (
                 SettingKind::Choice(options) | SettingKind::Dropdown(options),
                 SettingDefault::Text(value),
@@ -674,6 +731,34 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn a_path_is_a_file_or_a_folder_with_what_it_takes() {
+        let file = Setting::file("cal.file", "File", "")
+            .placeholder("/path/to/calendar.ics")
+            .accept(&["ics"]);
+        assert_eq!(
+            file.kind,
+            SettingKind::Path {
+                kind: PathKind::File,
+                placeholder: "/path/to/calendar.ics",
+                accept: &["ics"],
+            }
+        );
+        assert!(file.default_fits());
+        let folder = Setting::folder("logs", "Logs", "~/logs");
+        assert_eq!(
+            folder.kind,
+            SettingKind::Path {
+                kind: PathKind::Folder,
+                placeholder: "",
+                accept: &[],
+            }
+        );
+        // `accept` belongs to paths alone.
+        let toggle = Setting::toggle("t", "T", true).accept(&["ics"]);
+        assert_eq!(toggle.kind, SettingKind::Toggle);
     }
 
     #[test]

@@ -342,6 +342,12 @@ mod gallery_settings {
     ];
     const SAVES: &[Setting] = &[Setting::toggle("cloud", "Cloud saves", true)
         .describe("Off: slots stay on this machine; the list is kept.")];
+    const SAVE_FILES: &[Setting] = &[
+        Setting::folder("save_dir", "Save folder", "~/saves"),
+        Setting::file("import", "Import", "")
+            .placeholder("/path/to/slot.sav")
+            .accept(&["sav"]),
+    ];
     /// The Saves page's own rows, drawn by [`Slots`].
     const SLOTS: u32 = 1;
     const MOVEMENT: &[Setting] = &[
@@ -371,10 +377,18 @@ mod gallery_settings {
         .glyph("monitor"),
         SettingsPage::new("audio", "Audio", &[SettingsSection::new("Volume", VOLUME)])
             .glyph("speaker-high"),
-        // A bare row, then the app's list: sections and custom rows at once.
-        SettingsPage::new("saves", "Saves", &[SettingsSection::new("", SAVES)])
-            .custom_rows(SLOTS)
-            .glyph("floppy-disk"),
+        // A bare row and two paths, then the app's list: sections and
+        // custom rows at once.
+        SettingsPage::new(
+            "saves",
+            "Saves",
+            &[
+                SettingsSection::new("", SAVES),
+                SettingsSection::new("Files", SAVE_FILES),
+            ],
+        )
+        .custom_rows(SLOTS)
+        .glyph("floppy-disk"),
     ];
     const INPUT: &[SettingsPage] = &[SettingsPage::new(
         "keys",
@@ -489,6 +503,7 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
         let mut values = SettingsValues::new(SCHEMA);
         values.set("vsync", false.into());
         values.set("quality", "high".into());
+        values.set("save_dir", "~/Games/saves".into());
         values
     };
     let frame_input = |ui_state: &mut UiState, input: &mut InputState| {
@@ -532,7 +547,7 @@ fn settings_sections(flow: &mut Flow, list: &mut DrawList, theme: &Theme) {
             Hooks::Flagged,
         ),
         (
-            "Saves: a row, then the app's slots",
+            "Saves: a row, two paths, then the app's slots",
             |state| {
                 state.show_page(&SCHEMA, "saves");
             },

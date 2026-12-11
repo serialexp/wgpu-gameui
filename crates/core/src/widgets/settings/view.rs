@@ -73,6 +73,12 @@ const RESTORE_OFFSET: u64 = 1;
 const NAV_OFFSET: u64 = 0x100;
 const FIELD_OFFSET: u64 = 0x1000;
 const RESET_OFFSET: u64 = 0x2000;
+const BROWSE_OFFSET: u64 = 0x3000;
+
+/// The space either side of a path's browse key's "…" (Forge's `0 7px`),
+/// and the gap between the key and the field.
+const BROWSE_PAD_X: f32 = 7.0;
+const BROWSE_GAP: f32 = 4.0;
 
 /// What a binding's key says while it waits.
 const LISTENING: &str = "press a key\u{2026} (Esc cancels)";
@@ -307,15 +313,25 @@ pub struct SettingsState {
 /// Where the last frame drew things, on the screen.
 #[derive(Debug, Default)]
 struct Placed {
-    /// `(key, control, reset key)`; the reset key is empty while the setting
-    /// is at its default.
-    settings: Vec<(String, Rect, Rect)>,
+    settings: Vec<PlacedSetting>,
     restore: Option<Rect>,
     /// The pane the page scrolls in.
     page: Option<Rect>,
     nav: Vec<Rect>,
     tabs: bool,
     search: Option<Rect>,
+}
+
+/// Where the last frame drew one setting's parts, on the screen.
+#[derive(Debug)]
+struct PlacedSetting {
+    key: String,
+    /// The whole control, a path's browse key included.
+    control: Rect,
+    /// Empty while the setting is at its default.
+    reset: Rect,
+    /// A path's browse key.
+    browse: Option<Rect>,
 }
 
 impl Default for SettingsState {
@@ -406,21 +422,23 @@ impl SettingsState {
 
     /// Where the last frame drew `key`'s control, on the screen.
     pub fn control_rect(&self, key: &str) -> Option<Rect> {
-        self.placed
-            .settings
-            .iter()
-            .find(|(placed, _, _)| placed == key)
-            .map(|(_, control, _)| *control)
+        self.placed_setting(key).map(|placed| placed.control)
     }
 
     /// Where the last frame drew `key`'s reset key; `None` while it had none.
     pub fn reset_rect(&self, key: &str) -> Option<Rect> {
-        self.placed
-            .settings
-            .iter()
-            .find(|(placed, _, _)| placed == key)
-            .map(|(_, _, reset)| *reset)
+        self.placed_setting(key)
+            .map(|placed| placed.reset)
             .filter(|reset| reset.width > 0.0)
+    }
+
+    /// Where the last frame drew the path `key`'s browse key.
+    pub fn browse_rect(&self, key: &str) -> Option<Rect> {
+        self.placed_setting(key).and_then(|placed| placed.browse)
+    }
+
+    fn placed_setting(&self, key: &str) -> Option<&PlacedSetting> {
+        self.placed.settings.iter().find(|placed| placed.key == key)
     }
 
     /// Where the last frame drew the page's Restore Defaults key.
@@ -512,6 +530,10 @@ impl SettingsState {
     fn reset_id(&self, place: usize) -> FocusId {
         self.id_base + RESET_OFFSET + place as u64
     }
+
+    fn browse_id(&self, place: usize) -> FocusId {
+        self.id_base + BROWSE_OFFSET + place as u64
+    }
 }
 
 /// What one frame of a [`SettingsView`] did.
@@ -522,6 +544,9 @@ pub struct SettingsOutput<'a> {
     pub changed: Vec<&'a str>,
     /// The action pressed this frame, by key.
     pub activated: Option<&'a str>,
+    /// The path whose browse key was pressed this frame, by key: the moment
+    /// to open a file picker, and set what it picks.
+    pub browse: Option<&'a str>,
     /// B or Escape was pressed with nothing left to step back from: the view
     /// asks to be closed.
     pub close: bool,
@@ -606,6 +631,8 @@ struct Row<'a> {
     stop: Option<FocusId>,
     /// The row's reset key, while it has one.
     reset: Option<FocusId>,
+    /// A path's browse key, between its field and its reset key.
+    browse: Option<FocusId>,
     /// The page list row it belongs to.
     nav: Option<usize>,
 }
@@ -683,16 +710,18 @@ impl<'a> Planner<'_, 'a> {
         stop: Option<FocusId>,
         reset: Option<FocusId>,
         nav: Option<usize>,
-    ) {
+    ) -> &mut Row<'a> {
         self.rows.push(Row {
             item,
             y: self.y,
             height,
             stop,
             reset,
+            browse: None,
             nav,
         });
         self.y += height;
+        self.rows.last_mut().expect("just pushed")
     }
 
     fn setting(
@@ -709,7 +738,10 @@ impl<'a> Planner<'_, 'a> {
         let stop = (!off).then(|| self.state.field(place));
         let reset = (!off && setting.has_value() && self.values.is_changed(setting.key))
             .then(|| self.state.reset_id(place));
-        self.push(Item::Setting(place, setting), height, stop, reset, nav);
+        let browse = (!off && matches!(setting.kind, SettingKind::Path { .. }))
+            .then(|| self.state.browse_id(place));
+        self.push(Item::Setting(place, setting), height, stop, reset, nav)
+            .browse = browse;
     }
 
     /// A page's sections and their settings, the first of which is at
@@ -1131,6 +1163,7 @@ enum Spot {
     Search,
     Nav(usize),
     Row(usize),
+    Browse(usize),
     Reset(usize),
 }
 
@@ -1412,6 +1445,7 @@ impl<'v, 'a> SettingsView<'v, 'a> {
             state.listening = Some(place);
         }
         out.activated = page.activated;
+        out.browse = page.browse;
         if let Some((tab, page)) = picked {
             state.open(&schema, tab, page);
         }
@@ -1514,6 +1548,9 @@ fn locate(focus: &FocusState, state: &SettingsState, plan: &Plan) -> Option<Spot
     if let Some(index) = plan.rows.iter().position(|row| row.stop == Some(id)) {
         return Some(Spot::Row(index));
     }
+    if let Some(index) = plan.rows.iter().position(|row| row.browse == Some(id)) {
+        return Some(Spot::Browse(index));
+    }
     plan.rows
         .iter()
         .position(|row| row.reset == Some(id))
@@ -1553,7 +1590,7 @@ fn steer<'a>(
         input.nav.cancel = false;
         focus.claim_escape();
         match spot {
-            Some(Spot::Row(row) | Spot::Reset(row)) if has_nav => {
+            Some(Spot::Row(row) | Spot::Browse(row) | Spot::Reset(row)) if has_nav => {
                 if let Some(index) = home(row) {
                     focus_nav(state, layout, focus, index);
                     return None;
@@ -1626,12 +1663,13 @@ fn steer<'a>(
         }
     }
 
-    // Sideways: the page list, a row, and a row's reset key sit in a line.
+    // Sideways: the page list, a row, a path's browse key and a row's reset
+    // key sit in a line.
     // A slider keeps both arrows, and a text field or a number keeps the
     // arrow keys for its caret.
     let keeps_sideways = match kind {
         Some(SettingKind::Slider { .. }) => true,
-        Some(SettingKind::Text { .. } | SettingKind::Number { .. }) => {
+        Some(SettingKind::Text { .. } | SettingKind::Path { .. } | SettingKind::Number { .. }) => {
             input.key_left || input.key_right
         }
         _ => matches!(spot, Some(Spot::Search)),
@@ -1654,9 +1692,17 @@ fn steer<'a>(
             Some(Spot::Row(row)) => {
                 return step_out(state, plan, layout, focus, row, nav.right, has_nav);
             }
-            Some(Spot::Reset(row)) if nav.left => {
-                focus_row(state, plan, layout, focus, row);
+            Some(Spot::Browse(row)) => {
+                if nav.left {
+                    focus_row(state, plan, layout, focus, row);
+                } else {
+                    focus_stop(focus, plan.rows[row].reset);
+                }
             }
+            Some(Spot::Reset(row)) if nav.left => match plan.rows[row].browse {
+                Some(browse) => focus_stop(focus, Some(browse)),
+                None => focus_row(state, plan, layout, focus, row),
+            },
             _ => {}
         }
         return None;
@@ -1692,8 +1738,8 @@ fn steer<'a>(
     None
 }
 
-/// Step sideways out of row `row`: right onto its reset key, left back to
-/// its page list row.
+/// Step sideways out of row `row`: right onto its browse key or else its
+/// reset key, left back to its page list row.
 fn step_out(
     state: &mut SettingsState,
     plan: &Plan,
@@ -1704,14 +1750,20 @@ fn step_out(
     has_nav: bool,
 ) -> Option<After> {
     if right {
-        if let Some(reset) = plan.rows[row].reset {
-            focus.focus(reset);
-            focus.set_focus_visible(true);
-        }
+        let row = &plan.rows[row];
+        focus_stop(focus, row.browse.or(row.reset));
     } else if has_nav && let Some(index) = plan.rows[row].nav.or_else(|| plan.open_nav(state)) {
         focus_nav(state, layout, focus, index);
     }
     None
+}
+
+/// Focus `stop`, when there is one, in the same row.
+fn focus_stop(focus: &mut FocusState, stop: Option<FocusId>) {
+    if let Some(stop) = stop {
+        focus.focus(stop);
+        focus.set_focus_visible(true);
+    }
 }
 
 /// Move up (`step` -1) or down (+1) from `spot`: along the page list, or
@@ -1753,7 +1805,7 @@ fn move_along(
             }
             None
         }
-        Some(Spot::Row(row) | Spot::Reset(row)) => {
+        Some(Spot::Row(row) | Spot::Browse(row) | Spot::Reset(row)) => {
             if let Some(to) = plan.next_stop(row, step) {
                 focus_row(state, plan, layout, focus, to);
             }
@@ -2098,6 +2150,7 @@ struct PageOut<'a> {
     restore: Option<&'a SettingsPage<'a>>,
     listen: Option<usize>,
     activated: Option<&'a str>,
+    browse: Option<&'a str>,
     show_page: Option<String>,
     reveal: Option<u64>,
 }
@@ -2148,7 +2201,8 @@ fn draw_page<'a>(
     let (left, control_x, reset_x, right) = layout.columns();
     let shows = |row: &Row| {
         let visible = row.y + row.height >= offset && row.y <= offset + inner.height;
-        let holds = focused.is_some() && (row.stop == focused || row.reset == focused);
+        let holds = focused.is_some()
+            && (row.stop == focused || row.reset == focused || row.browse == focused);
         let listens = matches!(row.item, Item::Setting(place, _) if state.listening == Some(place));
         visible || holds || listens
     };
@@ -2224,14 +2278,20 @@ fn draw_page<'a>(
                         false => 0.0,
                     };
                     let reset = Rect::new(reset_x, y + RESET_TOP - offset, key, key);
-                    state.placed.settings.push((
-                        setting.key.to_owned(),
-                        Rect::new(control.x, control.y - offset, control.width, control.height),
+                    let on_screen =
+                        |rect: Rect| Rect::new(rect.x, rect.y - offset, rect.width, rect.height);
+                    let browse = matches!(setting.kind, SettingKind::Path { .. })
+                        .then(|| on_screen(browse_rect(control, ui.list(), styles)));
+                    state.placed.settings.push(PlacedSetting {
+                        key: setting.key.to_owned(),
+                        control: on_screen(control),
                         reset,
-                    ));
+                        browse,
+                    });
                     let ids = RowIds {
                         field: state.field(place),
                         reset: state.reset_id(place),
+                        browse: state.browse_id(place),
                         listening: state.listening == Some(place),
                     };
                     let row_rect = Rect::new(rect.x, top, rect.width, row.height);
@@ -2243,6 +2303,7 @@ fn draw_page<'a>(
                         Some(Act::Reset) => out.reset = Some((place, setting.key)),
                         Some(Act::Listen) => out.listen = Some(place),
                         Some(Act::Activate) => out.activated = Some(setting.key),
+                        Some(Act::Browse) => out.browse = Some(setting.key),
                         None => {}
                     }
                 }
@@ -2382,6 +2443,8 @@ struct RowIds {
     /// The reset key's: a gamepad steps onto it only while the plan has it
     /// as the row's [`reset`](Row::reset) stop.
     reset: FocusId,
+    /// A path's browse key's.
+    browse: FocusId,
     listening: bool,
 }
 
@@ -2391,6 +2454,22 @@ enum Act {
     Reset,
     Listen,
     Activate,
+    Browse,
+}
+
+/// A path's browse key: its "…" with Forge's 7 px either side, as tall as
+/// the control and flush with its right edge.
+fn browse_key() -> Button {
+    Button::new("\u{2026}").pad_x(BROWSE_PAD_X)
+}
+
+/// Where a path's browse key sits in its `control`.
+fn browse_rect(control: Rect, list: &mut DrawList, styles: &StyleResolver) -> Rect {
+    let width = browse_key()
+        .intrinsic_size(list, styles)
+        .0
+        .min(control.width);
+    Rect::new(control.right() - width, control.y, width, control.height)
 }
 
 /// One setting's row: the changed dot, the label and the lines under it, the
@@ -2559,6 +2638,30 @@ fn draw_control(
             let typed = ui.text_input_with(id, &mut text, placeholder, Some(rect.width), options);
             ui.pop();
             typed.then_some(Act::Set(SettingValue::Text(text)))
+        }
+        SettingKind::Path { placeholder, .. } => {
+            let key = browse_rect(rect, ui.list(), styles);
+            let field_w = (key.x - BROWSE_GAP - rect.x).max(0.0);
+            let mut text = values.text(setting.key).to_owned();
+            at(ui, rect.x);
+            let options = TextInputOptions {
+                mono: true,
+                ..TextInputOptions::default()
+            };
+            let typed = ui.text_input_with(id, &mut text, placeholder, Some(field_w), options);
+            ui.pop();
+            at(ui, key.x);
+            let browse = ui.button(
+                browse_key().focusable(ids.browse),
+                Some(key.width),
+                Some(key.height),
+            );
+            ui.pop();
+            if browse {
+                Some(Act::Browse)
+            } else {
+                typed.then_some(Act::Set(SettingValue::Text(text)))
+            }
         }
         SettingKind::Toggle => {
             let on = values.flag(setting.key);

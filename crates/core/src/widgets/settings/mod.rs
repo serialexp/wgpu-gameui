@@ -9,7 +9,7 @@ mod window;
 
 pub use page_list::{PageBadge, PageBadgeTone};
 pub use schema::{
-    Setting, SettingDefault, SettingKind, SettingOption, SettingsPage, SettingsSchema,
+    PathKind, Setting, SettingDefault, SettingKind, SettingOption, SettingsPage, SettingsSchema,
     SettingsSection, SettingsTab,
 };
 pub use section::SettingSection;

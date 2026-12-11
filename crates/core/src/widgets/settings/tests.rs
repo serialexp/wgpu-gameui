@@ -179,6 +179,27 @@ impl Harness {
         })
     }
 
+    /// Hover `(x, y)` for a frame, then click it: every frame's output.
+    fn click_each(&mut self, x: f32, y: f32) -> [SettingsOutput<'static>; 3] {
+        let at = InputState {
+            mouse_x: x,
+            mouse_y: y,
+            ..InputState::default()
+        };
+        [
+            self.frame(at.clone()),
+            self.frame(InputState {
+                mouse_down: true,
+                mouse_clicked: true,
+                ..at.clone()
+            }),
+            self.frame(InputState {
+                mouse_released: true,
+                ..at
+            }),
+        ]
+    }
+
     fn focused(&self) -> Option<FocusId> {
         self.ui.focus.focused()
     }
@@ -437,6 +458,102 @@ fn a_dropdown_pick_sets_its_setting() {
         view.picked(h.field("video.vsync"), 0, &mut values, &h.state),
         None
     );
+}
+
+static FILES: &[Setting] = &[
+    Setting::file("cal.file", "File", "")
+        .placeholder("/path/to/calendar.ics")
+        .accept(&["ics"]),
+    Setting::folder("log.dir", "Logs", "~/logs"),
+];
+/// Two paths: a file with a placeholder, and a folder.
+static PATHS: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
+    "cal",
+    "Calendar",
+    &[SettingsPage::new(
+        "source",
+        "Source",
+        &[SettingsSection::new("Source", FILES)],
+    )],
+)]);
+
+#[test]
+fn a_path_is_a_mono_field_with_a_browse_key_after_it() {
+    let mut h = Harness::new(PATHS);
+    h.idle();
+    let control = h.state.control_rect("cal.file").expect("drawn");
+    let key = h.state.browse_rect("cal.file").expect("a browse key");
+    // The key ends the control and is as tall as the field.
+    assert_eq!(key.right(), control.right());
+    assert_eq!((key.y, key.height), (control.y, control.height));
+    assert!(key.width > 14.0 && key.width < 32.0, "{key:?}");
+    assert!(drawn_text(&h, "…").is_some(), "the key's glyph");
+    // The field takes what is left, 4 px short of the key.
+    let field_w = key.x - 4.0 - control.x;
+    let wells: Vec<_> = h
+        .list
+        .chrome_instances()
+        .map(|quad| quad.rect)
+        .filter(|rect| rect[0] == control.x && rect[1] == control.y)
+        .collect();
+    assert!(
+        wells.iter().any(|rect| rect[2] == field_w),
+        "{field_w} {wells:?}"
+    );
+    // Its placeholder is in the mono face.
+    let placeholder = drawn_text(&h, "/path/to/calendar.ics").expect("the placeholder");
+    assert_eq!(placeholder.font, h.theme.mono_font);
+    assert!(h.state.browse_rect("log.dir").is_some());
+}
+
+#[test]
+fn the_browse_key_asks_the_app_for_a_path() {
+    let mut h = Harness::new(PATHS);
+    h.idle();
+    let (x, y) = centre(h.state.browse_rect("cal.file").expect("a browse key"));
+    let outs = h.click_each(x, y);
+    let asked: Vec<&str> = outs.iter().filter_map(|out| out.browse).collect();
+    assert_eq!(asked, ["cal.file"]);
+    // The app sets the path it picks; the view writes nothing.
+    assert!(!h.values.is_changed("cal.file"));
+    assert!(changed_of(&outs).is_empty());
+}
+
+#[test]
+fn a_gamepad_steps_from_a_path_onto_its_browse_key_then_its_reset_key() {
+    let mut h = Harness::new(PATHS);
+    h.values
+        .set("cal.file", SettingValue::Text("/tmp/work.ics".into()));
+    h.idle();
+    let side = |right: bool| GamepadNav {
+        dpad_right: right,
+        dpad_left: !right,
+        ..GamepadNav::default()
+    };
+    let a = GamepadNav {
+        south: true,
+        ..GamepadNav::default()
+    };
+    h.focus("cal.file");
+    h.pad(side(true));
+    let browse = h.focused().expect("focus");
+    assert_ne!(browse, h.field("cal.file"));
+    assert_eq!(h.pad(a).browse, Some("cal.file"));
+    // Right again: the reset key.
+    h.pad(side(true));
+    let reset = h.focused().expect("focus");
+    assert_ne!(reset, browse);
+    // And back: the browse key, then the field.
+    h.pad(side(false));
+    assert_eq!(h.focused(), Some(browse));
+    h.pad(side(false));
+    assert_eq!(h.focused(), Some(h.field("cal.file")));
+    // Without a change there is no reset key: right stops at browse.
+    h.values.reset("cal.file");
+    h.idle();
+    h.pad(side(true));
+    h.pad(side(true));
+    assert_eq!(h.focused(), Some(browse));
 }
 
 /// Open the Keys page, focus Jump and press it, so it waits for a key.
