@@ -418,10 +418,14 @@ mod tests {
                 );
             }
         }
-        // Any narrower and the widest label (with its dot) no longer fits.
+        // A tab keeps under 2 px to spare (one pixel, then rounding up), and
+        // a label is given half a pixel more than its room; 3 px less a tab
+        // and the widest label (with its dot) no longer fits, whatever the
+        // fractions its font measures.
+        let narrower = width - 3.0 * tabs.len() as f32;
         let mut list = DrawList::new();
         strip.draw(
-            Rect::new(0.0, 0.0, width - 8.0, 27.0),
+            Rect::new(0.0, 0.0, narrower, 27.0),
             0,
             &mut list,
             &s,
