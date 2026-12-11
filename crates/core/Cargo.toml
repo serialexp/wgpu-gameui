@@ -211,6 +211,10 @@ name = "external_sprite"
 required-features = ["headless"]
 
 [[test]]
+name = "premultiplied_sampling"
+required-features = ["headless"]
+
+[[test]]
 name = "text_contrast"
 required-features = ["headless"]
 
