@@ -1418,6 +1418,16 @@ impl<'a> UiContext<'a> {
         self.backend.list_mut().quad(ox, oy, w, h, color);
     }
 
+    /// Draw a quad of the given size at the aligned origin, its colour running
+    /// from `left` at the left edge to `right` at the right edge.
+    pub fn horizontal_gradient(&mut self, w: f32, h: f32, left: [f32; 4], right: [f32; 4]) {
+        let align = *self.align_stack.last().unwrap_or(&AlignSpec::DEFAULT);
+        let [ox, oy] = align.offset(w, h);
+        self.backend
+            .list_mut()
+            .horizontal_gradient(Rect::new(ox, oy, w, h), left, right);
+    }
+
     /// Draw a rounded rect of the given size at the aligned origin.
     pub fn rounded_rect(&mut self, w: f32, h: f32, radius: f32, color: [f32; 4]) {
         let align = *self.align_stack.last().unwrap_or(&AlignSpec::DEFAULT);
@@ -4765,6 +4775,26 @@ mod tests {
             ],
             [90.0, 90.0]
         );
+    }
+
+    #[test]
+    fn horizontal_gradient_via_context_uses_align_and_runs_left_to_right() {
+        let mut list = DrawList::new();
+        {
+            let mut ui = UiContext::new(&mut list);
+            ui.translate(100.0, 100.0);
+            ui.center();
+            ui.horizontal_gradient(20.0, 10.0, [1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.5]);
+        }
+        // One quad: TL, TR, BR, BL, the box's top-left at (90, 95).
+        assert_eq!(list.vertices.len(), 4);
+        let v = &list.vertices;
+        assert_eq!(v[0].position, [90.0, 95.0]);
+        assert_eq!(v[2].position, [110.0, 105.0]);
+        assert_eq!(v[0].color, [1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(v[3].color, [1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(v[1].color, [0.0, 0.0, 1.0, 0.5]);
+        assert_eq!(v[2].color, [0.0, 0.0, 1.0, 0.5]);
     }
 
     #[test]
