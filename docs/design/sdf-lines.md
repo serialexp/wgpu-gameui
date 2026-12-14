@@ -1,7 +1,7 @@
 # SDF lines
 
-**Status:** Phases 0-3 and 5 implemented; Phase 4 (arcs) next
-**Last updated:** 2026-10-08
+**Status:** Phases 0-5 implemented; Phase 6 (benchmark numbers) open
+**Last updated:** 2026-12-14
 
 ## Implementation status
 
@@ -24,13 +24,27 @@ Tracking the gap between this design and what's on the main branch.
   `menubar/paint`, `curve_editor`, `placeholder`); every other `line` call is a segment without
   changes. agent-ui's desktop: card and tile outlines are one closed stroke (`edge_box`), which also
   fixes the missing top-left corner pixel and the doubly painted bottom-right one
+- [x] Phase 4 (2026-12-14): arcs are analytic kind 4 (`ANALYTIC_KIND_ARC`, `ArcInstance`), one record
+  per arc however long, with the full affine, the stroke's caps and dashes, and the clip.
+  `DrawList::stroke_arc(center, radius, start, sweep, &Stroke, color)` (radians from +x, clockwise on
+  screen, a negative sweep the other way, a whole turn a ring with no ends) and `UiContext::arc`. A
+  transformed `circle_outline` is a closed arc; the soup `stroked_arc` is gone. A butt-capped arc as
+  wide as a band is an annular wedge (a radial menu's sectors). Tests: `widgets/stroke.rs` (records,
+  bounds, ends), `tests/strokes.rs` (exact wedge area at DPR 1 / 1.5 / 2 and under rotation and scale,
+  caps, a ring, dashes matching a straight line's, direction, clip), gallery cells "Arc (wedges)",
+  "Arc (gauge)", "Arc (transformed)". No Chromium captures for arcs: Node and Playwright were not on
+  the machine, so the area tests are exact-geometry instead
+- [x] A butt or square end now ramps on both sides of its edge: a pixel just inside it was drawn full
+  (only pixels past the end saw the edge). Invisible on translate-only segments, whose ends snap to
+  the grid; it made a turned segment or an arc's end overcover by about an eighth of a pixel per pixel
+  of edge
+- [x] Every shipped `.wgsl` is parsed and validated by naga on the CPU (`render/shader_validation.rs`),
+  so a shader error fails the default `cargo test` instead of only the ignored GPU tests
 - Decisions: open question 1 (a), the analytic stream; 3, flatten on the CPU; 5, `dashed_rect_outline`
   and `dashed_hline` stay on the stripe shader as the cheap axis-aligned case
 
 ### Outstanding
 
-- [ ] Phase 4: arcs (`stroked_arc`, transformed `circle_outline` still tessellate), as an analytic arc
-  kind (open question 6)
 - [ ] Phase 6: benchmark numbers recorded here (the machine was too loaded for render timings to mean
   anything; recording costs about the same as the soup line, 80-90 ns a line)
 - [ ] Triangles (carets, popover arrows) (deferred: open question 2)
@@ -42,6 +56,11 @@ Pixels are shared out between a segment and its two neighbours only. Where a lin
 itself, as a chart line with two points a pixel does, segments that aren't neighbours each paint the
 soft pixels along the shared edge: the dense zigzag fixture is about 2% heavier than Chromium at DPR 1,
 and a translucent stroke there is slightly darker. Solid strokes look the same.
+
+Where two edges' ramps meet (a dash's end and the stroke's side, a butt end's corner), a pixel takes the
+nearer edge's coverage rather than the area both cut off, so it comes out a little fuller than its
+area: a 5 px dash 2 px wide covers about 10.2 to 10.4 px² instead of 10. Every SDF shape in the crate
+shares this (chrome's corners too), so arcs' dashes are held to a straight line's, not to exact area.
 
 ## Why this exists
 
@@ -148,6 +167,19 @@ whose width is a whole number of device pixels, and that is axis-aligned under a
 transform, has its centre snapped to the pixel grid (onto pixel centres for odd widths, pixel edges for
 even widths), as browsers do for borders. Diagonal lines are never snapped.
 
+### Arc instances
+
+Kind 4 in the analytic stream (`ArcInstance` in `widgets/stroke.rs`, `shade_arc` in `ui.wgsl`): the
+linear part and translation, `[centre, radius]`, the colour, `[start, sweep]` (stored clockwise, start in
+`[0, 2π)`; an arc drawn the other way is stored from its far end with a `reversed` flag so its dashes
+still run from where it was drawn from), the two ends' cap styles and reaches, the dash, `[dash cap,
+closed, reversed]`, the clip, and a local box (caps included) the vertex shader pads into the quad, as
+chrome's rect. In the fragment shader an open end is measured from its end point in the frame (leaving
+the arc, outwards), whose `x = 0` is exactly that end's ray from the centre: past it the cap is drawn as
+a segment's, and short of it a butt or square end cuts the band. A solid arc is shaded in local space; a
+dashed one in the polar frame (arc length along the centre line, distance across), stretched by `R/r` so
+the dash edges stay radial.
+
 ### API
 
 - `line(p0, p1, width, color)` keeps its signature and its butt caps, and now records a segment.
@@ -171,7 +203,7 @@ even widths), as browsers do for borders. Diagonal lines are never snapped.
    Tests: a translucent polyline's corner pixels match the straight parts' alpha; Chromium comparisons.
 4. **Phase 3, dashes.** Dash pattern and offset across segments; decide on `dashed_rect_outline`.
 5. **Phase 4, arcs.** Start and end angles on the ring instance; `stroked_arc` and transformed
-   `circle_outline` use it.
+   `circle_outline` use it. (As built: an analytic arc kind of its own, per open question 6.)
 6. **Phase 5, migration.** Move every caller in gameui and agent-ui's desktop; delete the soup line and
    arc paths; regenerate and look at the widget gallery.
 7. **Phase 6, wrap-up.** README, benchmarks recorded here, status.
@@ -210,8 +242,9 @@ even widths), as browsers do for borders. Diagonal lines are never snapped.
 
 ## References
 
-- `src/widgets/draw_list.rs`: `line`, `polyline`, `triangle`, `stroked_arc`, `circle`,
+- `src/widgets/draw_list.rs`: `line`, `stroke_line`, `stroke_polyline`, `stroke_arc`, `triangle`, `circle`,
   `circle_outline`, `dashed_rect_outline`, `PaintCmd`
+- `src/widgets/stroke.rs`: `build_segments`, `build_arc`, `SegmentInstance`, `ArcInstance`
 - `src/render/ui.wgsl`: `vs_color`/`fs_color` (soup), `vs_analytic`/`fs_analytic`, `vs_circle`/`fs_circle`
 - `docs/design/gpu-chrome-and-shadows.md`: the analytic stream, pixel-area coverage, Chromium fixtures
 - `src/render/icon_font.rs`, `src/render/phosphor.rs`: icons as MSDF glyphs

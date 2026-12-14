@@ -1,10 +1,11 @@
-//! Strokes: lines and polylines drawn as SDF segment instances, with SVG's
-//! caps, joins and dashes (see `docs/design/sdf-lines.md`).
+//! Strokes: lines, polylines and arcs drawn as SDF analytic instances, with
+//! SVG's caps, joins and dashes (see `docs/design/sdf-lines.md`).
 //!
 //! A stroke is cut into one analytic record per segment. Each record carries
 //! its neighbouring points, so the shader can draw the joins and decide which
 //! segment owns each pixel near a corner: a translucent stroke covers every
-//! pixel once.
+//! pixel once. An arc of a circle is one record of its own ([`ArcInstance`]),
+//! with the same caps and dashes.
 
 use crate::affine::Affine2;
 
@@ -158,6 +159,207 @@ pub(crate) const STYLE_BEVEL: f32 = 5.0;
 const CAP_BUTT: f32 = 0.0;
 const CAP_SQUARE: f32 = 1.0;
 const CAP_ROUND: f32 = 2.0;
+
+/// One stroked arc of a circle as the GPU gets it (`shade_arc` in `ui.wgsl`),
+/// drawn with a [`Stroke`]'s width, caps and dashes. Angles are radians from
+/// +x, turning clockwise on screen (y down), as
+/// [`DrawList::stroke_arc`](crate::DrawList::stroke_arc) takes them. The
+/// centre is in the space the linear part and translation map to the screen.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct ArcInstance {
+    /// Forward affine linear part `[a, b, c, d]`.
+    pub linear: [f32; 4],
+    /// `[tx, ty, clip_enabled, half_width]`.
+    pub translation: [f32; 4],
+    /// `[centre_x, centre_y, radius, 0]`.
+    pub circle: [f32; 4],
+    /// The colour, tint applied.
+    pub color: [f32; 4],
+    /// `[start, sweep, 0, 0]`: where the arc starts, in `[0, 2π)`, and how far
+    /// it turns clockwise, in `(0, 2π]`. An arc drawn counter-clockwise is
+    /// stored from its other end, with `phase`'s `reversed` set.
+    pub angles: [f32; 4],
+    /// `[start, end, start_reach, end_reach]`: each end's style (a `STYLE_*`
+    /// cap code; a closed ring has no ends) and how far it reaches past its
+    /// end point, in local px.
+    pub styles: [f32; 4],
+    /// `[on, off, offset, length]`: the dash pattern (both zero when solid)
+    /// and the arc's length along its centre line.
+    pub dash: [f32; 4],
+    /// `[0, dash_cap, closed, reversed]`: the dash ends' cap (a `CAP_*`
+    /// code), whether the arc is a whole ring, and whether its dashes run from
+    /// the stored end back to the start.
+    pub phase: [f32; 4],
+    /// World-space clip rect `[x, y, width, height]`.
+    pub clip: [f32; 4],
+    /// Local-space `[x, y, width, height]` around everything the arc can
+    /// cover, its caps included; the shader pads it for anti-aliasing.
+    pub bounds: [f32; 4],
+}
+
+/// An arc of a circle to stroke: `sweep` radians clockwise (on screen) from
+/// `start`, negative for counter-clockwise; a whole turn or more is a ring.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ArcSpec {
+    pub center: [f32; 2],
+    pub radius: f32,
+    pub start: f32,
+    pub sweep: f32,
+}
+
+/// The record for stroking `arc` (local space) under `paint`.
+///
+/// Under a translate-only transform the centre is moved into world space, as
+/// [`build_segments`] moves points. An arc has no corners, so the stroke's
+/// join and miter limit don't apply.
+pub(crate) fn build_arc(arc: ArcSpec, stroke: &Stroke, paint: Paint) -> Result<ArcInstance, Skip> {
+    let Paint {
+        transform,
+        color,
+        clip,
+    } = paint;
+    let ArcSpec {
+        center,
+        radius,
+        start,
+        sweep,
+    } = arc;
+    let width = stroke.width;
+    let affine = [
+        transform.a,
+        transform.b,
+        transform.c,
+        transform.d,
+        transform.tx,
+        transform.ty,
+    ];
+    let inputs = [center[0], center[1], radius, start, sweep];
+    if !(width.is_finite() && width > 0.0 && radius > 0.0 && sweep != 0.0)
+        || inputs.iter().any(|v| !v.is_finite())
+        || affine.iter().any(|v| !v.is_finite())
+        || transform.try_inverse().is_none()
+    {
+        return Err(Skip::Degenerate);
+    }
+    let dash = stroke.dash.and_then(usable_dash);
+    if let Some(dash) = dash
+        && dash.on == 0.0
+        && stroke.cap == Cap::Butt
+    {
+        return Err(Skip::Invisible);
+    }
+
+    let tau = std::f32::consts::TAU;
+    let closed = sweep.abs() >= tau;
+    let reversed = sweep < 0.0;
+    let (start, sweep) = match (closed, reversed) {
+        (true, _) => (start, tau),
+        (false, true) => (start + sweep, -sweep),
+        (false, false) => (start, sweep),
+    };
+    let start = start.rem_euclid(tau);
+    let half = width * 0.5;
+    let (styles, reach) = if closed {
+        ([STYLE_ROUND_JOIN; 2], 0.0)
+    } else {
+        let (style, reach) = cap_style(stroke.cap, half);
+        ([style; 2], reach)
+    };
+
+    let (linear, translation, center) = if transform.is_translate_only() {
+        (
+            [1.0, 0.0, 0.0, 1.0],
+            [0.0, 0.0],
+            [center[0] + transform.tx, center[1] + transform.ty],
+        )
+    } else {
+        (
+            [transform.a, transform.b, transform.c, transform.d],
+            [transform.tx, transform.ty],
+            center,
+        )
+    };
+    let (clip, clip_enabled) = clip.map_or(([0.0; 4], 0.0), |c| (c, 1.0));
+    let length = radius * sweep;
+    let dash_values = dash.map_or([0.0, 0.0, 0.0, length], |d| [d.on, d.off, d.offset, length]);
+    let dash_cap = match stroke.cap {
+        Cap::Butt => CAP_BUTT,
+        Cap::Square => CAP_SQUARE,
+        Cap::Round => CAP_ROUND,
+    };
+    Ok(ArcInstance {
+        linear,
+        translation: [translation[0], translation[1], clip_enabled, half],
+        circle: [center[0], center[1], radius, 0.0],
+        color,
+        angles: [start, sweep, 0.0, 0.0],
+        styles: [styles[0], styles[1], reach, reach],
+        dash: dash_values,
+        phase: [
+            0.0,
+            dash_cap,
+            f32::from(u8::from(closed)),
+            f32::from(u8::from(reversed)),
+        ],
+        clip,
+        bounds: arc_bounds(center, radius, half, start, sweep, reach),
+    })
+}
+
+/// The local-space box around a stroked arc: its band from `radius - half`
+/// to `radius + half` over the turn from `start` (clockwise by `sweep`), grown
+/// by its caps' `reach`. A band wider than the radius crosses the centre, so
+/// it also takes in the disc the crossing covers.
+fn arc_bounds(
+    center: [f32; 2],
+    radius: f32,
+    half: f32,
+    start: f32,
+    sweep: f32,
+    reach: f32,
+) -> [f32; 4] {
+    let (outer, inner) = (radius + half, radius - half);
+    let mut min = [f32::INFINITY; 2];
+    let mut max = [f32::NEG_INFINITY; 2];
+    let mut add = |x: f32, y: f32| {
+        min = [min[0].min(x), min[1].min(y)];
+        max = [max[0].max(x), max[1].max(y)];
+    };
+    let mut at = |angle: f32, r: f32| {
+        let (sin, cos) = angle.sin_cos();
+        add(center[0] + cos * r, center[1] + sin * r);
+    };
+    if sweep >= std::f32::consts::TAU {
+        at(0.0, outer);
+        at(std::f32::consts::PI, outer);
+        at(std::f32::consts::FRAC_PI_2, outer);
+        at(-std::f32::consts::FRAC_PI_2, outer);
+    } else {
+        for angle in [start, start + sweep] {
+            at(angle, outer);
+            at(angle, inner);
+        }
+        // Where the outer edge reaches furthest along an axis: each quarter
+        // turn the arc passes.
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let mut k = (start / quarter).ceil();
+        while k * quarter <= start + sweep {
+            at(k * quarter, outer);
+            k += 1.0;
+        }
+        if inner < 0.0 {
+            for angle in [0.0, quarter, 2.0 * quarter, 3.0 * quarter] {
+                at(angle, -inner);
+            }
+        }
+    }
+    [
+        min[0] - reach,
+        min[1] - reach,
+        max[0] - min[0] + 2.0 * reach,
+        max[1] - min[1] + 2.0 * reach,
+    ]
+}
 
 /// Segments shorter than this are dropped: their direction is noise.
 const MIN_SEGMENT: f32 = 1e-5;
@@ -701,5 +903,171 @@ mod tests {
             .unwrap();
         }
         assert_eq!(scratch.capacity(), capacity);
+    }
+
+    fn arc(center: [f32; 2], radius: f32, start: f32, sweep: f32) -> ArcSpec {
+        ArcSpec {
+            center,
+            radius,
+            start,
+            sweep,
+        }
+    }
+
+    fn arc_under(spec: ArcSpec, stroke: Stroke, transform: Affine2) -> Result<ArcInstance, Skip> {
+        let paint = Paint {
+            transform,
+            color: [1.0; 4],
+            clip: None,
+        };
+        build_arc(spec, &stroke, paint)
+    }
+
+    fn close(a: [f32; 4], b: [f32; 4]) -> bool {
+        a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-4)
+    }
+
+    #[test]
+    fn an_arc_is_one_record_moved_to_world_space_when_translated() {
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let a = arc_under(
+            arc([10.0, 20.0], 30.0, 0.0, quarter),
+            Stroke::new(4.0),
+            Affine2::translation(100.0, 50.0),
+        )
+        .unwrap();
+        assert_eq!(a.linear, [1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(a.translation, [0.0, 0.0, 0.0, 2.0]);
+        assert_eq!(a.circle, [110.0, 70.0, 30.0, 0.0]);
+        assert_eq!(a.angles, [0.0, quarter, 0.0, 0.0]);
+        assert_eq!(a.styles, [STYLE_BUTT, STYLE_BUTT, 0.0, 0.0]);
+        assert!(
+            (a.dash[3] - 30.0 * quarter).abs() < 1e-4,
+            "length {:?}",
+            a.dash
+        );
+        assert_eq!(a.phase, [0.0, CAP_BUTT, 0.0, 0.0]);
+        // From 3 o'clock to 6 o'clock (y down): the band from radius 28 to 32
+        // over the lower-right quarter.
+        assert!(
+            close(a.bounds, [110.0, 70.0, 32.0, 32.0]),
+            "bounds {:?}",
+            a.bounds
+        );
+    }
+
+    #[test]
+    fn a_counter_clockwise_arc_is_stored_from_its_other_end() {
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let a = arc_under(
+            arc([0.0, 0.0], 10.0, quarter, -quarter),
+            Stroke::new(2.0).cap(Cap::Round),
+            Affine2::IDENTITY,
+        )
+        .unwrap();
+        assert!(close(a.angles, [0.0, quarter, 0.0, 0.0]), "{:?}", a.angles);
+        assert_eq!(a.phase[3], 1.0, "reversed, so dashes run from the end");
+        assert_eq!(a.styles, [STYLE_ROUND_CAP, STYLE_ROUND_CAP, 1.0, 1.0]);
+        // The caps' reach grows the box on every side.
+        assert!(close(a.bounds, [-1.0, -1.0, 13.0, 13.0]), "{:?}", a.bounds);
+    }
+
+    #[test]
+    fn an_arc_starting_anywhere_keeps_its_start_in_one_turn_and_finds_its_extremes() {
+        let tau = std::f32::consts::TAU;
+        // From 10 o'clock-ish (200°) round through 12 to 2 o'clock-ish
+        // (-30° = 330°) clockwise: it passes 270° (straight up).
+        let a = arc_under(
+            arc(
+                [0.0, 0.0],
+                10.0,
+                -160f32.to_radians() - tau,
+                130f32.to_radians(),
+            ),
+            Stroke::new(2.0),
+            Affine2::IDENTITY,
+        )
+        .unwrap();
+        assert!(
+            (a.angles[0] - 200f32.to_radians()).abs() < 1e-4,
+            "{:?}",
+            a.angles
+        );
+        let [x, y, w, h] = a.bounds;
+        // The top of the outer edge at 270° (y = -11) is in, and nothing
+        // reaches below the centre.
+        assert!((y + 11.0).abs() < 1e-4, "{:?}", a.bounds);
+        assert!(y + h < 0.0, "{:?}", a.bounds);
+        let left = 11.0 * 200f32.to_radians().cos();
+        let right = 11.0 * 330f32.to_radians().cos();
+        assert!(
+            (x - left).abs() < 1e-3 && (x + w - right).abs() < 1e-3,
+            "{:?}",
+            a.bounds
+        );
+    }
+
+    #[test]
+    fn a_whole_turn_is_a_closed_ring_without_ends() {
+        let a = arc_under(
+            arc([5.0, 5.0], 10.0, 1.0, 7.0),
+            Stroke::new(2.0).cap(Cap::Round),
+            Affine2::IDENTITY,
+        )
+        .unwrap();
+        assert_eq!(a.angles[1], std::f32::consts::TAU);
+        assert_eq!(a.phase[2], 1.0);
+        assert_eq!(a.styles[2..], [0.0, 0.0], "no caps on a ring");
+        assert!(close(a.bounds, [-6.0, -6.0, 22.0, 22.0]), "{:?}", a.bounds);
+    }
+
+    #[test]
+    fn a_band_wider_than_its_radius_takes_in_the_centre() {
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let a = arc_under(
+            arc([0.0, 0.0], 4.0, 0.0, quarter),
+            Stroke::new(12.0),
+            Affine2::IDENTITY,
+        )
+        .unwrap();
+        // The band runs from radius -2 (2 px past the centre) to 10.
+        let [x, y, ..] = a.bounds;
+        assert!(x <= -2.0 && y <= -2.0, "{:?}", a.bounds);
+    }
+
+    #[test]
+    fn a_transformed_arc_keeps_its_local_centre_and_the_transform() {
+        let t = Affine2::translation(4.0, 2.0).compose(&Affine2::rotation(0.3));
+        let a = arc_under(arc([1.0, 2.0], 3.0, 0.0, 1.0), Stroke::new(1.0), t).unwrap();
+        assert_eq!(a.circle[..3], [1.0, 2.0, 3.0]);
+        assert_eq!(a.linear, [t.a, t.b, t.c, t.d]);
+        assert_eq!(a.translation[..2], [t.tx, t.ty]);
+    }
+
+    #[test]
+    fn degenerate_and_invisible_arcs_draw_nothing() {
+        let id = Affine2::IDENTITY;
+        for spec in [
+            arc([0.0, 0.0], 0.0, 0.0, 1.0),
+            arc([0.0, 0.0], 5.0, 0.0, 0.0),
+            arc([f32::NAN, 0.0], 5.0, 0.0, 1.0),
+            arc([0.0, 0.0], 5.0, f32::INFINITY, 1.0),
+        ] {
+            assert_eq!(
+                arc_under(spec, Stroke::new(1.0), id),
+                Err(Skip::Degenerate),
+                "{spec:?}"
+            );
+        }
+        let spec = arc([0.0, 0.0], 5.0, 0.0, 1.0);
+        assert_eq!(arc_under(spec, Stroke::new(0.0), id), Err(Skip::Degenerate));
+        assert_eq!(
+            arc_under(spec, Stroke::new(1.0), Affine2::scale(0.0, 1.0)),
+            Err(Skip::Degenerate)
+        );
+        assert_eq!(
+            arc_under(spec, Stroke::new(1.0).dashed(0.0, 3.0), id),
+            Err(Skip::Invisible)
+        );
     }
 }

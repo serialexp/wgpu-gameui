@@ -7,6 +7,24 @@ then the dated batches in the order they were written.
 
 ---
 
+## SDF lines, Phase 4: arcs (2026-12-14, `docs/design/sdf-lines.md`)
+
+- [x] **Arcs (sdf-lines Phase 4).** `stroked_arc` and transformed
+      `circle_outline` tessellated into hard-edged soup. **Done 2026-12-14.**
+      Analytic kind 4 (`ArcInstance`): `DrawList::stroke_arc(center, radius,
+      start, sweep, &Stroke, color)` and `UiContext::arc`, with the full
+      affine, caps, dashes and clip; a transformed `circle_outline` is a
+      closed arc and `stroked_arc` is gone. Tests: `widgets/stroke.rs` arc
+      records, `tests/strokes.rs` arc coverage (DPR 1/1.5/2, transformed,
+      caps, ring, dashes, direction, clip), gallery cells "Arc (wedges)",
+      "Arc (gauge)", "Arc (transformed)".
+- [x] **Butt and square stroke ends overcovered when not on the grid.** A
+      pixel just inside an end was drawn full. **Done 2026-12-14.** The end's
+      edge ramps on both sides (`shade_segment`, `shade_arc`).
+- [x] **Shader errors only showed in ignored GPU tests.** **Done
+      2026-12-14.** `render/shader_validation.rs` parses and validates every
+      shipped `.wgsl` with naga on the CPU, and checks the list is complete.
+
 ## Settings window (2026-11-30, `docs/design/settings-window.md`)
 
 - [x] **Settings key capture reads the raw Escape key**, so one Escape both

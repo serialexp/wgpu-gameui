@@ -1493,6 +1493,30 @@ impl<'a> UiContext<'a> {
         );
     }
 
+    /// Stroke an arc of the circle of `radius` at the aligned origin, aligned
+    /// like [`circle`](Self::circle). Angles are radians from +x, turning
+    /// clockwise on screen: `sweep` from `start`, negative for the other way,
+    /// a whole turn for a ring. See [`DrawList::stroke_arc`].
+    pub fn arc(
+        &mut self,
+        radius: f32,
+        start: f32,
+        sweep: f32,
+        stroke: &crate::widgets::Stroke,
+        color: [f32; 4],
+    ) {
+        let align = *self.align_stack.last().unwrap_or(&AlignSpec::DEFAULT);
+        let [ox, oy] = align.offset(radius * 2.0, radius * 2.0);
+        self.backend.list_mut().stroke_arc(
+            [ox + radius, oy + radius],
+            radius,
+            start,
+            sweep,
+            stroke,
+            color,
+        );
+    }
+
     /// The current per-axis scale factors of the active transform (Teardown's
     /// `UiGetScale`). Derived from the basis-vector lengths of the active
     /// affine, so `UiScale(2, 3)` reports `(2, 3)` and a rotation reports the

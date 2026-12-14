@@ -21,8 +21,8 @@
 use crate::layout::Rect;
 use crate::text::{MsdfInstance, MsdfPrepared};
 use crate::widgets::{
-    ANALYTIC_KIND_CHROME, ANALYTIC_KIND_SEGMENT, ANALYTIC_KIND_SHADOW, ANALYTIC_KIND_STRIPES,
-    AnalyticInstance, CircleInstance, IconDraw, NineSliceDraw, Vertex,
+    ANALYTIC_KIND_ARC, ANALYTIC_KIND_CHROME, ANALYTIC_KIND_SEGMENT, ANALYTIC_KIND_SHADOW,
+    ANALYTIC_KIND_STRIPES, AnalyticInstance, CircleInstance, IconDraw, NineSliceDraw, Vertex,
 };
 
 /// How far a hard edge can move, in physical px: the rasterizer snaps
@@ -358,13 +358,18 @@ fn rect_corners(x: f32, y: f32, w: f32, h: f32) -> [[f32; 2]; 4] {
     [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
 }
 
-/// An analytic record: chrome, a shadow, stripes or a stroke segment.
+/// An analytic record: chrome, a shadow, stripes, a stroke segment or an arc.
 pub(crate) fn analytic(target: &Target, record: &AnalyticInstance) -> PixelBox {
     let p = &record.payload;
     let (linear, translation) = (p[0], [p[1][0], p[1][1]]);
-    let rect = p[2];
+    // An arc's quad is its box (`p9`), padded as chrome's is.
+    let rect = if record.kind == ANALYTIC_KIND_ARC {
+        p[9]
+    } else {
+        p[2]
+    };
     debug_assert!(
-        record.kind <= ANALYTIC_KIND_SEGMENT,
+        record.kind <= ANALYTIC_KIND_ARC,
         "unknown analytic kind {}",
         record.kind
     );
@@ -385,7 +390,8 @@ pub(crate) fn analytic(target: &Target, record: &AnalyticInstance) -> PixelBox {
         .bound(target, HARD_EDGE),
         ANALYTIC_KIND_SEGMENT => segment_quad(p).bound(target, HARD_EDGE),
         // Chrome and stripes under a transform, or whose fields the reach
-        // above doesn't cover: the padded quad, 2 screen px per axis. An
+        // above doesn't cover, and every arc: the padded quad, 2 screen px
+        // per axis. An
         // untransformed record's quad pads only 1 logical px, so this is
         // larger than the GPU draws, never smaller.
         _ => {
@@ -417,7 +423,8 @@ pub(crate) fn analytic(target: &Target, record: &AnalyticInstance) -> PixelBox {
 /// against (6) or the reaches of a stroke segment (5). Everything else is
 /// colour, widths, patterns and phases, which draw differently without moving
 /// the box. Slot 5 is a chrome record's border colour, so it must not be
-/// compared for chrome: a filled rect has its own colour there.
+/// compared for chrome: a filled rect has its own colour there. An arc's box
+/// is its bounds (9).
 ///
 /// Keep this in step with [`analytic`] and [`segment_quad`]: a slot read there
 /// belongs here, and `records_with_the_same_box_inputs_have_the_same_box` is
@@ -426,6 +433,7 @@ fn analytic_box_slots(kind: u32) -> &'static [usize] {
     match kind {
         ANALYTIC_KIND_CHROME | ANALYTIC_KIND_STRIPES => &[0, 1, 2, 6, 8],
         ANALYTIC_KIND_SEGMENT => &[0, 1, 2, 5, 8],
+        ANALYTIC_KIND_ARC => &[0, 1, 8, 9],
         // A shadow, and a kind not known: a shadow reads the fewest slots, an
         // unknown one falls to the padded quad of chrome.
         ANALYTIC_KIND_SHADOW => &[0, 1, 2, 8],

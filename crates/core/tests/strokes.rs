@@ -11,13 +11,17 @@
 //! - a diagonal, turned or scaled line covers its area, with smooth edges;
 //! - caps reach past the ends as SVG's do;
 //! - dashes are solid with empty gaps, and run on round corners;
-//! - the clip cuts.
+//! - the clip cuts;
+//! - an arc (`DrawList::stroke_arc`) covers its annular wedge at every DPR and
+//!   under a transform, its caps reach past its ends, a whole turn is a ring,
+//!   and its dashes run along it from the end it was drawn from.
 //!
 //! GPU-only, like `widget_gallery` — run with:
 //! ```
 //! DISPLAY=:0 cargo test --test strokes -- --ignored
 //! ```
 
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use wgpu_gameui::layout::Rect;
 use wgpu_gameui::{Cap, DrawList, HeadlessGpu, Join, Stroke};
 
@@ -299,4 +303,192 @@ fn the_clip_cuts_a_stroke() {
     list.pop_clip();
     let alpha = capture(&mut gpu, &list);
     assert_eq!(alpha.painted().len(), 40);
+}
+
+/// The area of the band `radius ± width / 2` over `sweep` radians.
+fn wedge_area(radius: f32, width: f32, sweep: f32) -> f32 {
+    let (outer, inner) = (radius + width * 0.5, radius - width * 0.5);
+    0.5 * sweep * (outer * outer - inner * inner)
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_butt_arc_covers_its_wedge_at_every_dpr() {
+    let mut gpu = gpu();
+    // A quarter of the band 30..50 round (80, 60), starting part way round
+    // so no edge lies on the pixel grid.
+    let area = wedge_area(40.0, 20.0, FRAC_PI_2);
+    for scale in [1.0, 1.5, 2.0] {
+        let mut list = gpu.draw_list();
+        list.stroke_arc(
+            [80.0, 60.0],
+            40.0,
+            0.3,
+            FRAC_PI_2,
+            &Stroke::new(20.0),
+            WHITE,
+        );
+        let alpha = capture_at(&mut gpu, &list, scale);
+        let got = alpha.area() / (scale * scale);
+        assert!(
+            (got - area).abs() < 2.0,
+            "{scale}x: area {got}, want {area}"
+        );
+        let partial = alpha.values().filter(|&a| a > 0 && a < 255).count();
+        assert!(partial > 60, "{scale}x: edges should be smooth ({partial})");
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn an_arc_covers_the_same_wedge_turned_and_scaled() {
+    let mut gpu = gpu();
+    let area = wedge_area(40.0, 20.0, 1.2);
+    for scale in [1.0, 2.0] {
+        let mut list = gpu.draw_list();
+        list.push_transform();
+        list.translate(80.0, 60.0);
+        list.scale(scale, scale);
+        list.rotate(0.7);
+        list.stroke_arc(
+            [0.0, 0.0],
+            40.0 / scale,
+            -0.4,
+            1.2,
+            &Stroke::new(20.0 / scale),
+            WHITE,
+        );
+        list.pop_transform();
+        let alpha = capture(&mut gpu, &list);
+        assert!(
+            (alpha.area() - area).abs() < 2.0,
+            "scale {scale}: area {}, want {area}",
+            alpha.area()
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn arc_caps_reach_past_the_ends() {
+    let mut gpu = gpu();
+    // A quarter turn of radius 30, 6 px wide: butt 30·π/2·6, square 36 more,
+    // round a 3 px disc more.
+    let butt = 30.0 * FRAC_PI_2 * 6.0;
+    for (cap, area) in [
+        (Cap::Butt, butt),
+        (Cap::Square, butt + 36.0),
+        (Cap::Round, butt + PI * 9.0),
+    ] {
+        let mut list = gpu.draw_list();
+        list.stroke_arc(
+            [80.0, 60.0],
+            30.0,
+            0.5,
+            FRAC_PI_2,
+            &Stroke::new(6.0).cap(cap),
+            WHITE,
+        );
+        let alpha = capture(&mut gpu, &list);
+        assert!(
+            (alpha.area() - area).abs() < 1.5,
+            "{cap:?}: area {}, want {area}",
+            alpha.area()
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_whole_turn_is_a_ring_and_a_turned_outline_is_one() {
+    let mut gpu = gpu();
+    let area = wedge_area(30.0, 4.0, TAU);
+    let mut list = gpu.draw_list();
+    list.stroke_arc(
+        [80.0, 60.0],
+        30.0,
+        1.0,
+        TAU,
+        &Stroke::new(4.0).cap(Cap::Round),
+        WHITE,
+    );
+    let alpha = capture(&mut gpu, &list);
+    assert!(
+        (alpha.area() - area).abs() < 2.0,
+        "arc: area {}",
+        alpha.area()
+    );
+
+    // A circle outline under a rotation, which no ring instance can carry.
+    list.clear();
+    list.push_transform();
+    list.translate(80.0, 60.0);
+    list.rotate(0.3);
+    list.circle_outline((0.0, 0.0), 30.0, 4.0, WHITE);
+    list.pop_transform();
+    let alpha = capture(&mut gpu, &list);
+    assert!(
+        (alpha.area() - area).abs() < 2.0,
+        "outline: area {}",
+        alpha.area()
+    );
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn arc_dashes_run_along_it_from_where_it_was_drawn_from() {
+    let mut gpu = gpu();
+    // Half a turn of radius 30 (94.2 px along), 2 px wide, 5 on 5 off: nine
+    // whole dashes and 4.2 px of a tenth, as many as a straight line as long
+    // (turned, so its ends aren't snapped to the grid) draws. Each dash end
+    // covers a little more than its area, a line's too (the corners' ramps
+    // are their nearer edge's), so the arc is held to the line.
+    let dashes = Stroke::new(2.0).dashed(5.0, 5.0);
+    let mut list = gpu.draw_list();
+    list.stroke_arc([80.0, 60.0], 30.0, 0.0, PI, &dashes, WHITE);
+    let arc = capture(&mut gpu, &list).area();
+    list.clear();
+    list.push_transform();
+    list.translate(10.0, 30.0);
+    list.rotate(0.4);
+    list.stroke_line([0.0, 0.0], [30.0 * PI, 0.0], &dashes, WHITE);
+    list.pop_transform();
+    let line = capture(&mut gpu, &list).area();
+    let on = 9.0 * 5.0 + (30.0 * PI - 90.0);
+    assert!((arc - line).abs() < 1.0, "arc {arc}, line {line}");
+    assert!(
+        (arc - 2.0 * on).abs() < 4.0,
+        "arc {arc}, want about {}",
+        2.0 * on
+    );
+
+    // Drawn counter-clockwise from +x, one short dash sits at +x, above the
+    // centre line, and nothing at the far end.
+    list.clear();
+    list.stroke_arc(
+        [80.0, 60.0],
+        30.0,
+        0.0,
+        -FRAC_PI_2,
+        &Stroke::new(2.0).dashed(5.0, 1000.0),
+        WHITE,
+    );
+    let alpha = capture(&mut gpu, &list);
+    assert!((alpha.area() - 10.0).abs() < 1.0, "area {}", alpha.area());
+    assert!(alpha.at(109, 58) > 200, "the dash at the start");
+    assert_eq!(alpha.at(109, 61), 0, "nothing below the start");
+    assert_eq!(alpha.at(81, 30), 0, "nothing at the far end");
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_clip_cuts_an_arc() {
+    let mut gpu = gpu();
+    let mut list = gpu.draw_list();
+    // The right half of a whole ring, cut to x < 80.
+    list.push_clip(Rect::new(0.0, 0.0, 80.0, H as f32));
+    list.stroke_arc([80.0, 60.0], 30.0, -FRAC_PI_2, PI, &Stroke::new(4.0), WHITE);
+    list.pop_clip();
+    let alpha = capture(&mut gpu, &list);
+    assert!(alpha.area() < 4.0, "area {}", alpha.area());
 }

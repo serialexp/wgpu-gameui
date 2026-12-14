@@ -361,9 +361,11 @@ New benchmark scenarios proposed: see `bench/ui-compare/README.md` (scenarios se
 - [ ] **Decide whether rotated `quad()` and circles should go SDF too.**
       Rotated chrome, rounded rects and outlines are now one SDF instance
       (smooth edges). `DrawList::quad` still falls back to hard-edged soup
-      triangles under rotation/scale, and `circle`/`circle_outline` fall back
-      to a triangle fan (circles only care about scale, since rotation
-      doesn't change them). Trade-off for quads: SDF edges are anti-aliased,
+      triangles under rotation/scale, and `circle` falls back to a triangle
+      fan (circles only care about scale, since rotation doesn't change
+      them). `circle_outline` no longer does: under a transform it is a
+      closed analytic arc (sdf-lines Phase 4, 2026-12-14); a filled circle
+      could become an arc as wide as its diameter the same way. Trade-off for quads: SDF edges are anti-aliased,
       so two rotated quads that share an edge would show a faint seam, while
       soup quads meet exactly. Circles would need the instance to carry a
       scale (or the full affine) instead of a post-transform centre.
@@ -719,11 +721,18 @@ harden those foundations rather than create parallel replacements.
   only shares pixels out with its two neighbours, so a translucent line that
   folds back over itself (a dense chart line) is slightly darker along the
   fold. See the known limitation in `docs/design/sdf-lines.md`.
-- [ ] **Arcs (sdf-lines Phase 4).** `stroked_arc` and transformed
-  `circle_outline` still tessellate; waiting on that doc's open question 6
-  (a ring with start and end angles, or an analytic arc kind with the full
-  affine, which could take circles in too; see "Rotated quads and circles
-  still tessellate" above).
+- [ ] **P3 — Where two edge ramps meet, a pixel overcovers.** `sdf_max`
+  takes the nearer edge's distance, so a pixel at a dash end's corner (or a
+  butt end's, or chrome's square corner) gets the smaller of two coverages
+  instead of the area both edges cut: a 5 × 2 px dash covers 10.2-10.4 px².
+  Chromium's area coverage would be closer to the product for axis-aligned
+  edges. Measure against `fixtures/browser/sdf-lines/` (dash cases) before
+  changing it, since every SDF shape shares the ramp. Found with the arc
+  tests, which hold dashed arcs to a straight line's area for this reason.
+- [ ] **P3 — Chromium captures for arcs.** `tests/strokes.rs` checks arcs
+  against exact geometry; `fixtures/browser/sdf-lines/capture.mjs` needs Node
+  and Playwright, which weren't installed on 2026-12-14. Add SVG `<path>` arc
+  cases (butt/round/square caps, dashed, a wedge) to `cases.json` and capture.
 
 ## Learned from gpui (compared with ~/Projects/gpuix, 2026-10-08)
 

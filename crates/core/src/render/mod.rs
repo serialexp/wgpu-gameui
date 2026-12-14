@@ -45,6 +45,8 @@ mod msdf_atlas;
 #[cfg(feature = "phosphor-icons")]
 mod phosphor;
 mod place_draws;
+#[cfg(test)]
+mod shader_validation;
 mod text_contrast;
 pub(crate) mod textures;
 mod ui_renderer;

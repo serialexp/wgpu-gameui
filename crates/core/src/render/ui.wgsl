@@ -140,7 +140,7 @@ fn vs_analytic(in: AnalyticVsIn) -> AnalyticVsOut {
         local = a + along * uv.x + across * uv.y;
         out.local = uv;
     } else if (in.kind != 1u) {
-        // Chrome and stripes. The edge's anti-aliasing ramp reaches up to
+        // Chrome, stripes and arcs (whose box is `p9`). The edge's anti-aliasing ramp reaches up to
         // ~0.6px past the rect (`CHROME_REACH` in draw_box.rs), so pad the
         // quad or the outer half of that ramp is never rasterized: a
         // fractional edge then loses its outside pixel. Draw ordering takes
@@ -149,13 +149,14 @@ fn vs_analytic(in: AnalyticVsIn) -> AnalyticVsOut {
         // out empty and are discarded); under rotation/scale, 2 screen px
         // converted to local units per axis. `local` is from the rect's
         // top-left corner.
+        let rect = select(in.p2, in.p9, in.kind == 4u);
         var pad = vec2<f32>(1.0);
         if (any(in.p0 != vec4<f32>(1.0, 0.0, 0.0, 1.0))) {
             let axis_scale = vec2<f32>(length(in.p0.xz), length(in.p0.yw));
             pad = vec2<f32>(2.0) / max(axis_scale, vec2<f32>(1e-4));
         }
-        let cell = in.corner * (in.p2.zw + 2.0 * pad) - pad;
-        local = in.p2.xy + cell;
+        let cell = in.corner * (rect.zw + 2.0 * pad) - pad;
+        local = rect.xy + cell;
         out.local = cell;
     } else {
         local = in.p2.xy + in.corner * in.p2.zw;
@@ -698,37 +699,148 @@ fn shade_segment(in: AnalyticVsOut) -> vec4<f32> {
         var bevel = vec3<f32>(0.0);
         if (end > 4.5) { bevel = bevel_of(e, normalize(in.p4.zw - b), e, n, 1.0); }
         sdf = segment_end_sdf(end, vec2<f32>(uv.x - seg_len, uv.y), half, bevel);
+    } else if (!dashed) {
+        // Inside, a butt or square end still owes the pixels just within it
+        // the inner half of its edge's ramp (a round cap's edge is the band's).
+        let near_start = uv.x < 0.5 * seg_len;
+        let style = select(end, start, near_start);
+        if (style < 1.5) {
+            let past = select(uv.x - seg_len, -uv.x, near_start);
+            sdf = segment_end_sdf(style, vec2<f32>(past, uv.y), half, vec3<f32>(0.0));
+        }
     }
-    let solid = stroke_coverage(sdf, pixel_x, pixel_y);
-    var coverage = solid;
+    var coverage = stroke_coverage(sdf, pixel_x, pixel_y);
     if (dashed) {
         // How far along the stroke the pixel is. Past a corner both segments
         // hold the corner's position, so the pattern meets itself there.
         var along = uv.x;
         if (start > 2.5) { along = max(along, 0.0); }
         if (end > 2.5) { along = min(along, seg_len); }
-        let s = in.p7.x + along;
-        let d = dash_distance(s, on, period, in.p6.z, in.p6.w, in.p7.z < 0.5);
-        let cap = in.p7.y;
-        var dash_sdf: vec3<f32>;
-        var cap_reach = 0.0;
-        if (cap < 1.5) {
-            cap_reach = select(0.0, half, cap > 0.5);
-            dash_sdf = sdf_max(sdf, vec3<f32>(d - cap_reach, 1.0, 0.0), true);
-        } else {
-            cap_reach = half;
-            dash_sdf = sdf;
-            if (d > 0.0) {
-                let q = vec2<f32>(d, max(sdf.x + half, 0.0));
-                let l = max(length(q), 1e-6);
-                dash_sdf = vec3<f32>(l - half, q / l);
-            }
+        coverage = dashed_coverage(sdf, in.p7.x + along, half, pixel_x, pixel_y,
+                                   in.p6, in.p7.y, in.p7.z < 0.5);
+    }
+    let alpha = coverage * in.p3.a;
+    if (alpha <= 0.0) { discard; }
+    return vec4<f32>(in.p3.rgb, alpha);
+}
+
+// Coverage of a pixel by a dashed stroke: `sdf` is the solid stroke's
+// distance in a frame whose x runs along the stroke (and `pixel_x`/`pixel_y`
+// the screen pixel in that frame), `s` how far along the stroke the pixel is.
+// `dash` is `[on, off, offset, length]`, `cap` the dash ends' `CAP_*` code.
+fn dashed_coverage(sdf: vec3<f32>, s: f32, half: f32, pixel_x: vec2<f32>,
+                   pixel_y: vec2<f32>, dash: vec4<f32>, cap: f32, open: bool) -> f32 {
+    let on = dash.x;
+    let period = on + dash.y;
+    let d = dash_distance(s, on, period, dash.z, dash.w, open);
+    var dash_sdf: vec3<f32>;
+    var cap_reach = 0.0;
+    if (cap < 1.5) {
+        cap_reach = select(0.0, half, cap > 0.5);
+        dash_sdf = sdf_max(sdf, vec3<f32>(d - cap_reach, 1.0, 0.0), true);
+    } else {
+        cap_reach = half;
+        dash_sdf = sdf;
+        if (d > 0.0) {
+            let q = vec2<f32>(d, max(sdf.x + half, 0.0));
+            let l = max(length(q), 1e-6);
+            dash_sdf = vec3<f32>(l - half, q / l);
         }
-        // Dashes too close together to tell apart fade to their average.
-        let footprint = abs(pixel_x.x) + abs(pixel_y.x);
-        let duty = clamp((on + 2.0 * cap_reach) / period, 0.0, 1.0);
-        coverage = mix(stroke_coverage(dash_sdf, pixel_x, pixel_y), solid * duty,
-                       smoothstep(0.5 * period, period, footprint));
+    }
+    // Dashes too close together to tell apart fade to their average.
+    let footprint = abs(pixel_x.x) + abs(pixel_y.x);
+    let duty = clamp((on + 2.0 * cap_reach) / period, 0.0, 1.0);
+    return mix(stroke_coverage(dash_sdf, pixel_x, pixel_y),
+               stroke_coverage(sdf, pixel_x, pixel_y) * duty,
+               smoothstep(0.5 * period, period, footprint));
+}
+
+// A stroked arc (`ArcInstance` in stroke.rs): `p2` = (centre, radius),
+// `p4.xy` = (start, sweep) in radians from +x turning clockwise on screen,
+// `p5.xy` the end styles, `p6` the dash, `p7` = (0, dash cap, closed,
+// reversed), `p1.w` the half width. An open end is measured from its end
+// point in the frame (leaving the arc, outwards), whose `q.x = 0` is exactly
+// the end's ray from the centre: past it the cap is drawn as a segment's,
+// and short of it a butt or square end still cuts the band. A solid arc is
+// shaded in local space (gradients as local vectors); a dashed one in the
+// polar frame (along the centre line, across it), as its dashes need.
+fn shade_arc(in: AnalyticVsOut) -> vec4<f32> {
+    if (in.p1.z > 0.5 && outside_clip(in.world, in.p8)) { discard; }
+    let scale = uniforms.view.z;
+    let world = uniforms.view.xy + in.clip_position.xy * scale;
+    let m = in.p0;
+    let inv = vec4<f32>(m.w, -m.y, -m.z, m.x) / (m.x * m.w - m.y * m.z);
+    let rel_world = world - in.p1.xy;
+    let p = vec2<f32>(inv.x * rel_world.x + inv.y * rel_world.y,
+                      inv.z * rel_world.x + inv.w * rel_world.y);
+    let screen_x = vec2<f32>(inv.x, inv.z) * scale;
+    let screen_y = vec2<f32>(inv.y, inv.w) * scale;
+
+    let tau = 6.283185307179586;
+    let centre = in.p2.xy;
+    let radius = in.p2.z;
+    let half = in.p1.w;
+    let start = in.p4.x;
+    let sweep = in.p4.y;
+    let closed = in.p7.z > 0.5;
+    let dashed = in.p6.x + in.p6.y > 0.0;
+
+    let rel = p - centre;
+    let r = max(length(rel), 1e-6);
+    let radial = rel / r;
+    var turn = atan2(rel.y, rel.x) - start;
+    turn = turn - floor(turn / tau) * tau;
+
+    let inside = closed || turn <= sweep;
+    // The end that matters: inside the turn the nearer along it, past the
+    // turn the nearer across the gap.
+    let past_end = (turn - sweep) < 0.5 * (tau - sweep);
+    let late = turn > 0.5 * sweep;
+    let at_end = select(past_end, late, inside);
+    let angle = select(start, start + sweep, at_end);
+    let normal = vec2<f32>(cos(angle), sin(angle));
+    // The direction leaving the arc at that end.
+    let tangent = select(vec2<f32>(normal.y, -normal.x), vec2<f32>(-normal.y, normal.x), at_end);
+    let q = vec2<f32>(dot(rel - normal * radius, tangent), dot(rel, normal) - radius);
+    let style = select(in.p5.x, in.p5.y, at_end);
+
+    var coverage: f32;
+    if (!dashed) {
+        var sdf: vec3<f32>;
+        if (inside) {
+            sdf = vec3<f32>(abs(r - radius) - half, radial);
+            if (!closed && style < 1.5) {
+                let reach = select(0.0, half, style > 0.5);
+                sdf = sdf_max(sdf, vec3<f32>(q.x - reach, tangent), false);
+            }
+        } else {
+            let cap = segment_end_sdf(style, q, half, vec3<f32>(0.0));
+            sdf = vec3<f32>(cap.x, cap.y * tangent + cap.z * normal);
+        }
+        coverage = stroke_coverage(sdf, screen_x, screen_y);
+    } else {
+        var sdf: vec3<f32>;
+        var along: f32;
+        var frame_along: vec2<f32>;
+        var frame_across: vec2<f32>;
+        if (inside) {
+            // Arc length along the centre line grows R/r times as fast as
+            // the pixel moves along its own circle.
+            frame_along = vec2<f32>(-radial.y, radial.x) * (radius / r);
+            frame_across = radial;
+            along = turn * radius;
+            sdf = vec3<f32>(abs(r - radius) - half, 0.0, 1.0);
+        } else {
+            // Past an open end the dashes draw the caps.
+            frame_along = tangent;
+            frame_across = normal;
+            along = select(-q.x, sweep * radius + q.x, at_end);
+            sdf = vec3<f32>(abs(q.y) - half, 0.0, 1.0);
+        }
+        let pixel_x = vec2<f32>(dot(screen_x, frame_along), dot(screen_x, frame_across));
+        let pixel_y = vec2<f32>(dot(screen_y, frame_along), dot(screen_y, frame_across));
+        let s = select(along, in.p6.w - along, in.p7.w > 0.5);
+        coverage = dashed_coverage(sdf, s, half, pixel_x, pixel_y, in.p6, in.p7.y, !closed);
     }
     let alpha = coverage * in.p3.a;
     if (alpha <= 0.0) { discard; }
@@ -742,6 +854,7 @@ fn fs_analytic(in: AnalyticVsOut) -> @location(0) vec4<f32> {
     if (in.kind == 0u) { return shade_chrome(in); }
     if (in.kind == 2u) { return shade_stripes(in); }
     if (in.kind == 3u) { return shade_segment(in); }
+    if (in.kind == 4u) { return shade_arc(in); }
     return shade_shadow(in);
 }
 

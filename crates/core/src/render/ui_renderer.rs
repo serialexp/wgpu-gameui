@@ -521,6 +521,8 @@ pub struct RenderStats {
     pub stripe_instances: usize,
     /// Analytic stroke segment instances submitted (lines and polylines).
     pub segment_instances: usize,
+    /// Analytic stroked arc instances submitted (wedges, gauges).
+    pub arc_instances: usize,
     /// Render passes opened: one per draw list with a paint stream, and on
     /// lists filled through the public arrays without one, one per family
     /// drawn (per texture for sprites and nine-slices).
@@ -2111,6 +2113,7 @@ impl UiRenderer {
         self.frame_stats.shadow_instances += draw_list.shadow_instance_count();
         self.frame_stats.stripe_instances += draw_list.stripe_instance_count();
         self.frame_stats.segment_instances += draw_list.segment_instance_count();
+        self.frame_stats.arc_instances += draw_list.arc_instance_count();
         self.frame_stats.paint_runs += draw_list.paint_commands().len();
 
         if draw_list.paint_cmds.is_empty() {

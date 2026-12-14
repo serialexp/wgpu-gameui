@@ -10,12 +10,13 @@ use crate::render::SpriteId;
 use crate::render::{IconGlyph, PhosphorIcon};
 use crate::shadow::{BoxShadow, CornerRadii, ShadowInstance};
 use crate::text::{FontHandle, FontSystemHandle, FontVMetrics, TextBlock, TextMeasurer, Underline};
-use crate::widgets::stroke::{self, SegmentInstance, Stroke};
+use crate::widgets::stroke::{self, ArcInstance, SegmentInstance, Stroke};
 
 pub(crate) const ANALYTIC_KIND_CHROME: u32 = 0;
 pub(crate) const ANALYTIC_KIND_SHADOW: u32 = 1;
 pub(crate) const ANALYTIC_KIND_STRIPES: u32 = 2;
 pub(crate) const ANALYTIC_KIND_SEGMENT: u32 = 3;
+pub(crate) const ANALYTIC_KIND_ARC: u32 = 4;
 
 /// Monotonic source of per-`DrawList` identity. Each `DrawList` gets a unique,
 /// never-reused id at construction so the renderer can detect the "freshly
@@ -287,6 +288,25 @@ impl AnalyticInstance {
         }
     }
 
+    fn arc(value: ArcInstance) -> Self {
+        Self {
+            payload: [
+                value.linear,
+                value.translation,
+                value.circle,
+                value.color,
+                value.angles,
+                value.styles,
+                value.dash,
+                value.phase,
+                value.clip,
+                value.bounds,
+            ],
+            kind: ANALYTIC_KIND_ARC,
+            padding: [0; 3],
+        }
+    }
+
     /// Decode this record as chrome, or return `None` for another kind.
     pub fn as_chrome(&self) -> Option<ChromeInstance> {
         (self.kind == ANALYTIC_KIND_CHROME).then(|| ChromeInstance {
@@ -345,6 +365,22 @@ impl AnalyticInstance {
             dash: self.payload[6],
             phase: self.payload[7],
             clip: self.payload[8],
+        })
+    }
+
+    /// Decode this record as a stroked arc, or return `None` for another kind.
+    pub fn as_arc(&self) -> Option<ArcInstance> {
+        (self.kind == ANALYTIC_KIND_ARC).then(|| ArcInstance {
+            linear: self.payload[0],
+            translation: self.payload[1],
+            circle: self.payload[2],
+            color: self.payload[3],
+            angles: self.payload[4],
+            styles: self.payload[5],
+            dash: self.payload[6],
+            phase: self.payload[7],
+            clip: self.payload[8],
+            bounds: self.payload[9],
         })
     }
 }
@@ -479,6 +515,8 @@ pub struct PrimCounts {
     pub stripe_instances: usize,
     /// Stroke segments ([`DrawList::segment_instances`]).
     pub segment_instances: usize,
+    /// Stroked arcs ([`DrawList::arc_instances`]).
+    pub arc_instances: usize,
     /// Primitives silently dropped by a non-positive size/radius/thickness
     /// guard. These leave **no trace in any buffer**, so this counter is the
     /// only evidence that an element collapsed — see
@@ -505,6 +543,7 @@ impl PrimCounts {
             + self.shadow_instances
             + self.stripe_instances
             + self.segment_instances
+            + self.arc_instances
     }
 
     /// Element-wise `self - earlier`, saturating at zero. Use this to turn a
@@ -533,6 +572,7 @@ impl PrimCounts {
             segment_instances: self
                 .segment_instances
                 .saturating_sub(earlier.segment_instances),
+            arc_instances: self.arc_instances.saturating_sub(earlier.arc_instances),
             dropped_degenerate: self
                 .dropped_degenerate
                 .saturating_sub(earlier.dropped_degenerate),
@@ -622,6 +662,7 @@ pub struct DrawList {
     analytic_shadow_count: usize,
     analytic_stripe_count: usize,
     analytic_segment_count: usize,
+    analytic_arc_count: usize,
     /// A stroke's cleaned-up points while it is cut into segments; kept so
     /// strokes allocate nothing once warmed up.
     stroke_points: Vec<[f32; 2]>,
@@ -692,6 +733,7 @@ impl Default for DrawList {
             analytic_shadow_count: 0,
             analytic_stripe_count: 0,
             analytic_segment_count: 0,
+            analytic_arc_count: 0,
             stroke_points: Vec::new(),
             circle_instances: Vec::new(),
             paint_cmds: Vec::new(),
@@ -750,6 +792,7 @@ impl DrawList {
             analytic_shadow_count: 0,
             analytic_stripe_count: 0,
             analytic_segment_count: 0,
+            analytic_arc_count: 0,
             stroke_points: Vec::new(),
             circle_instances: Vec::new(),
             paint_cmds: Vec::new(),
@@ -801,6 +844,7 @@ impl DrawList {
         self.analytic_shadow_count = 0;
         self.analytic_stripe_count = 0;
         self.analytic_segment_count = 0;
+        self.analytic_arc_count = 0;
         self.circle_instances.clear();
         self.paint_cmds.clear();
         self.soup_committed_indices = 0;
@@ -862,6 +906,7 @@ impl DrawList {
         self.analytic_shadow_count += other.analytic_shadow_count;
         self.analytic_stripe_count += other.analytic_stripe_count;
         self.analytic_segment_count += other.analytic_segment_count;
+        self.analytic_arc_count += other.analytic_arc_count;
         self.circle_instances
             .extend_from_slice(&other.circle_instances);
         self.nine_slices.extend_from_slice(&other.nine_slices);
@@ -1127,6 +1172,7 @@ impl DrawList {
             ANALYTIC_KIND_SHADOW => self.analytic_shadow_count += 1,
             ANALYTIC_KIND_STRIPES => self.analytic_stripe_count += 1,
             ANALYTIC_KIND_SEGMENT => self.analytic_segment_count += 1,
+            ANALYTIC_KIND_ARC => self.analytic_arc_count += 1,
             kind => unreachable!("unknown analytic kind {kind}"),
         }
         self.analytic_instances.push(record);
@@ -1446,6 +1492,7 @@ impl DrawList {
             shadow_instances: self.analytic_shadow_count,
             stripe_instances: self.analytic_stripe_count,
             segment_instances: self.analytic_segment_count,
+            arc_instances: self.analytic_arc_count,
             dropped_degenerate: self.dropped_degenerate as usize,
         }
     }
@@ -2010,6 +2057,51 @@ impl DrawList {
         self.flush_soup();
         self.push_paint_cmd(PaintCmd::Analytic {
             instances: first as u32..end as u32,
+        });
+    }
+
+    /// An arc of the circle at `center` with `radius`, drawn with `stroke`
+    /// (its width centred on the circle, its caps at the two ends, its dashes
+    /// along the arc). Angles are radians from +x, turning clockwise on
+    /// screen: the arc runs `sweep` from `start`, a negative `sweep` turning
+    /// the other way and a whole turn or more drawing a ring with no ends.
+    /// One analytic record however long the arc, smooth under any transform;
+    /// a butt-capped arc as wide as a band is an annular wedge. A bad radius,
+    /// width, angle or transform counts as
+    /// [`dropped_degenerate`](Self::dropped_degenerate).
+    pub fn stroke_arc(
+        &mut self,
+        center: [f32; 2],
+        radius: f32,
+        start: f32,
+        sweep: f32,
+        stroke: &Stroke,
+        color: [f32; 4],
+    ) {
+        let paint = stroke::Paint {
+            transform: self.current_transform(),
+            color: self.apply_tint(color),
+            clip: self.current_clip().map(|c| [c.x, c.y, c.width, c.height]),
+        };
+        let spec = stroke::ArcSpec {
+            center,
+            radius,
+            start,
+            sweep,
+        };
+        let arc = match stroke::build_arc(spec, stroke, paint) {
+            Ok(arc) => arc,
+            Err(stroke::Skip::Degenerate) => {
+                self.dropped_degenerate += 1;
+                return;
+            }
+            Err(stroke::Skip::Invisible) => return,
+        };
+        self.flush_soup();
+        let first = self.analytic_instances.len() as u32;
+        self.push_analytic_record(AnalyticInstance::arc(arc));
+        self.push_paint_cmd(PaintCmd::Analytic {
+            instances: first..first + 1,
         });
     }
 
@@ -2847,6 +2939,18 @@ impl DrawList {
             .filter_map(AnalyticInstance::as_segment)
     }
 
+    /// Number of stroked arc records in the heterogeneous analytic stream.
+    pub fn arc_instance_count(&self) -> usize {
+        self.analytic_arc_count
+    }
+
+    /// Iterate stroked arc payloads in paint order.
+    pub fn arc_instances(&self) -> impl Iterator<Item = ArcInstance> + '_ {
+        self.analytic_instances
+            .iter()
+            .filter_map(AnalyticInstance::as_arc)
+    }
+
     /// Index range for soup not yet represented by an explicit command.
     ///
     /// The renderer submits this once after the command stream. Keeping the
@@ -2911,36 +3015,6 @@ impl DrawList {
         }
     }
 
-    /// Emit a thick arc band between `inner` and `outer` radius from
-    /// `start_angle` to `end_angle` as a strip of `segments` quads (two
-    /// triangles each).
-    #[allow(clippy::too_many_arguments)]
-    fn stroked_arc(
-        &mut self,
-        center: (f32, f32),
-        inner: f32,
-        outer: f32,
-        start_angle: f32,
-        end_angle: f32,
-        segments: usize,
-        color: [f32; 4],
-    ) {
-        for i in 0..segments {
-            let t0 = i as f32 / segments as f32;
-            let t1 = (i + 1) as f32 / segments as f32;
-            let a0 = start_angle + (end_angle - start_angle) * t0;
-            let a1 = start_angle + (end_angle - start_angle) * t1;
-            let (c0, s0) = (a0.cos(), a0.sin());
-            let (c1, s1) = (a1.cos(), a1.sin());
-            let i0 = (center.0 + c0 * inner, center.1 + s0 * inner);
-            let o0 = (center.0 + c0 * outer, center.1 + s0 * outer);
-            let i1 = (center.0 + c1 * inner, center.1 + s1 * inner);
-            let o1 = (center.0 + c1 * outer, center.1 + s1 * outer);
-            self.triangle(i0, o0, o1, color);
-            self.triangle(i0, o1, i1, color);
-        }
-    }
-
     /// Number of segments to approximate a circle of the given radius — enough
     /// for the curve to read as smooth without exploding vertex counts.
     fn circle_segments(radius: f32) -> usize {
@@ -2985,23 +3059,18 @@ impl DrawList {
             self.dropped_degenerate += 1;
             return;
         }
-        // Fast path: one SDF ring instance instead of a stroked-arc band.
-        // Falls back to the band tessellation under rotation/scale.
+        // One SDF ring instance; under rotation or scale, a closed analytic
+        // arc, which carries the full transform.
         if self.current_transform().is_translate_only() {
             self.push_circle_instance(center, radius, thickness, color);
             return;
         }
-        let half = thickness * 0.5;
-        let inner = (radius - half).max(0.0);
-        let outer = radius + half;
-        let segs = Self::circle_segments(outer);
-        self.stroked_arc(
-            center,
-            inner,
-            outer,
+        self.stroke_arc(
+            [center.0, center.1],
+            radius,
             0.0,
             std::f32::consts::TAU,
-            segs,
+            &Stroke::new(thickness),
             color,
         );
     }
@@ -3582,6 +3651,17 @@ impl Placement {
                     move_translation(p);
                 }
             }
+            ANALYTIC_KIND_ARC => {
+                // Translate-only arcs carry their centre and box in world space.
+                if translate_only {
+                    for slot in [2, 9] {
+                        p[slot][0] += self.dx;
+                        p[slot][1] += self.dy;
+                    }
+                } else {
+                    move_translation(p);
+                }
+            }
             kind => unreachable!("unknown analytic kind {kind}"),
         }
         Some(record)
@@ -3854,16 +3934,19 @@ mod tests {
         list.rotate(std::f32::consts::FRAC_PI_4);
         let (r, t) = (20.0, 4.0);
         list.circle_outline((0.0, 0.0), r, t, [1.0; 4]);
-        // Vertices sit on the inner or outer ring: distance in [r - t/2, r + t/2].
+        // One closed analytic ring carrying the rotation, no tessellation.
         assert!(list.circle_instances.is_empty());
-        let lo = r - t * 0.5 - 1e-3;
-        let hi = r + t * 0.5 + 1e-3;
-        for v in &list.vertices {
-            let d = (v.position[0] * v.position[0] + v.position[1] * v.position[1]).sqrt();
-            assert!(
-                d >= lo && d <= hi,
-                "vertex dist {d} outside band [{lo},{hi}]"
-            );
+        assert!(list.vertices.is_empty());
+        let arcs: Vec<_> = list.arc_instances().collect();
+        assert_eq!(arcs.len(), 1);
+        let arc = arcs[0];
+        assert_eq!(arc.circle, [0.0, 0.0, r, 0.0]);
+        assert_eq!(arc.translation[3], t * 0.5);
+        assert_eq!(arc.phase[2], 1.0, "a whole turn is closed");
+        let rot = Affine2::rotation(std::f32::consts::FRAC_PI_4);
+        let expected = [rot.a, rot.b, rot.c, rot.d];
+        for (got, want) in arc.linear.iter().zip(expected) {
+            assert!((got - want).abs() < 1e-6, "{:?}", arc.linear);
         }
     }
 

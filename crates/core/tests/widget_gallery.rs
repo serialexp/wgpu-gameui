@@ -63,6 +63,8 @@ use wgpu_gameui::{
 use wgpu_gameui::{
     BarOverlay, LineChart, LineSeries, SCATTER_HEIGHT, ScatterPlot, ScatterPoint, nice_max,
 };
+#[cfg(feature = "phosphor-icons")]
+use wgpu_gameui::{Cap as StrokeCap, Stroke};
 use wgpu_gameui::{
     Clock, FavouriteFolder, FileDialog, FileDialogMode, FileDialogState, FileEntry, FilePlace,
     FileSource, FileView, FilterChip, Listing,
@@ -73,7 +75,6 @@ use wgpu_gameui::{
     PROPERTY_GROUP_HEADER_HEIGHT, PROPERTY_ROW_GAP, PROPERTY_ROW_HEIGHT, PropertyGroup,
     PropertyRow, PropertyScrub, PropertyStack,
 };
-#[cfg(feature = "phosphor-icons")]
 use wgpu_gameui::{Icon, PhosphorIcon};
 #[cfg(feature = "phosphor-icons")]
 use wgpu_gameui::{Interp, KeyRef, Keyframe, Marker, Timeline, TimelineState, Track};
@@ -4096,6 +4097,68 @@ fn render_gallery(
             3.0,
             [0.70, 0.30, 0.40, 1.0],
         );
+
+        // Arcs are one analytic record each: a butt-capped arc as wide as a
+        // band is an annular wedge, so five of them with gaps are a radial
+        // menu's ring, the hovered one in its own colour.
+        let r = flow.cell(list, "Arc (wedges)", 64.0, 64.0);
+        let centre = [r.x + r.width / 2.0, r.y + r.height / 2.0];
+        let step = std::f32::consts::TAU / 5.0;
+        for i in 0..5 {
+            let colour = if i == 1 {
+                [0.95, 0.65, 0.25, 1.0]
+            } else {
+                [0.25, 0.30, 0.40, 1.0]
+            };
+            let start = -std::f32::consts::FRAC_PI_2 - step / 2.0 + i as f32 * step;
+            list.stroke_arc(
+                centre,
+                22.0,
+                start + 0.04,
+                step - 0.08,
+                &Stroke::new(18.0),
+                colour,
+            );
+        }
+
+        // A gauge: a dashed track under a round-capped value arc, drawn
+        // counter-clockwise from the right.
+        let r = flow.cell(list, "Arc (gauge)", 64.0, 64.0);
+        let centre = [r.x + r.width / 2.0, r.y + r.height / 2.0];
+        let track = Stroke::new(2.0).dashed(3.0, 3.0);
+        list.stroke_arc(
+            centre,
+            26.0,
+            0.75 * std::f32::consts::PI,
+            1.5 * std::f32::consts::PI,
+            &track,
+            [0.45, 0.5, 0.6, 1.0],
+        );
+        list.stroke_arc(
+            centre,
+            20.0,
+            2.25 * std::f32::consts::PI,
+            -1.0 * std::f32::consts::PI,
+            &Stroke::new(6.0).cap(StrokeCap::Round),
+            [0.30, 0.70, 0.40, 1.0],
+        );
+
+        // Under a rotation and a non-uniform scale the record keeps the whole
+        // transform: an elliptical arc, still smooth.
+        let r = flow.cell(list, "Arc (transformed)", 90.0, 56.0);
+        list.push_transform();
+        list.translate(r.x + r.width / 2.0, r.y + r.height / 2.0);
+        list.rotate(0.3);
+        list.scale(1.6, 1.0);
+        list.stroke_arc(
+            [0.0, 0.0],
+            20.0,
+            -2.5,
+            3.6,
+            &Stroke::new(5.0).cap(StrokeCap::Square),
+            [0.55, 0.75, 0.95, 1.0],
+        );
+        list.pop_transform();
 
         // Rect outline routes through the SDF chrome instance (transparent fill,
         // border-only band) when translate-only.

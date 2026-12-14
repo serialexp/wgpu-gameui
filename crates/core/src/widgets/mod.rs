@@ -152,7 +152,8 @@ pub use drag_list::{DRAG_ROW_HEIGHT, DragItem, DragList, DragListOutput, DragLis
 #[cfg(feature = "phosphor-icons")]
 pub use draw_list::IconMsdf;
 pub(crate) use draw_list::{
-    ANALYTIC_KIND_CHROME, ANALYTIC_KIND_SEGMENT, ANALYTIC_KIND_SHADOW, ANALYTIC_KIND_STRIPES,
+    ANALYTIC_KIND_ARC, ANALYTIC_KIND_CHROME, ANALYTIC_KIND_SEGMENT, ANALYTIC_KIND_SHADOW,
+    ANALYTIC_KIND_STRIPES,
 };
 pub use draw_list::{
     AnalyticInstance, ChromeInstance, CircleInstance, DebugScope, DrawList, IconDraw,
@@ -272,7 +273,7 @@ pub use status_icon::{STATUS_ICON_INLINE_SIZE, STATUS_ICON_SIZE, StatusIcon};
 pub use status_zones::{
     StatusBarOutput, StatusPart, StatusToggle, StatusZone, ZoneAnchor, ZoneSide, ZonedStatusBar,
 };
-pub use stroke::{Cap, Dash, Join, SegmentInstance, Stroke};
+pub use stroke::{ArcInstance, Cap, Dash, Join, SegmentInstance, Stroke};
 pub use table::{Align, ColumnWidth, Table, TableCell, TableColumn, TableOutput};
 pub use tabs::{Tabs, TabsOutput};
 pub use tag_input::{TagInput, TagOutput};
