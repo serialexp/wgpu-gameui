@@ -497,6 +497,7 @@ fn overlay_chrome(chrome: &mut ChromeTheme, accent: &Accent) {
     list.selected_shade.color = black(0.25);
     list.selected_ink = INK_MAX;
     list.selected_sub_ink = INK_2;
+    list.selected_status_ink = INK_2;
     let toolbar = &mut chrome.toolbar;
     toolbar.tool_latched.background = Background::LinearGradient {
         start: white(0.07),

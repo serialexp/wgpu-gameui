@@ -23,6 +23,8 @@ pub const GROUP_HEADER_HEIGHT: f32 = 23.0;
 pub const GROUP_ITEM_HEIGHT: f32 = 37.0;
 /// Height of a "more" row, including the rule under it.
 pub const GROUP_MORE_HEIGHT: f32 = 23.0;
+/// Height of a line, including the rule under it.
+pub const GROUP_LINE_HEIGHT: f32 = 20.0;
 /// How far each nesting depth moves a row's content right.
 pub const GROUP_DEPTH_INDENT: f32 = 11.0;
 
@@ -55,6 +57,14 @@ const KEY_OVERHANG: f32 = 3.0;
 const RAIL_GAP: f32 = 2.0;
 /// Width of a "more" row's leading `…` column.
 const MORE_MARK_W: f32 = 6.0;
+/// A line's left padding at depth 0, and the gap between its parts.
+const LINE_PAD_LEFT: f32 = 15.0;
+const LINE_GAP: f32 = 6.0;
+/// A line's rail column: its width, and where in it the rail runs.
+const LINE_RAIL_W: f32 = 12.0;
+const LINE_RAIL_X: f32 = 4.0;
+/// Width of a line's glyph column.
+const LINE_GLYPH_W: f32 = 9.0;
 /// The carve under header names (`--carve`).
 const CARVE_ALPHA: u8 = 128;
 /// A header's asking count: its dot, the dot's glow, and the gap to the
@@ -72,6 +82,8 @@ pub enum GroupRowKind {
     Item,
     /// A "… N older" row.
     More,
+    /// A thin line under an item.
+    Line,
 }
 
 impl GroupRowKind {
@@ -81,7 +93,13 @@ impl GroupRowKind {
             GroupRowKind::Header => GROUP_HEADER_HEIGHT,
             GroupRowKind::Item => GROUP_ITEM_HEIGHT,
             GroupRowKind::More => GROUP_MORE_HEIGHT,
+            GroupRowKind::Line => GROUP_LINE_HEIGHT,
         }
+    }
+
+    /// Whether a row of this kind can be selected: an item or a line.
+    pub const fn selectable(self) -> bool {
+        matches!(self, GroupRowKind::Item | GroupRowKind::Line)
     }
 }
 
@@ -177,6 +195,9 @@ pub struct GroupHeader<'a> {
     /// How many of the group's items ask the user something ("2"), shown
     /// before the count with a ringed amber dot; empty for none.
     pub asking: &'a str,
+    /// A compact chip before the asking count and the count: its text and
+    /// tone (where a project's code lives, "github").
+    pub chip: Option<(&'a str, BadgeTone)>,
     /// Whether the group is open (the triangle points down).
     pub open: bool,
     /// The tile before the name.
@@ -197,6 +218,7 @@ impl<'a> GroupHeader<'a> {
             name,
             count: "",
             asking: "",
+            chip: None,
             open: true,
             thumb: None,
             mono: true,
@@ -216,6 +238,13 @@ impl<'a> GroupHeader<'a> {
     #[must_use]
     pub fn asking(mut self, asking: &'a str) -> Self {
         self.asking = asking;
+        self
+    }
+
+    /// Show a compact chip with `text` in `tone` before the count.
+    #[must_use]
+    pub fn chip(mut self, text: &'a str, tone: BadgeTone) -> Self {
+        self.chip = Some((text, tone));
         self
     }
 
@@ -429,6 +458,66 @@ impl<'a> GroupMore<'a> {
     }
 }
 
+/// A thin line under an item, hanging on a tree rail (a pull request under
+/// the conversation it came from). See [`GroupList`].
+#[derive(Clone, Copy, Debug)]
+pub struct GroupLine<'a> {
+    /// The mono label after the glyph ("#31").
+    pub label: &'a str,
+    /// The sans title, cut short with an ellipsis.
+    pub title: &'a str,
+    /// The glyph before the label ("✗"), in [`ink`](Self::ink).
+    pub glyph: &'a str,
+    /// The right-aligned mono status word ("Failing checks"), in
+    /// [`ink`](Self::ink).
+    pub status: &'a str,
+    /// The glyph's and the status word's ink, when the line isn't selected.
+    pub ink: [f32; 4],
+    /// Nesting depth, the item's above it; each step indents by
+    /// [`GROUP_DEPTH_INDENT`].
+    pub depth: u8,
+    /// Whether it is the last line under its item, where the rail stops.
+    pub last: bool,
+}
+
+impl<'a> GroupLine<'a> {
+    /// A line at depth 0 with no glyph or status, the rail running on.
+    pub fn new(label: &'a str, title: &'a str) -> Self {
+        Self {
+            label,
+            title,
+            glyph: "",
+            status: "",
+            ink: [1.0; 4],
+            depth: 0,
+            last: false,
+        }
+    }
+
+    /// Set the glyph and the status word, both in `ink`.
+    #[must_use]
+    pub fn status(mut self, glyph: &'a str, status: &'a str, ink: [f32; 4]) -> Self {
+        self.glyph = glyph;
+        self.status = status;
+        self.ink = ink;
+        self
+    }
+
+    /// Set the nesting depth.
+    #[must_use]
+    pub fn depth(mut self, depth: u8) -> Self {
+        self.depth = depth;
+        self
+    }
+
+    /// Mark it the last line under its item.
+    #[must_use]
+    pub fn last(mut self, last: bool) -> Self {
+        self.last = last;
+        self
+    }
+}
+
 /// One row of a [`GroupList`], borrowed from the caller's data. Its kind
 /// must match the [`GroupLayout`]'s kind for the same index.
 #[derive(Clone, Copy, Debug)]
@@ -439,6 +528,8 @@ pub enum GroupRow<'a> {
     Item(GroupItem<'a>),
     /// A "more" row.
     More(GroupMore<'a>),
+    /// A line under an item.
+    Line(GroupLine<'a>),
 }
 
 impl GroupRow<'_> {
@@ -448,6 +539,7 @@ impl GroupRow<'_> {
             GroupRow::Header(_) => GroupRowKind::Header,
             GroupRow::Item(_) => GroupRowKind::Item,
             GroupRow::More(_) => GroupRowKind::More,
+            GroupRow::Line(_) => GroupRowKind::Line,
         }
     }
 }
@@ -464,10 +556,10 @@ pub struct GroupMenuRequest {
 /// What the user did with a [`GroupList`] this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GroupListOutput {
-    /// An item the user selected (a click or an arrow key), when it differs
-    /// from the `selected` passed in.
+    /// An item or a line the user selected (a click or an arrow key), when
+    /// it differs from the `selected` passed in.
     pub select: Option<usize>,
-    /// An item opened: double-clicked, or `Enter` while focused.
+    /// An item or a line opened: double-clicked, or `Enter` while focused.
     pub open: Option<usize>,
     /// A header, or a folding item ([`GroupItem::fold`]), to open or close.
     pub toggle: Option<usize>,
@@ -565,7 +657,7 @@ impl GroupListState {
 /// headers (Forge's session sidebar): a project header, its sessions, and a
 /// "… N older" row that folds the rest away.
 ///
-/// Three kinds of row, each a fixed height (including the 1 px rule under it):
+/// Four kinds of row, each a fixed height (including the 1 px rule under it):
 ///
 /// - **Header** ([`GroupHeader`], 23 px): a disclosure triangle, an optional
 ///   [`Thumb`], the group's name and a right-aligned count, on an opaque
@@ -583,6 +675,10 @@ impl GroupListState {
 ///   ([`GroupItem::rail`]).
 /// - **More** ([`GroupMore`], 23 px): a quiet mono "… 3 older" row with a
 ///   meta on the right. Clicking it asks to show what it hides.
+/// - **Line** ([`GroupLine`], 20 px): a thin mono row under an item, on a
+///   tree rail with a tick across: a glyph, a label, a sans title and a
+///   right-aligned status word, the glyph and the word in the line's own
+///   ink. It is selected and opened like an item, and has no menu.
 ///
 /// The widget owns no data and no grouping rules. The caller decides which
 /// rows exist, builds a [`GroupLayout`] from their kinds whenever they change
@@ -596,9 +692,10 @@ impl GroupListState {
 /// selection, an opened item, a header to toggle, a "more" row to expand, or
 /// a menu for an item (with the point to open it at). While
 /// [`focused`](GroupList::focused), the arrow keys walk every row: landing on
-/// an item selects it, `Enter` opens an item, toggles a header or expands a
-/// "more" row, and `←` / `→` fold and unfold a header or a folding item (`←`
-/// on any other item jumps to its header).
+/// an item or a line selects it, `Enter` opens an item or a line, toggles a
+/// header or expands a "more" row, and `←` / `→` fold and unfold a header or
+/// a folding item (`←` on any other item jumps to its header, on a line to
+/// the item it hangs under).
 ///
 /// Gated behind the `phosphor-icons` feature.
 ///
@@ -642,7 +739,7 @@ impl GroupList {
     }
 
     /// Draw the rows of `layout` into `rect`. `selected` is the caller's
-    /// selected item row, `row(i)` builds row `i` (asked only for visible
+    /// selected item or line row, `row(i)` builds row `i` (asked only for visible
     /// rows, and for the cursor's row on a key press).
     #[allow(clippy::too_many_arguments)]
     pub fn draw<'r, F>(
@@ -661,7 +758,7 @@ impl GroupList {
     {
         list.push_debug_scope_rect("GroupList", rect);
         let count = layout.len();
-        let selected = selected.filter(|&i| i < count && layout.kind(i) == GroupRowKind::Item);
+        let selected = selected.filter(|&i| i < count && layout.kind(i).selectable());
         if selected != state.last_selected {
             if selected.is_some() {
                 state.cursor = selected;
@@ -731,12 +828,14 @@ impl GroupList {
                 GroupRow::Header(h) => scope_name("GroupHeader", h.name),
                 GroupRow::Item(item) => scope_name("GroupItem", item.title),
                 GroupRow::More(m) => scope_name("GroupMore", m.label),
+                GroupRow::Line(line) => scope_name("GroupLine", line.label),
             };
             list.push_debug_scope_rect(name, world);
             match r {
                 GroupRow::Header(h) => draw_header(list, style, &h, paint),
                 GroupRow::Item(item) => draw_item(list, style, &item, paint),
                 GroupRow::More(m) => draw_more(list, style, &m, paint),
+                GroupRow::Line(line) => draw_line(list, style, &line, paint),
             }
             list.pop_debug_scope();
         }
@@ -768,15 +867,10 @@ impl GroupList {
                     state.cursor = Some(i);
                     out.toggle = Some(i);
                 } else if input.mouse_clicked {
-                    state.cursor = Some(i);
-                    if selected != Some(i) {
-                        out.select = Some(i);
-                    }
-                    if input.mouse_double_clicked {
-                        out.open = Some(i);
-                    }
+                    Self::pick(i, selected, input, state, out);
                 }
             }
+            GroupRow::Line(_) if input.mouse_clicked => Self::pick(i, selected, input, state, out),
             GroupRow::Header(_) if input.mouse_clicked => {
                 state.cursor = Some(i);
                 out.toggle = Some(i);
@@ -786,6 +880,23 @@ impl GroupList {
                 out.more = Some(i);
             }
             _ => {}
+        }
+    }
+
+    /// A click on item or line `i`: select it, and open it on a double click.
+    fn pick(
+        i: usize,
+        selected: Option<usize>,
+        input: &InputState,
+        state: &mut GroupListState,
+        out: &mut GroupListOutput,
+    ) {
+        state.cursor = Some(i);
+        if selected != Some(i) {
+            out.select = Some(i);
+        }
+        if input.mouse_double_clicked {
+            out.open = Some(i);
         }
     }
 
@@ -826,6 +937,17 @@ impl GroupList {
                             out,
                         );
                     }
+                    GroupRow::Line(_) if keys.left => {
+                        // Jump to the item the line hangs under.
+                        return self.move_to(
+                            (0..c).rev().find(|&j| layout.kind(j) == GroupRowKind::Item),
+                            layout,
+                            selected,
+                            state,
+                            rect,
+                            out,
+                        );
+                    }
                     _ => {}
                 }
                 None
@@ -846,14 +968,14 @@ impl GroupList {
         {
             match layout.kind(c) {
                 GroupRowKind::Header => out.toggle = Some(c),
-                GroupRowKind::Item => out.open = Some(c),
+                GroupRowKind::Item | GroupRowKind::Line => out.open = Some(c),
                 GroupRowKind::More => out.more = Some(c),
             }
         }
     }
 
-    /// Put the cursor on `target`, selecting it if it's an item, and scroll
-    /// it into view.
+    /// Put the cursor on `target`, selecting it if it's an item or a line,
+    /// and scroll it into view.
     fn move_to(
         &self,
         target: Option<usize>,
@@ -867,7 +989,7 @@ impl GroupList {
             return;
         };
         state.cursor = Some(t);
-        if layout.kind(t) == GroupRowKind::Item && selected != Some(t) {
+        if layout.kind(t).selectable() && selected != Some(t) {
             out.select = Some(t);
         }
         let top = layout.top(t);
@@ -964,6 +1086,13 @@ fn draw_header(list: &mut DrawList, s: &StyleResolver, h: &GroupHeader, p: RowPa
         let dot_x = number - ASKING_GAP - ASKING_DOT * 0.5;
         asking_dot(list, s, (dot_x, cy), ASKING_DOT, ASKING_BLUR);
         right = dot_x - ASKING_DOT * 0.5 - HEADER_GAP;
+    }
+    if let Some((text, tone)) = h.chip {
+        let y = (cy - BADGE_COMPACT_HEIGHT * 0.5).round();
+        let chip = Badge::new(tone)
+            .compact()
+            .draw_right(list, s, right, y, text);
+        right = chip.x - HEADER_GAP;
     }
     let size = s.text_size(TextSize::Dense);
     let ink = if h.dim { Ink::Caption } else { Ink::Title };
@@ -1148,6 +1277,90 @@ fn draw_more(list: &mut DrawList, s: &StyleResolver, m: &GroupMore, p: RowPaint)
     list.text(
         s.mono_block(m.label, x, y, TextSize::Meta, ink)
             .with_max_width((meta_left - x).max(0.0))
+            .with_ellipsis(),
+    );
+}
+
+fn draw_line(list: &mut DrawList, s: &StyleResolver, line: &GroupLine, p: RowPaint) {
+    let r = p.rect;
+    let chrome = s.group_list();
+    let rule = chrome.line_rule;
+    if p.selected {
+        chrome.paint_selected(list, r, rule.thickness);
+    } else if p.hovered || p.cursor {
+        list.quad(r.x, r.y, r.width, r.height, s.color(StyleKey::RowHover));
+    }
+    list.edge_line(r, Edge::Bottom, rule.thickness, rule.color);
+
+    let left = r.x + LINE_PAD_LEFT + f32::from(line.depth) * GROUP_DEPTH_INDENT;
+    let cy = r.y + (r.height - rule.thickness) * 0.5;
+    // The rail comes down from over the rule above, so the lines under an
+    // item join into one; on the last line it stops at the tick.
+    let rail = chrome.rail;
+    let x = left + LINE_RAIL_X;
+    let tick_y = (cy - rail.thickness * 0.5).round();
+    let bottom = if line.last {
+        tick_y + rail.thickness
+    } else {
+        r.bottom() - rule.thickness
+    };
+    let top = r.y - rule.thickness;
+    list.quad(x, top, rail.thickness, bottom - top, rail.color);
+    list.quad(
+        x,
+        tick_y,
+        LINE_RAIL_W - LINE_RAIL_X,
+        rail.thickness,
+        rail.color,
+    );
+
+    let (label_ink, title_ink, status_ink) = if p.selected {
+        (
+            chrome.selected_ink,
+            chrome.selected_ink,
+            chrome.selected_status_ink,
+        )
+    } else {
+        (s.ink(Ink::Row), s.ink(Ink::Caption), line.ink)
+    };
+    let glyph_x = left + LINE_RAIL_W + LINE_GAP;
+    if !line.glyph.is_empty() {
+        let size = s.text_size(TextSize::Caption);
+        let mut glyph = s
+            .mono_block(
+                line.glyph,
+                0.0,
+                line_y(cy, size),
+                TextSize::Caption,
+                Ink::Row,
+            )
+            .with_color_f32(status_ink);
+        let (w, _) = list.measure_block(&glyph);
+        glyph.x = glyph_x + (LINE_GLYPH_W - w) * 0.5;
+        list.text(glyph);
+    }
+    let size = s.text_size(TextSize::Meta);
+    let y = line_y(cy, size);
+    let right = r.right() - ITEM_PAD_RIGHT;
+    let status_left = if line.status.is_empty() {
+        right
+    } else {
+        let block = s
+            .mono_block(line.status, 0.0, y, TextSize::Meta, Ink::Row)
+            .with_color_f32(status_ink);
+        text_right(list, block, right) - LINE_GAP
+    };
+    let label_x = glyph_x + LINE_GLYPH_W + LINE_GAP;
+    let label = s
+        .mono_block(line.label, label_x, y, TextSize::Meta, Ink::Row)
+        .with_color_f32(label_ink);
+    let (label_w, _) = list.measure_block(&label);
+    list.text(label);
+    let title_x = label_x + label_w + LINE_GAP;
+    list.text(
+        s.sans_block(line.title, title_x, y, TextSize::Meta, Ink::Caption)
+            .with_color_f32(title_ink)
+            .with_max_width((status_left - title_x).max(0.0))
             .with_ellipsis(),
     );
 }
@@ -1773,6 +1986,245 @@ mod tests {
         let (_, out) = frame(&rows, GroupList::new(), None, &mut state, &mut input);
         assert_eq!(out, GroupListOutput::default());
         assert_eq!(state.cursor(), None);
+    }
+
+    const RED: [f32; 4] = [0.9, 0.3, 0.3, 1.0];
+
+    /// A header with a forge chip, an item with two lines under it, and
+    /// another header.
+    fn lines() -> Vec<GroupRow<'static>> {
+        vec![
+            GroupRow::Header(
+                GroupHeader::new("agent-ui")
+                    .count("3")
+                    .chip("github", BadgeTone::Muted(250.0)),
+            ),
+            GroupRow::Item(GroupItem::new("Revert store I/O").subtitle("@brisk-lynx · 2 PRs")),
+            GroupRow::Line(
+                GroupLine::new("#31", "Store I/O back to sync for 0.4").status(
+                    "✗",
+                    "Failing checks",
+                    RED,
+                ),
+            ),
+            GroupRow::Line(
+                GroupLine::new("#33", "hooks: map stdin write errors")
+                    .status("◆", "Needs review", RED)
+                    .last(true),
+            ),
+            GroupRow::Header(GroupHeader::new("dotfiles").count("1")),
+        ]
+    }
+
+    const FIRST_LINE: f32 = GROUP_HEADER_HEIGHT + GROUP_ITEM_HEIGHT;
+
+    #[test]
+    fn lines_are_twenty_pixel_named_rows() {
+        let rows = lines();
+        let l = layout(&rows);
+        assert_eq!(l.top(3), FIRST_LINE + GROUP_LINE_HEIGHT);
+        assert_eq!(
+            l.height(),
+            2.0 * GROUP_HEADER_HEIGHT + GROUP_ITEM_HEIGHT + 40.0
+        );
+        let (list, _) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut GroupListState::new(),
+            &mut at(-1.0, -1.0),
+        );
+        let scope = list
+            .debug_scopes()
+            .iter()
+            .find(|s| s.name == r##"GroupLine "#31""##)
+            .cloned()
+            .expect("the line's scope");
+        assert_eq!(
+            scope.declared,
+            Some(Rect::new(0.0, FIRST_LINE, RECT.width, GROUP_LINE_HEIGHT))
+        );
+    }
+
+    #[test]
+    fn a_line_shows_its_glyph_label_title_and_status_in_a_row() {
+        let rows = lines();
+        let (mut list, _) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut GroupListState::new(),
+            &mut at(-1.0, -1.0),
+        );
+        let theme = Theme::forge();
+        let s = StyleResolver::new(&theme);
+        let glyph = text(&list, "✗").clone();
+        let label = text(&list, "#31").clone();
+        let title = text(&list, "Store I/O back to sync for 0.4").clone();
+        let status = text(&list, "Failing checks").clone();
+        let (glyph_w, _) = list.measure_block(&glyph);
+        let (label_w, _) = list.measure_block(&label);
+        let (status_w, _) = list.measure_block(&status);
+
+        let glyph_column = LINE_PAD_LEFT + LINE_RAIL_W + LINE_GAP;
+        assert!((glyph.x + glyph_w * 0.5 - (glyph_column + LINE_GLYPH_W * 0.5)).abs() < 0.01);
+        assert_eq!(label.x, glyph_column + LINE_GLYPH_W + LINE_GAP);
+        assert!((title.x - (label.x + label_w + LINE_GAP)).abs() < 0.01);
+        assert!((status.x + status_w - (RECT.width - ITEM_PAD_RIGHT)).abs() < 0.01);
+        assert!(title.ellipsize);
+        assert!((title.x + title.max_width - (status.x - LINE_GAP)).abs() < 0.01);
+
+        assert_eq!(glyph.color, text_color(RED));
+        assert_eq!(status.color, text_color(RED));
+        assert_eq!(label.color, text_color(s.ink(Ink::Row)));
+        assert_eq!(title.color, text_color(s.ink(Ink::Caption)));
+        assert_eq!(label.font, theme.mono_font);
+        assert_eq!(status.font, theme.mono_font);
+        assert_eq!(title.font, theme.font);
+        assert_eq!(glyph.font_size, s.text_size(TextSize::Caption));
+        assert_eq!(title.font_size, s.text_size(TextSize::Meta));
+    }
+
+    #[test]
+    fn lines_hang_on_a_rail_that_stops_at_the_last() {
+        let rows = lines();
+        let (list, _) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut GroupListState::new(),
+            &mut at(-1.0, -1.0),
+        );
+        let theme = Theme::forge();
+        let chrome = StyleResolver::new(&theme).group_list();
+        let rail = chrome.rail.thickness;
+        let quads = quads_of(&list, chrome.rail.color);
+        assert_eq!(quads.len(), 4, "a run and a tick per line: {quads:?}");
+        let x = LINE_PAD_LEFT + LINE_RAIL_X;
+        let second = FIRST_LINE + GROUP_LINE_HEIGHT;
+        // The content box is 19 px over a 1 px rule; its middle is 9.5.
+        let tick = |top: f32| (top + 9.5 - rail * 0.5).round();
+        assert_eq!(
+            quads[0],
+            [x, FIRST_LINE - 1.0, rail, GROUP_LINE_HEIGHT],
+            "from over the rule above down to its own rule"
+        );
+        assert_eq!(quads[1], [x, tick(FIRST_LINE), 8.0, rail]);
+        assert_eq!(
+            quads[2],
+            [x, second - 1.0, rail, tick(second) + rail - (second - 1.0)],
+            "the last one stops at its tick"
+        );
+        assert_eq!(quads[3], [x, tick(second), 8.0, rail]);
+        let rules = quads_of(&list, chrome.line_rule.color);
+        assert_eq!(rules.len(), 2, "a lighter rule under each line");
+    }
+
+    #[test]
+    fn a_line_is_selected_and_opened_like_an_item_but_has_no_menu() {
+        let rows = lines();
+        let mut state = GroupListState::new();
+        let click = |y: f32| InputState {
+            mouse_down: true,
+            mouse_clicked: true,
+            ..at(100.0, y)
+        };
+        let y = FIRST_LINE + 10.0;
+        let (_, out) = frame(&rows, GroupList::new(), None, &mut state, &mut click(y));
+        assert_eq!(out.select, Some(2));
+        let mut double = click(y);
+        double.mouse_double_clicked = true;
+        let (_, out) = frame(&rows, GroupList::new(), Some(2), &mut state, &mut double);
+        assert_eq!((out.select, out.open), (None, Some(2)));
+        let mut right = at(100.0, y);
+        right.mouse_right_clicked = true;
+        let (_, out) = frame(&rows, GroupList::new(), Some(2), &mut state, &mut right);
+        assert_eq!(out.menu, None);
+
+        let (list, _) = frame(
+            &rows,
+            GroupList::new(),
+            Some(2),
+            &mut state,
+            &mut at(-1.0, -1.0),
+        );
+        let theme = Theme::forge();
+        let chrome = StyleResolver::new(&theme).group_list();
+        assert_eq!(text(&list, "#31").color, text_color(chrome.selected_ink));
+        assert_eq!(
+            text(&list, "Store I/O back to sync for 0.4").color,
+            text_color(chrome.selected_ink)
+        );
+        assert_eq!(
+            text(&list, "Failing checks").color,
+            text_color(oklch(0.92, 0.05, HUE_ACCENT, 1.0))
+        );
+        assert_eq!(
+            text(&list, "✗").color,
+            text_color(chrome.selected_status_ink)
+        );
+        assert_eq!(
+            text(&list, "Failing checks").color,
+            text_color(chrome.selected_status_ink)
+        );
+        let fill = (0..list.chrome_instance_count())
+            .filter_map(|i| list.chrome_instance(i))
+            .find(|q| q.bg == oklch(0.42, 0.07, HUE_ACCENT, 1.0))
+            .expect("the held accent fill");
+        assert_eq!(fill.rect, [0.0, FIRST_LINE, RECT.width, GROUP_LINE_HEIGHT]);
+        assert_eq!(
+            text(&list, "#33").color,
+            text_color(StyleResolver::new(&theme).ink(Ink::Row)),
+            "the other line keeps its ink"
+        );
+    }
+
+    #[test]
+    fn the_keyboard_walks_onto_lines_and_back_to_their_item() {
+        let rows = lines();
+        let mut state = GroupListState::new();
+        state.set_cursor(Some(1));
+        let out = press(&mut state, &rows, Some(1), |i| i.nav.down = true);
+        assert_eq!(out.select, Some(2), "landing on a line selects it");
+        let out = press(&mut state, &rows, Some(2), |i| i.nav.down = true);
+        assert_eq!(out.select, Some(3));
+        let out = press(&mut state, &rows, Some(3), |i| i.nav.confirm = true);
+        assert_eq!(out.open, Some(3), "Enter opens a line");
+        let out = press(&mut state, &rows, Some(3), |i| i.nav.left = true);
+        assert_eq!(state.cursor(), Some(1), "← goes to the item it hangs under");
+        assert_eq!(out.select, Some(1));
+    }
+
+    #[test]
+    fn a_header_chip_sits_between_the_name_and_the_count() {
+        let rows = lines();
+        let (mut list, _) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut GroupListState::new(),
+            &mut at(-1.0, -1.0),
+        );
+        let chip = text(&list, "github").clone();
+        let count = text(&list, "3").clone();
+        let name = text(&list, "agent-ui").clone();
+        let (chip_w, _) = list.measure_block(&chip);
+        let chip_right = chip.x + chip_w + 4.0;
+        assert!(
+            (chip_right - (count.x - HEADER_GAP)).abs() < 0.01,
+            "a gap before the count"
+        );
+        assert!(
+            (name.x + name.max_width - (chip.x - 4.0 - HEADER_GAP)).abs() < 0.01,
+            "the name stops a gap short of the chip"
+        );
+        let plate = (0..list.chrome_instance_count())
+            .filter_map(|i| list.chrome_instance(i))
+            .find(|q| q.bg == oklch(0.32, 0.01, 250.0, 1.0))
+            .expect("the muted plate");
+        let cy = (GROUP_HEADER_HEIGHT - 1.0) * 0.5;
+        assert_eq!(plate.rect[1], (cy - BADGE_COMPACT_HEIGHT * 0.5).round());
+        assert_eq!(plate.rect[3], BADGE_COMPACT_HEIGHT);
     }
 
     #[test]

@@ -261,6 +261,9 @@ pub struct GroupListChrome {
     pub header_rule: EdgeStyle,
     /// Rule under every item and "more" row.
     pub row_rule: EdgeStyle,
+    /// Rule under a line ([`GroupLine`](crate::GroupLine)), lighter than
+    /// [`row_rule`](Self::row_rule).
+    pub line_rule: EdgeStyle,
     /// Toolbar strip wash.
     pub toolbar: Background,
     /// Rule under the toolbar strip.
@@ -278,6 +281,8 @@ pub struct GroupListChrome {
     pub selected_ink: [f32; 4],
     /// Sub-line and meta ink on a selected item.
     pub selected_sub_ink: [f32; 4],
+    /// A selected line's glyph and status word, which drop their own ink.
+    pub selected_status_ink: [f32; 4],
     /// The tree rail a nested item hangs on ([`GroupItem::rail`](crate::GroupItem::rail)).
     pub rail: EdgeStyle,
 }
@@ -922,6 +927,7 @@ impl ChromeTheme {
                     header_highlight: edge([1.0, 1.0, 1.0, 0.055]),
                     header_rule: edge([0.0, 0.0, 0.0, 0.6]),
                     row_rule: edge([0.0, 0.0, 0.0, 0.25]),
+                    line_rule: edge([0.0, 0.0, 0.0, 0.18]),
                     toolbar: Background::Solid([0.0, 0.0, 0.0, 0.25]),
                     toolbar_rule: edge([0.0, 0.0, 0.0, 0.6]),
                     toolbar_highlight: edge([1.0, 1.0, 1.0, 0.06]),
@@ -934,6 +940,7 @@ impl ChromeTheme {
                     selected_shade: edge(oklch(0.3, 0.06, HUE_ACCENT, 1.0)),
                     selected_ink: oklch(0.93, 0.08, HUE_ACCENT, 1.0),
                     selected_sub_ink: oklch(0.84, 0.05, HUE_ACCENT, 1.0),
+                    selected_status_ink: oklch(0.92, 0.05, HUE_ACCENT, 1.0),
                     rail: edge(oklch(0.42, 0.025, 230.0, 1.0)),
                 }
             },
@@ -1371,6 +1378,7 @@ impl Visit for GroupListChrome {
             header_highlight,
             header_rule,
             row_rule,
+            line_rule,
             toolbar,
             toolbar_rule,
             toolbar_highlight,
@@ -1379,12 +1387,14 @@ impl Visit for GroupListChrome {
             selected_shade,
             selected_ink,
             selected_sub_ink,
+            selected_status_ink,
             rail,
         } = self;
         header.visit(v);
         header_highlight.visit(v);
         header_rule.visit(v);
         row_rule.visit(v);
+        line_rule.visit(v);
         toolbar.visit(v);
         toolbar_rule.visit(v);
         toolbar_highlight.visit(v);
@@ -1393,6 +1403,7 @@ impl Visit for GroupListChrome {
         selected_shade.visit(v);
         selected_ink.visit(v);
         selected_sub_ink.visit(v);
+        selected_status_ink.visit(v);
         rail.visit(v);
     }
 }

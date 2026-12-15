@@ -92,6 +92,10 @@ pub enum BadgeTone {
     /// tones, for labels that tell things apart rather than report a state
     /// (a session's provider).
     Hue(f32),
+    /// A hue at almost no chroma, in degrees (OKLCH): a cool grey plate for
+    /// a label that only needs a hint of colour (the GitHub forge chip on a
+    /// project header, beside Gothab's blue [`Hue`](Self::Hue)).
+    Muted(f32),
 }
 
 /// A badge's plate: gradient top and bottom, ink, edge, and recess.
@@ -162,6 +166,13 @@ impl BadgeTone {
                 top: oklch(0.30, 0.055, hue, 1.0),
                 bottom: oklch(0.36, 0.07, hue, 1.0),
                 ink: oklch(0.86, 0.09, hue, 1.0),
+                edge: edge_hard,
+                inset: (3.0, 0.5),
+            },
+            BadgeTone::Muted(hue) => BadgePaint {
+                top: oklch(0.32, 0.01, hue, 1.0),
+                bottom: oklch(0.38, 0.012, hue, 1.0),
+                ink: oklch(0.9, 0.01, hue, 1.0),
                 edge: edge_hard,
                 inset: (3.0, 0.5),
             },
@@ -382,6 +393,24 @@ mod tests {
         let face = selected.chrome_instance(0).unwrap();
         assert_eq!(face.bg, face.bg2, "flat on a selected row");
         assert_eq!(face.bg, oklch(0.30, 0.06, 160.0, 1.0));
+    }
+
+    #[test]
+    fn a_muted_badge_is_a_cool_grey_plate() {
+        let theme = theme();
+        let s = StyleResolver::new(&theme);
+        let mut list = DrawList::new();
+        Badge::new(BadgeTone::Muted(250.0))
+            .compact()
+            .draw(&mut list, &s, 0.0, 0.0, "github");
+        let face = list.chrome_instance(0).unwrap();
+        assert_eq!(face.bg, oklch(0.32, 0.01, 250.0, 1.0));
+        assert_eq!(face.bg2, oklch(0.38, 0.012, 250.0, 1.0));
+        let text = list.texts.iter().find(|t| t.content == "github").unwrap();
+        assert_eq!(
+            text.color,
+            crate::color::text_color(oklch(0.9, 0.01, 250.0, 1.0))
+        );
     }
 
     #[test]

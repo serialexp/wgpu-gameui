@@ -6037,6 +6037,63 @@ fn render_gallery(
                 |i| family[i],
             );
 
+            // Thin lines under an item (its pull requests), and a forge
+            // chip on the header; the second line is selected.
+            let danger = s.color(wgpu_gameui::StyleKey::DangerHint);
+            let warn = s.color(wgpu_gameui::StyleKey::WarnMeta);
+            let soft = s.color(wgpu_gameui::StyleKey::WarnSoftInk);
+            let pulls =
+                [
+                    GroupRow::Header(
+                        GroupHeader::new("agent-ui")
+                            .count("2")
+                            .chip("github", BadgeTone::Muted(250.0))
+                            .thumb(Thumb::new().name("agent-ui")),
+                    ),
+                    GroupRow::Item(
+                        GroupItem::new("Revert store I/O to sync")
+                            .subtitle("@brisk-lynx · 3 PRs")
+                            .chip("claude opus", 45.0)
+                            .meta("6m"),
+                    ),
+                    GroupRow::Line(
+                        wgpu_gameui::GroupLine::new("#31", "Store I/O back to sync for 0.4")
+                            .status("✗", "Failing checks", danger),
+                    ),
+                    GroupRow::Line(
+                        wgpu_gameui::GroupLine::new("#33", "hooks: map stdin write errors").status(
+                            "●",
+                            "With agent",
+                            warn,
+                        ),
+                    ),
+                    GroupRow::Line(
+                        wgpu_gameui::GroupLine::new("#29", "Cache shaped runs in the transcript")
+                            .status("◆", "Ready to merge", soft)
+                            .last(true),
+                    ),
+                    GroupRow::Item(
+                        GroupItem::new("README for 0.4")
+                            .subtitle("@warm-otter · 12 msgs")
+                            .chip("claude opus", 45.0)
+                            .meta("now")
+                            .status(Status::Running),
+                    ),
+                ];
+            let layout = GroupLayout::from_kinds(pulls.iter().map(GroupRow::kind));
+            let r = flow.cell(list, "Lines · rail · forge chip", 272.0, layout.height());
+            list.rounded_rect(r, 0.0, [0.06, 0.07, 0.085, 1.0]);
+            GroupList::new().draw(
+                r,
+                &layout,
+                Some(3),
+                &mut GroupListState::new(),
+                list,
+                &s,
+                &mut InputState::default(),
+                |i| pulls[i],
+            );
+
             flow.section(
                 list,
                 Category::Data,
