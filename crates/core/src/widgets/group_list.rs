@@ -478,6 +478,11 @@ pub struct GroupLine<'a> {
     pub depth: u8,
     /// Whether it is the last line under its item, where the rail stops.
     pub last: bool,
+    /// The depth of the items whose tree rail runs on past this line, when
+    /// it sits between them: a steering session's lines before its first
+    /// sub-session, or a sub-session's before the next one. `None` when no
+    /// rail runs through.
+    pub outer_rail: Option<u8>,
 }
 
 impl<'a> GroupLine<'a> {
@@ -491,6 +496,7 @@ impl<'a> GroupLine<'a> {
             ink: [1.0; 4],
             depth: 0,
             last: false,
+            outer_rail: None,
         }
     }
 
@@ -514,6 +520,14 @@ impl<'a> GroupLine<'a> {
     #[must_use]
     pub fn last(mut self, last: bool) -> Self {
         self.last = last;
+        self
+    }
+
+    /// Run the tree rail of the items at `depth` through this line, as it
+    /// runs between them (see [`outer_rail`](Self::outer_rail)).
+    #[must_use]
+    pub fn outer_rail(mut self, depth: u8) -> Self {
+        self.outer_rail = Some(depth);
         self
     }
 }
@@ -1125,7 +1139,7 @@ fn draw_item(list: &mut DrawList, s: &StyleResolver, item: &GroupItem, p: RowPai
         && item.depth > 0
     {
         let rail = chrome.rail;
-        let x = (left - GROUP_DEPTH_INDENT + (STATUS_DOT_SIZE - rail.thickness) * 0.5).round();
+        let x = item_rail_x(left, rail.thickness);
         let bottom = if last { dot_cy } else { r.bottom() };
         list.quad(x, r.y, rail.thickness, bottom - r.y, rail.color);
         let tick_y = (dot_cy - rail.thickness * 0.5).round();
@@ -1281,6 +1295,12 @@ fn draw_more(list: &mut DrawList, s: &StyleResolver, m: &GroupMore, p: RowPaint)
     );
 }
 
+/// Where the tree rail of an item whose content starts at `left` runs: under
+/// the dot of the item one depth up.
+fn item_rail_x(left: f32, thickness: f32) -> f32 {
+    (left - GROUP_DEPTH_INDENT + (STATUS_DOT_SIZE - thickness) * 0.5).round()
+}
+
 fn draw_line(list: &mut DrawList, s: &StyleResolver, line: &GroupLine, p: RowPaint) {
     let r = p.rect;
     let chrome = s.group_list();
@@ -1291,6 +1311,18 @@ fn draw_line(list: &mut DrawList, s: &StyleResolver, line: &GroupLine, p: RowPai
         list.quad(r.x, r.y, r.width, r.height, s.color(StyleKey::RowHover));
     }
     list.edge_line(r, Edge::Bottom, rule.thickness, rule.color);
+    if let Some(depth) = line.outer_rail {
+        // As an item at that depth draws it, the whole height of the row.
+        let left = r.x + ITEM_PAD_LEFT + f32::from(depth) * GROUP_DEPTH_INDENT;
+        let thickness = chrome.rail.thickness;
+        list.quad(
+            item_rail_x(left, thickness),
+            r.y,
+            thickness,
+            r.height,
+            chrome.rail.color,
+        );
+    }
 
     let left = r.x + LINE_PAD_LEFT + f32::from(line.depth) * GROUP_DEPTH_INDENT;
     let cy = r.y + (r.height - rule.thickness) * 0.5;
@@ -2118,6 +2150,50 @@ mod tests {
         assert_eq!(quads[3], [x, tick(second), 8.0, rail]);
         let rules = quads_of(&list, chrome.line_rule.color);
         assert_eq!(rules.len(), 2, "a lighter rule under each line");
+    }
+
+    #[test]
+    fn a_family_rail_runs_on_through_the_lines_between_its_items() {
+        let line = |outer: Option<u8>| {
+            let line = GroupLine::new("#31", "Store I/O").last(true);
+            GroupRow::Line(match outer {
+                Some(depth) => line.outer_rail(depth),
+                None => line,
+            })
+        };
+        let rows = |outer| {
+            vec![
+                GroupRow::Item(GroupItem::new("Ship steering").fold(true)),
+                line(outer),
+                GroupRow::Item(GroupItem::new("Sidebar").depth(1).rail(true)),
+            ]
+        };
+        let theme = Theme::forge();
+        let chrome = StyleResolver::new(&theme).group_list();
+        let rail = chrome.rail.thickness;
+        let draw = |rows: &[GroupRow]| {
+            let (list, _) = frame(
+                rows,
+                GroupList::new(),
+                None,
+                &mut GroupListState::new(),
+                &mut at(-1.0, -1.0),
+            );
+            quads_of(&list, chrome.rail.color)
+        };
+        let plain = draw(&rows(None));
+        let through = draw(&rows(Some(1)));
+        assert_eq!(through.len(), plain.len() + 1, "one more run: {through:?}");
+        // Where the sub-item's own rail runs, the whole height of the line.
+        let item_rail = plain
+            .iter()
+            .find(|q| q[1] == GROUP_ITEM_HEIGHT + GROUP_LINE_HEIGHT)
+            .copied()
+            .expect("the sub-item's rail");
+        assert!(
+            through.contains(&[item_rail[0], GROUP_ITEM_HEIGHT, rail, GROUP_LINE_HEIGHT]),
+            "{through:?}"
+        );
     }
 
     #[test]
