@@ -570,12 +570,9 @@ fn msdf_by_triangles(target: &Target, instances: &[MsdfInstance]) -> PixelBox {
     for quad in instances {
         let clip_on = if quad.clip_enabled() { 1.0 } else { 0.0 };
         let corners = quad.corners();
-        for tri in crate::render::QUAD_INDICES.chunks_exact(3) {
+        for &[a, b, c] in crate::render::QUAD_INDICES.as_chunks::<3>().0 {
             let corner = |i: u16| (corners[i as usize], quad.clip, clip_on);
-            out = out.union(&triangle(
-                target,
-                [corner(tri[0]), corner(tri[1]), corner(tri[2])],
-            ));
+            out = out.union(&triangle(target, [corner(a), corner(b), corner(c)]));
         }
     }
     out
@@ -1335,7 +1332,7 @@ mod gpu {
         let b = list_box(t, list, gpu.renderer().text_prepared());
         let mut changed = 0;
         let mut outside = Vec::new();
-        for (i, p) in pixels.chunks_exact(4).enumerate() {
+        for (i, p) in pixels.as_chunks::<4>().0.iter().enumerate() {
             if p.iter().all(|&c| c == 0) {
                 continue;
             }

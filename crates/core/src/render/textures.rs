@@ -214,7 +214,7 @@ pub(crate) struct Resolved {
 /// colour (usually black) would be mixed in, and every scaled edge would
 /// grow a dark rim. The shader divides the alpha back out after sampling.
 pub(crate) fn premultiply(pixels: &mut [u8]) {
-    for px in pixels.chunks_exact_mut(4) {
+    for px in pixels.as_chunks_mut::<4>().0 {
         let a = u16::from(px[3]);
         if a == 255 {
             continue;

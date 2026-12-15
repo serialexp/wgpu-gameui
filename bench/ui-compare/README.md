@@ -15,8 +15,8 @@ with its own lockfile and `target/`:
   built with CMake and a C compiler) is linked;
 - `rune/` : Rune (`anomalyco/rune`, MIT, pre-release, git only, no crates.io
   release) from a local clone at `~/Projects/rune-src/rune` (the `dev` branch,
-  shallow). It is a workspace of its own so its toolchain pin (1.99.1; the
-  harness builds fine on 1.97.1) and dependency tree stay out of the others.
+  shallow). It is a workspace of its own so its toolchain pin (1.99.1,
+  now the same as this repo's) and dependency tree stay out of the others.
 
 ```
 cd bench/ui-compare

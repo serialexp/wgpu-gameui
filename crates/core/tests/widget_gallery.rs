@@ -4138,7 +4138,7 @@ fn render_gallery(
             centre,
             20.0,
             2.25 * std::f32::consts::PI,
-            -1.0 * std::f32::consts::PI,
+            -std::f32::consts::PI,
             &Stroke::new(6.0).cap(StrokeCap::Round),
             [0.30, 0.70, 0.40, 1.0],
         );

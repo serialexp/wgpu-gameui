@@ -595,11 +595,11 @@ pub(crate) fn nine_slice(target: &Target, draw: &NineSliceDraw) -> PixelBox {
 /// known.
 pub(crate) fn soup(target: &Target, vertices: &[Vertex], indices: &[u32]) -> PixelBox {
     let mut out = PixelBox::EMPTY;
-    for tri in indices.chunks_exact(3) {
+    for &[i0, i1, i2] in indices.as_chunks::<3>().0 {
         let (Some(a), Some(b), Some(c)) = (
-            vertices.get(tri[0] as usize),
-            vertices.get(tri[1] as usize),
-            vertices.get(tri[2] as usize),
+            vertices.get(i0 as usize),
+            vertices.get(i1 as usize),
+            vertices.get(i2 as usize),
         ) else {
             return target.whole();
         };

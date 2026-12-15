@@ -501,7 +501,13 @@ mod tests {
         fn every_cursor_draws_inside_its_square() {
             for icon in CursorIcon::ALL {
                 let image = icon.image(1.0);
-                let opaque = image.rgba.chunks_exact(4).filter(|p| p[3] == 0xff).count();
+                let opaque = image
+                    .rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|p| p[3] == 0xff)
+                    .count();
                 assert!(opaque > 20, "{icon:?} drew {opaque} opaque pixels");
                 // The hotspot sits on or right by the art, never on clear ground
                 // far from it.

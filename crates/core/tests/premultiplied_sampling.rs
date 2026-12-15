@@ -21,7 +21,7 @@ fn sprite(w: u32, h: u32, opaque: impl Fn(u32, u32) -> bool) -> Vec<u8> {
 /// Drawn over white, a white sprite must leave every pixel white: a darker
 /// one is the transparent texels' black filtered in.
 fn assert_no_dark_rim(what: &str, pixels: &[u8]) {
-    for (i, px) in pixels.chunks_exact(4).enumerate() {
+    for (i, px) in pixels.as_chunks::<4>().0.iter().enumerate() {
         assert!(
             px[..3].iter().all(|&c| c >= 254),
             "{what}: pixel {} ({}, {}) is {px:?}, darker than the white sprite",

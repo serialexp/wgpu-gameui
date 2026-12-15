@@ -43,7 +43,9 @@ fn draw(list: &mut DrawList, kind: &str, corner: (f32, f32)) {
 
 fn drawn(pixels: &[u8]) -> Vec<usize> {
     pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .enumerate()
         .filter(|(_, p)| p[3] != 0)
         .map(|(i, _)| i)
