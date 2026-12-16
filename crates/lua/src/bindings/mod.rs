@@ -175,6 +175,11 @@ impl ImageState {
         &self.nine_slice_requests
     }
 
+    /// Mutable access to registered nine-slice handles (for tests).
+    pub fn nine_slices_mut(&mut self) -> &mut HashMap<(String, u32, u32), NineSliceId> {
+        &mut self.nine_slices
+    }
+
     /// Decide which requested paths to actually load this frame.
     pub fn pending_loads(&self, budget: usize, is_drawable: impl Fn(&str) -> bool) -> Vec<String> {
         let mut out: Vec<String> = self
