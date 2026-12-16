@@ -1557,6 +1557,17 @@ pub fn is_draw_input_blocked() -> bool {
     UI.with(|c| c.borrow().as_ref().is_some_and(is_input_disabled))
 }
 
+/// Run `f` against the active frame's [`TreeState`], or return `default` when
+/// called outside a `draw()` window.
+pub fn with_tree_state<R>(default: R, f: impl FnOnce(&mut TreeState) -> R) -> R {
+    with_ctx(default, |ctx| {
+        // SAFETY: `ctx.tree_state` is valid for the duration of the active
+        // `CtxGuard` and disjoint from every other field.
+        let ts = unsafe { &mut *ctx.tree_state };
+        f(ts)
+    })
+}
+
 /// Drain any `UiSound(...)` requests queued during this `draw()` call.
 pub fn take_ui_sounds() -> Vec<(String, f32)> {
     UI.with(|c| {
