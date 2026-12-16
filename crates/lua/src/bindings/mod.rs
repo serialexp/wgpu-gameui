@@ -41,7 +41,8 @@ const DEFAULT_FONT_SIZE: f32 = 14.0;
 /// Maximum number of image files decoded per frame in [`ImageState::flush`].
 pub const IMAGE_LOAD_BUDGET: usize = 16;
 
-fn clamp_nine_slice_border(bw: u32, bh: u32, tex_w: u32, tex_h: u32) -> [u32; 4] {
+/// Clamp nine-slice border insets to at most half the texture's extent.
+pub fn clamp_nine_slice_border(bw: u32, bh: u32, tex_w: u32, tex_h: u32) -> [u32; 4] {
     let cbw = if tex_w > 0 { bw.min(tex_w / 2) } else { bw };
     let cbh = if tex_h > 0 { bh.min(tex_h / 2) } else { bh };
     [cbw, cbh, cbw, cbh]
@@ -139,7 +140,43 @@ impl ImageState {
     /// Decide which requested paths to actually load this frame: those not
     /// already drawable in the atlas and not previously failed, capped at
     /// `budget`, in a deterministic order. Pure — testable without a renderer.
-    fn pending_loads(&self, budget: usize, is_drawable: impl Fn(&str) -> bool) -> Vec<String> {
+    /// Queued image paths requested this frame.
+    pub fn requests(&self) -> &HashSet<String> {
+        &self.requests
+    }
+
+    /// Mutable access to queued image paths (for tests).
+    pub fn requests_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.requests
+    }
+
+    /// Queued image paths scheduled for unload.
+    pub fn unloads(&self) -> &HashSet<String> {
+        &self.unloads
+    }
+
+    /// Cached `(width, height)` pixel sizes of loaded images.
+    pub fn sizes(&self) -> &HashMap<String, (u32, u32)> {
+        &self.sizes
+    }
+
+    /// Mutable access to the cached image size map (for tests).
+    pub fn sizes_mut(&mut self) -> &mut HashMap<String, (u32, u32)> {
+        &mut self.sizes
+    }
+
+    /// Mutable access to the failed image path set (for tests).
+    pub fn failed_mut(&mut self) -> &mut HashSet<String> {
+        &mut self.failed
+    }
+
+    /// Queued nine-slice registrations `(path, border_w, border_h)`.
+    pub fn nine_slice_requests(&self) -> &HashSet<(String, u32, u32)> {
+        &self.nine_slice_requests
+    }
+
+    /// Decide which requested paths to actually load this frame.
+    pub fn pending_loads(&self, budget: usize, is_drawable: impl Fn(&str) -> bool) -> Vec<String> {
         let mut out: Vec<String> = self
             .requests
             .iter()
