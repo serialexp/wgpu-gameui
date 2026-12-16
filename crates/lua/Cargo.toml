@@ -1,0 +1,25 @@
+[package]
+name = "wgpu-gameui-lua"
+version.workspace = true
+edition.workspace = true
+description = "Immediate-mode Lua UI bindings and hot-reloading script host for wgpu-gameui"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+# Default uses vendored LuaJIT so this workspace builds and tests standalone.
+# Embedders linking their own LuaJIT (such as voxel) disable default features
+# and enable `luajit`.
+default = ["luajit-vendored"]
+luajit = ["mlua/luajit"]
+luajit-vendored = ["mlua/luajit", "mlua/vendored"]
+lua54 = ["mlua/lua54"]
+lua54-vendored = ["mlua/lua54", "mlua/vendored"]
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+log = "0.4"
+mlua = "0.10"
+unicode-segmentation = "1"
+wgpu-gameui = { path = "../core" }
