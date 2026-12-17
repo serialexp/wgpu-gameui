@@ -13,6 +13,7 @@ mod keywords;
 mod language;
 mod marks;
 mod popup;
+mod wrap;
 
 pub use columns::{Piece, byte_at_column, column_of, drawn_text, pieces};
 pub use commands::{

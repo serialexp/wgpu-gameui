@@ -758,6 +758,182 @@ fn a_line_runs_on_past_the_view_rather_than_wrapping() {
     assert_eq!(rig.block("next").y - first.y, first.line_height);
 }
 
+/// A wrapping editor holding `text`, drawn once.
+fn wrapped(text: &str) -> Rig {
+    let mut rig = Rig::with(CodeEditor::new(text, Language::Plain).with_wrap(true));
+    rig.idle();
+    rig
+}
+
+/// Where row `index` of `line` starts, in the document.
+fn row_start(rig: &Rig, line: usize, index: usize) -> usize {
+    let document = rig.editor.document();
+    let len = document.line_end(line) - document.line_start(line);
+    let wrapping = rig.editor.wrapping.as_ref().expect("wrapping");
+    document.line_start(line) + wrapping.row(line, index, len).start.byte
+}
+
+#[test]
+fn a_wrapped_line_is_drawn_on_rows_inside_the_view() {
+    let line = "word ".repeat(600);
+    let mut rig = wrapped(&format!("{line}\nnext"));
+    let rows = rig.editor.wrapping.as_ref().unwrap().rows();
+    assert!(rows > 30, "{rows} rows: more than the view holds");
+    let origin = rig.editor.drawn.origin;
+    let line_height = rig.editor.drawn.line_height;
+    for text in rig.list.texts.clone() {
+        let (width, _) = rig.list.measure_block(&text);
+        assert!(
+            text.x + width <= RECT.width,
+            "{:?} runs past the view",
+            text.content
+        );
+    }
+    // Nothing to scroll sideways.
+    assert!(rig.content_width() <= RECT.width);
+    // The second line is on the row after the first's last.
+    rig.editor.scroll.snap_to(1, 1e6);
+    rig.idle();
+    let next = rig.block("next");
+    // Drawn blocks are where they are on the screen, scrolled.
+    let scrolled = rig.editor.scroll.offset[1];
+    assert_eq!(
+        next.y - origin[1] + scrolled,
+        (rows - 1) as f32 * line_height
+    );
+    // Each line is numbered once, on its first row.
+    let numbers: Vec<_> = rig
+        .texts()
+        .into_iter()
+        .filter(|t| *t == "1" || *t == "2")
+        .collect();
+    assert_eq!(
+        numbers,
+        ["2"],
+        "the first line's number is scrolled out of view"
+    );
+}
+
+#[test]
+fn a_wrapped_row_hangs_under_its_line_s_indent() {
+    let line = format!("    {}", "word ".repeat(60));
+    let rig = wrapped(&line);
+    let drawn = &rig.editor.drawn;
+    let second = row_start(&rig, 0, 1);
+    let piece = rig
+        .list
+        .texts
+        .iter()
+        .find(|text| text.content.starts_with("word"))
+        .expect("the second row: the first starts with the indent");
+    assert_eq!(piece.x, drawn.origin[0] + 4.0 * drawn.advance);
+    assert_eq!(piece.y, drawn.origin[1] + drawn.line_height);
+    assert!(second > 4);
+}
+
+#[test]
+fn up_and_down_move_by_rows_when_wrapped() {
+    let line = "word ".repeat(300);
+    let mut rig = wrapped(&line).focused();
+    rig.editor.document.set_selection(Selection::caret(2));
+    rig.frame(&InputState {
+        key_down: true,
+        ..away()
+    });
+    let second = row_start(&rig, 0, 1);
+    assert_eq!(
+        rig.selection().head,
+        second + 2,
+        "the same column, a row down"
+    );
+    // The caret is drawn on that row.
+    let drawn = rig.editor.drawn.clone();
+    let caret = drawn.caret.expect("a caret");
+    assert_eq!(caret.y, drawn.origin[1] + drawn.line_height);
+    assert_eq!(caret.x, drawn.origin[0] + 2.0 * drawn.advance);
+    rig.frame(&InputState {
+        key_up: true,
+        ..away()
+    });
+    assert_eq!(rig.selection().head, 2);
+    rig.frame(&InputState {
+        key_up: true,
+        ..away()
+    });
+    assert_eq!(rig.selection().head, 0, "up from the first row: the start");
+}
+
+#[test]
+fn a_press_on_a_wrapped_row_puts_the_caret_in_it() {
+    let line = "word ".repeat(300);
+    let mut rig = wrapped(&line).focused();
+    rig.click(1, 3.0, 1);
+    assert_eq!(rig.selection().head, row_start(&rig, 0, 1) + 3);
+    // Past a row's end, the caret stays on it: a row of one long word
+    // (and its space) leaves the rest of the row empty.
+    let word = "abcdefghijklmnopqrstuvwxyz0123456789 ";
+    let mut rig = wrapped(&word.repeat(10)).focused();
+    let width = rig.editor.wrapping.as_ref().unwrap().width();
+    assert!(width > word.len() + 4 && width < 2 * word.len(), "{width}");
+    rig.click(1, (word.len() + 2) as f32, 1);
+    let end = row_start(&rig, 0, 2);
+    assert_eq!(
+        rig.selection().head,
+        end - 1,
+        "before the row's hanging space"
+    );
+    let drawn = rig.editor.drawn.clone();
+    assert_eq!(drawn.caret.unwrap().y, drawn.origin[1] + drawn.line_height);
+}
+
+#[test]
+fn a_selection_across_rows_is_drawn_on_each() {
+    let line = "word ".repeat(40);
+    let mut rig = wrapped(&format!("{line}\nnext")).focused();
+    let rows = rig.editor.wrapping.as_ref().unwrap().rows() - 1;
+    rig.editor.document.set_selection(Selection {
+        anchor: 0,
+        head: line.len(),
+    });
+    rig.idle();
+    assert_eq!(rig.editor.drawn.selection.len(), rows);
+}
+
+#[test]
+fn typing_in_a_wrapped_line_wraps_it_again() {
+    let mut rig = wrapped(&"word ".repeat(30)).focused();
+    let before = rig.editor.wrapping.as_ref().unwrap().rows();
+    rig.type_text(&"more ".repeat(30));
+    let after = rig.editor.wrapping.as_ref().unwrap().rows();
+    assert!(after > before, "{before} rows, then {after}");
+    let document = rig.editor.document();
+    let width = rig.editor.wrapping.as_ref().unwrap().width();
+    let fresh = Wrapping::new(document, 4, width);
+    assert_eq!(rig.editor.wrapping.as_ref().unwrap().rows(), fresh.rows());
+}
+
+#[test]
+fn turning_wrapping_on_and_off_keeps_the_top_line() {
+    let mut text = String::new();
+    for n in 0..500 {
+        text.push_str(&format!("line {n} {}\n", "word ".repeat(n % 40)));
+    }
+    let mut rig = Rig::new(&text, Language::Plain);
+    rig.idle();
+    let line_height = rig.editor.drawn.line_height;
+    rig.editor.scroll.snap_to(1, PAD_Y + 300.0 * line_height);
+    rig.idle();
+    assert_eq!(rig.editor.drawn.lines.start, 300);
+    rig.editor.set_wrap(true);
+    rig.idle();
+    assert_eq!(rig.editor.drawn.lines.start, 300);
+    assert!(rig.editor.drawn.rows.start > 300, "rows above it wrapped");
+    rig.editor.set_wrap(false);
+    rig.idle();
+    assert_eq!(rig.editor.drawn.lines.start, 300);
+    assert!(rig.editor.wrapping.is_none());
+}
+
 #[test]
 fn a_long_line_is_drawn_only_where_it_can_be_seen() {
     let line = "a".repeat(100_000);

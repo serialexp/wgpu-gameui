@@ -14,7 +14,7 @@ use wgpu_gameui::{
     WrapMode,
 };
 
-use crate::columns::{Piece, byte_at_column, column_of, pieces};
+use crate::columns::{Piece, byte_at_column, column_from, column_of, pieces, pieces_in};
 use crate::commands::{self, Motion, Rules};
 use crate::completion::{
     self, Completing, Completion, CompletionAsk, CompletionEdit, CompletionList, CompletionTrigger,
@@ -27,6 +27,7 @@ use crate::highlight::{Span, Syntax};
 use crate::language::Language;
 use crate::marks;
 use crate::popup::{self, Popup};
+use crate::wrap::{Row, Wrapping};
 
 /// Space above the first line and below the last.
 const PAD_Y: f32 = 6.0;
@@ -222,6 +223,8 @@ pub(crate) struct Drawn {
     /// Where the status strip's error and warning counts were.
     pub(crate) counts: Vec<(Severity, Rect)>,
     pub(crate) lines: Range<usize>,
+    /// The rows drawn: the lines, when not wrapping.
+    pub(crate) rows: Range<usize>,
     pub(crate) advance: f32,
     pub(crate) line_height: f32,
     /// Where the first line's text starts, before scrolling.
@@ -274,6 +277,16 @@ pub struct CodeEditor {
     widest: f32,
     /// The text's version `widest` was measured for.
     widest_version: u64,
+    /// Long lines wrap onto more rows rather than scrolling sideways.
+    wrap: bool,
+    /// The lines wrapped to the view's width, while `wrap` is on and once
+    /// drawn.
+    wrapping: Option<Wrapping>,
+    /// The line at the top of the view at the last draw.
+    top_line: usize,
+    /// Bring this line to the top of the view at the next draw: the one at
+    /// the top when wrapping was turned on or off.
+    anchor: Option<usize>,
     colours: Option<Colours>,
     clipboard_get: Option<ClipboardGet>,
     clipboard_set: Option<ClipboardSet>,
@@ -327,6 +340,10 @@ impl CodeEditor {
             paged: 0,
             widest: 0.0,
             widest_version: 0,
+            wrap: false,
+            wrapping: None,
+            top_line: 0,
+            anchor: None,
             colours: None,
             clipboard_get: None,
             clipboard_set: None,
@@ -365,9 +382,41 @@ impl CodeEditor {
         self
     }
 
+    /// Whether lines wider than the view wrap onto more rows (off by
+    /// default: they run on, and the view scrolls sideways).
+    pub fn with_wrap(mut self, wrap: bool) -> Self {
+        self.set_wrap(wrap);
+        self
+    }
+
+    /// Turn wrapping on or off. The line at the top of the view stays
+    /// there.
+    ///
+    /// A wrapped line breaks after a space where it can, and inside a word
+    /// only when the word is wider than the view; its later rows hang
+    /// under its indent. Up and Down move by rows, and only the gutter's
+    /// first row of a line is numbered.
+    pub fn set_wrap(&mut self, wrap: bool) {
+        if wrap == self.wrap {
+            return;
+        }
+        self.wrap = wrap;
+        self.wrapping = None;
+        // Up and Down keep to a column of the line unwrapped, of the row
+        // wrapped.
+        self.column = None;
+        self.anchor = Some(self.top_line);
+    }
+
+    /// Whether long lines wrap.
+    pub fn wraps(&self) -> bool {
+        self.wrap
+    }
+
     /// Tab stops every `tab_size` columns, and indents that many spaces.
     pub fn with_tab_size(mut self, tab_size: usize) -> Self {
         self.rules.tab_size = tab_size.max(1);
+        self.wrapping = None;
         self
     }
 
@@ -723,6 +772,27 @@ impl CodeEditor {
         let edits = self.document.take_edits();
         self.syntax.follow(&self.document, &edits);
         self.diagnostics.follow(&edits);
+        if let Some(wrapping) = &mut self.wrapping {
+            wrapping.follow(&self.document, &edits);
+        }
+    }
+
+    /// Wrap the lines to the width of `body`, when wrapping is on: only
+    /// what that changes is worked out again.
+    fn wrap_to(&mut self, body: Rect, metrics: &Metrics) {
+        if !self.wrap {
+            self.wrapping = None;
+            return;
+        }
+        let width = ((body.width - metrics.gutter - PAD_RIGHT) / metrics.advance)
+            .floor()
+            .max(1.0) as usize;
+        match &mut self.wrapping {
+            Some(wrapping) => wrapping.rewrap(&self.document, width),
+            None => {
+                self.wrapping = Some(Wrapping::new(&self.document, self.rules.tab_size, width));
+            }
+        }
     }
 
     /// Draw it in `rect`, taking the keys while `id` has focus.
@@ -735,6 +805,9 @@ impl CodeEditor {
         let metrics = self.metrics(cx.draw_list, cx.styles().scalar(StyleKey::FontSize), &font);
         let status = if self.status { STATUS_HEIGHT } else { 0.0 };
         let body = Rect::new(rect.x, rect.y, rect.width, (rect.height - status).max(0.0));
+        // Up and Down move by the rows the lines wrap to at this width.
+        self.catch_up();
+        self.wrap_to(body, &metrics);
 
         if cx.input.mouse_clicked && cx.input.is_hovered(body.x, body.y, body.width, body.height) {
             cx.focus.request(id);
@@ -1022,6 +1095,29 @@ impl CodeEditor {
     }
 
     fn move_lines(&mut self, lines: isize, extend: bool) {
+        if let Some(wrapping) = &self.wrapping {
+            // By rows, keeping to a column of them.
+            let selection = self.document.selection();
+            let (row, column) = wrapping.place(&self.document, selection.head);
+            let wanted = *self.column.get_or_insert(column);
+            let target = row as isize + lines;
+            let to = if target < 0 {
+                0
+            } else if target as usize >= wrapping.rows() {
+                self.document.len()
+            } else {
+                wrapping.byte_at(&self.document, target as usize, wanted as f32)
+            };
+            self.document.set_selection(if extend {
+                Selection {
+                    anchor: selection.anchor,
+                    head: to,
+                }
+            } else {
+                Selection::caret(to)
+            });
+            return;
+        }
         commands::move_lines(
             &mut self.document,
             lines,
@@ -1075,23 +1171,72 @@ impl CodeEditor {
         listed: bool,
         cx: &mut DrawContext,
     ) {
+        // Out while drawing, so it can be read beside the editor's own
+        // changes.
+        let wrapping = self.wrapping.take();
+        self.draw_rows(body, metrics, font, focused, listed, wrapping.as_ref(), cx);
+        self.wrapping = wrapping;
+    }
+
+    /// Row `row` of the document: a line, when not wrapping.
+    fn row_at(&self, wrapping: Option<&Wrapping>, row: usize) -> Row {
+        let line_len = |line: usize| self.document.line_end(line) - self.document.line_start(line);
+        match wrapping {
+            Some(wrapping) => {
+                let (line, index) = wrapping.line_of_row(row);
+                wrapping.row(line, index, line_len(line))
+            }
+            None => Row::whole(row, line_len(row)),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_rows(
+        &mut self,
+        body: Rect,
+        metrics: &Metrics,
+        font: &Option<FontHandle>,
+        focused: bool,
+        listed: bool,
+        wrapping: Option<&Wrapping>,
+        cx: &mut DrawContext,
+    ) {
         let line_count = self.document.line_count();
+        let row_count = wrapping.map_or(line_count, Wrapping::rows);
         let tab_size = self.rules.tab_size;
         if self.widest_version != self.document.version() {
             // The text changed: as wide as what is in view now.
             self.widest = 0.0;
             self.widest_version = self.document.version();
         }
+        // Wrapped, nothing is wider than the view.
+        let wide = |widest: f32| match wrapping {
+            Some(_) => body.width,
+            None => metrics.gutter + widest + PAD_RIGHT,
+        };
         self.scroll.content_size = [
-            metrics.gutter + self.widest + PAD_RIGHT,
-            line_count as f32 * metrics.line_height + 2.0 * PAD_Y,
+            wide(self.widest),
+            row_count as f32 * metrics.line_height + 2.0 * PAD_Y,
         ];
+        if wrapping.is_some() && (self.scroll.offset[0] != 0.0 || self.scroll.target[0] != 0.0) {
+            self.scroll.snap_to(0, 0.0);
+        }
+        if let Some(line) = self.anchor.take() {
+            let line = line.min(line_count - 1);
+            let row = wrapping.map_or(line, |wrapping| wrapping.first_row(line));
+            let top = if row == 0 {
+                0.0
+            } else {
+                PAD_Y + row as f32 * metrics.line_height
+            };
+            self.scroll.snap_to(1, top);
+        }
         let paged = std::mem::take(&mut self.paged);
         if paged != 0 {
             self.scroll.scroll_by(1, paged as f32 * metrics.line_height);
         }
         if std::mem::take(&mut self.reveal) {
-            self.reveal_caret(body, metrics);
+            self.reveal_caret(body, metrics, wrapping);
         }
         let view = ScrollView::new(body).overlay();
         let mut input = cx.input.clone();
@@ -1110,18 +1255,30 @@ impl CodeEditor {
         {
             cx.request_cursor(CursorIcon::Text);
         }
-        if self.pointer(&input, inner, metrics, cx.draw_list) {
+        if self.pointer(&input, inner, metrics, wrapping, cx.draw_list) {
             // A press in the code closes the list.
             self.completing = None;
         }
 
-        // The lines in view.
+        // The rows in view, and their lines.
         let top = offset[1] - PAD_Y;
-        let first = ((top / metrics.line_height).floor().max(0.0) as usize).min(line_count - 1);
-        // The last line starting above the view's bottom edge.
-        let last = (((top + inner.height) / metrics.line_height).ceil().max(1.0) as usize - 1)
-            .clamp(first, line_count - 1);
-        let lines = first..last + 1;
+        let first_row = ((top / metrics.line_height).floor().max(0.0) as usize).min(row_count - 1);
+        // The last row starting above the view's bottom edge.
+        let last_row = (((top + inner.height) / metrics.line_height).ceil().max(1.0) as usize - 1)
+            .clamp(first_row, row_count - 1);
+        let rows: Vec<(usize, Row)> = (first_row..=last_row)
+            .map(|row| (row, self.row_at(wrapping, row)))
+            .collect();
+        let first = rows[0].1.line;
+        let lines = first..rows[rows.len() - 1].1.line + 1;
+        self.top_line = first;
+        let texts: Vec<String> = lines.clone().map(|line| self.document.line(line)).collect();
+        let starts: Vec<usize> = lines
+            .clone()
+            .map(|line| self.document.line_start(line))
+            .collect();
+        let text_of = |line: usize| texts[line - first].as_str();
+        let start_of = |line: usize| starts[line - first];
         let spans = self.colours(lines.clone());
         // The worst problem on each line in view.
         let worst: Vec<Option<Severity>> = lines
@@ -1143,8 +1300,31 @@ impl CodeEditor {
         let caret_line = self.document.line_of(selection.head);
         let banded = focused && selection.is_empty();
         let text_x = inner.x + metrics.gutter;
-        let column_x = |column: usize| text_x + column as f32 * metrics.advance;
-        let line_top = |line: usize| inner.y + PAD_Y + line as f32 * metrics.line_height;
+        // Where a column of a row's line is drawn, and the column a byte of
+        // it is at (one of the row's, or where it ends).
+        let column_x =
+            |row: &Row, column: usize| text_x + (column as f32 + row.shift()) * metrics.advance;
+        let column_in = |row: &Row, byte: usize| {
+            column_from(
+                text_of(row.line),
+                row.start.byte,
+                row.start.column,
+                byte.clamp(row.start.byte, row.end),
+                tab_size,
+            )
+        };
+        let row_top = |row: usize| inner.y + PAD_Y + row as f32 * metrics.line_height;
+        // The row in view a caret at `at` is drawn on.
+        let row_holding = |at: usize| {
+            let line = self.document.line_of(at);
+            if !lines.contains(&line) {
+                return None;
+            }
+            let byte = at - start_of(line);
+            rows.iter()
+                .find(|(_, row)| row.line == line && row.holds(byte))
+                .map(|(index, row)| (*index, *row))
+        };
         // The columns in view, and a few either side.
         let first_column = (offset[0] / metrics.advance).floor().max(0.0) as usize;
         let visible = ((inner.width - metrics.gutter) / metrics.advance)
@@ -1158,28 +1338,34 @@ impl CodeEditor {
         {
             self.drawn = Drawn {
                 lines: lines.clone(),
+                rows: first_row..last_row + 1,
                 advance: metrics.advance,
                 line_height: metrics.line_height,
-                origin: [text_x, line_top(0)],
+                origin: [text_x, row_top(0)],
                 ..Drawn::default()
             };
         }
 
         // Washes across the lines with problems; the caret line's band gives
         // way to one.
-        for line in lines.clone() {
-            if let Some(colour) = wash(line) {
-                let y = line_top(line);
+        let mut band: Option<Rect> = None;
+        for (index, row) in &rows {
+            let y = row_top(*index);
+            if let Some(colour) = wash(row.line) {
                 cx.draw_list
                     .quad(left, y, inner.width, metrics.line_height, colour);
                 #[cfg(test)]
-                if let Some(severity) = worst[line - first] {
-                    self.drawn.washes.push((line, severity));
+                if row.index == 0
+                    && let Some(severity) = worst[row.line - first]
+                {
+                    self.drawn.washes.push((row.line, severity));
                 }
+            } else if banded && row.line == caret_line {
+                let rect = Rect::new(left, y, inner.width, metrics.line_height);
+                band = Some(band.map_or(rect, |band| band.union(rect)));
             }
         }
-        if banded && lines.contains(&caret_line) && wash(caret_line).is_none() {
-            let band = Rect::new(left, line_top(caret_line), inner.width, metrics.line_height);
+        if let Some(band) = band {
             cx.draw_list.quad(
                 band.x,
                 band.y,
@@ -1195,17 +1381,18 @@ impl CodeEditor {
 
         let range = selection.range();
         let mut span_index = 0;
-        for line in lines.clone() {
-            let start = self.document.line_start(line);
-            let end = self.document.line_end(line);
-            let text = self.document.line(line);
-            let y = line_top(line);
+        for (index, row) in &rows {
+            let line_start = start_of(row.line);
+            let start = line_start + row.start.byte;
+            let end = line_start + row.end;
+            let text = text_of(row.line);
+            let y = row_top(*index);
 
-            // The selection on this line.
+            // The selection on this row.
             if !range.is_empty() && range.start <= end && range.end >= start {
-                let x0 = column_x(column_of(&text, range.start.max(start) - start, tab_size));
-                let mut x1 = column_x(column_of(&text, range.end.min(end) - start, tab_size));
-                if range.end > end {
+                let x0 = column_x(row, column_in(row, range.start.max(start) - line_start));
+                let mut x1 = column_x(row, column_in(row, range.end.min(end) - line_start));
+                if range.end > end && row.last {
                     // Past the line's end: a little of its line ending too.
                     x1 += metrics.advance * 0.5;
                 }
@@ -1228,46 +1415,56 @@ impl CodeEditor {
                 span_index += 1;
             }
             let mut inks = Vec::new();
-            let mut index = span_index;
-            while index < spans.len() && spans[index].range.start < end {
-                let span = &spans[index];
-                let range = span.range.start.max(start) - start..span.range.end.min(end) - start;
+            let mut next = span_index;
+            while next < spans.len() && spans[next].range.start < end {
+                let span = &spans[next];
+                let range =
+                    span.range.start.max(start) - line_start..span.range.end.min(end) - line_start;
                 if !range.is_empty() {
                     inks.push((range, span.ink));
                 }
-                index += 1;
+                next += 1;
             }
-            let (pieces, width) = pieces(&text, tab_size, columns.clone());
+            let pieces = if wrapping.is_some() {
+                pieces_in(text, row.bytes(), row.start.column, tab_size, 0..usize::MAX).0
+            } else {
+                let (pieces, width) = pieces(text, tab_size, columns.clone());
+                self.widest = self.widest.max(width as f32 * metrics.advance);
+                pieces
+            };
             for piece in pieces {
-                let x = column_x(piece.column);
+                let x = column_x(row, piece.column);
                 self.draw_piece(piece, &inks, x, y, metrics, font, cx);
             }
-            self.widest = self.widest.max(width as f32 * metrics.advance);
         }
         // As wide as the widest line seen, this frame's included.
-        self.scroll.content_size[0] = metrics.gutter + self.widest + PAD_RIGHT;
+        self.scroll.content_size[0] = wide(self.widest);
 
         // The problems' underlines, only across the columns in view.
         let shown = left + metrics.gutter - metrics.advance..left + inner.width + metrics.advance;
         let transform = cx.draw_list.current_transform();
         let stroke = Stroke::new(WAVE_WIDTH);
-        for line in lines.clone() {
-            if worst[line - first].is_none() {
+        for (index, row) in &rows {
+            if worst[row.line - first].is_none() {
                 continue;
             }
-            let start = self.document.line_start(line);
-            let end = self.document.line_end(line);
-            let text = self.document.line(line);
-            let y = line_top(line);
-            for diagnostic in self.diagnostics.on(start..end) {
+            let line_start = start_of(row.line);
+            let start = line_start + row.start.byte;
+            let end = line_start + row.end;
+            let y = row_top(*index);
+            let line_end = line_start + text_of(row.line).len();
+            for diagnostic in self.diagnostics.on(line_start..line_end) {
                 let range = &diagnostic.range;
-                let x0 = column_x(column_of(&text, range.start.max(start) - start, tab_size));
-                let mut x1 = column_x(column_of(&text, range.end.min(end) - start, tab_size));
+                let x0 = column_x(row, column_in(row, range.start.max(start) - line_start));
+                let mut x1 = column_x(row, column_in(row, range.end.min(end) - line_start));
                 if range.is_empty() {
-                    // Drawn as the character after it.
+                    // Drawn as the character after it, on the row it is on.
+                    if !row.holds(range.start.max(line_start) - line_start) {
+                        continue;
+                    }
                     x1 = x0 + metrics.advance;
-                } else if x1 <= x0 {
-                    // Only its line break is on this line.
+                } else if range.end <= start || range.start >= end || x1 <= x0 {
+                    // Not on this row, or only its line break is.
                     continue;
                 }
                 let (from, to) = (x0.max(shown.start), x1.min(shown.end));
@@ -1277,7 +1474,9 @@ impl CodeEditor {
                     cx.draw_list.stroke_polyline(&points, &stroke, ink);
                 }
                 #[cfg(test)]
-                self.drawn.waves.push((line, x0..x1, diagnostic.severity));
+                self.drawn
+                    .waves
+                    .push((row.line, x0..x1, diagnostic.severity));
                 if let Some([px, py]) = pointer
                     && (x0..x1).contains(&px)
                     && (y..y + metrics.line_height).contains(&py)
@@ -1293,11 +1492,9 @@ impl CodeEditor {
         }
 
         // The caret.
-        if focused && lines.contains(&caret_line) {
-            let start = self.document.line_start(caret_line);
-            let text = self.document.line(caret_line);
-            let x = column_x(column_of(&text, selection.head - start, tab_size));
-            let y = line_top(caret_line);
+        if focused && let Some((index, row)) = row_holding(selection.head) {
+            let x = column_x(&row, column_in(&row, selection.head - start_of(row.line)));
+            let y = row_top(index);
             cx.draw_list
                 .quad(x, y, CARET_WIDTH, metrics.line_height, self.theme.caret);
             if !self.read_only {
@@ -1315,18 +1512,14 @@ impl CodeEditor {
 
         // Where the word being completed starts, for its list.
         self.word = self.completing.as_ref().and_then(|open| {
-            let line = self.document.line_of(open.from);
-            if !lines.contains(&line) {
-                return None;
-            }
-            let start = self.document.line_start(line);
-            let text = self.document.line(line);
-            let x = column_x(column_of(&text, open.from - start, tab_size));
-            let [sx, sy] = transform.transform_point([x, line_top(line)]);
+            let (index, row) = row_holding(open.from)?;
+            let x = column_x(&row, column_in(&row, open.from - start_of(row.line)));
+            let [sx, sy] = transform.transform_point([x, row_top(index)]);
             Some(Rect::new(sx, sy, 1.0, metrics.line_height))
         });
 
-        // The gutter, over any code scrolled under it.
+        // The gutter, over any code scrolled under it. A line's number and
+        // dot are on its first row.
         let gutter_top = inner.y + offset[1];
         cx.draw_list.quad(
             left,
@@ -1335,8 +1528,9 @@ impl CodeEditor {
             inner.height,
             self.theme.background,
         );
-        for line in lines {
-            let y = line_top(line);
+        for (index, row) in &rows {
+            let line = row.line;
+            let y = row_top(*index);
             let current = banded && line == caret_line;
             let marked = worst[line - first];
             if let Some(colour) = wash(line) {
@@ -1351,6 +1545,9 @@ impl CodeEditor {
                     self.theme.line_current,
                 );
             }
+            if row.index != 0 {
+                continue;
+            }
             if let Some(severity) = marked {
                 let ink = self.theme.ink(severity);
                 let centre = (left + DOT_X, y + metrics.line_height / 2.0);
@@ -1364,7 +1561,7 @@ impl CodeEditor {
                     && (left..left + metrics.gutter).contains(&px)
                     && (y..y + metrics.line_height).contains(&py)
                 {
-                    let range = self.document.line_start(line)..self.document.line_end(line);
+                    let range = start_of(line)..start_of(line) + text_of(line).len();
                     if let Some(diagnostic) = self.diagnostics.on(range).min_by_key(|d| d.severity)
                     {
                         let [ax, ay] = transform.transform_point([left + DOT_X - DOT_RADIUS, y]);
@@ -1466,8 +1663,20 @@ impl CodeEditor {
     }
 
     /// Scroll so the caret can be seen.
-    fn reveal_caret(&mut self, body: Rect, metrics: &Metrics) {
+    fn reveal_caret(&mut self, body: Rect, metrics: &Metrics, wrapping: Option<&Wrapping>) {
         let head = self.document.selection().head;
+        if let Some(wrapping) = wrapping {
+            // Only down: wrapped, nothing is out of view sideways.
+            let (row, _) = wrapping.place(&self.document, head);
+            let top = PAD_Y + row as f32 * metrics.line_height;
+            self.scroll.scroll_range_into_view(
+                1,
+                top - PAD_Y,
+                top + metrics.line_height + PAD_Y,
+                body.height,
+            );
+            return;
+        }
         let line = self.document.line_of(head);
         let top = PAD_Y + line as f32 * metrics.line_height;
         self.scroll.scroll_range_into_view(
@@ -1497,6 +1706,7 @@ impl CodeEditor {
         input: &InputState,
         inner: Rect,
         metrics: &Metrics,
+        wrapping: Option<&Wrapping>,
         list: &mut DrawList,
     ) -> bool {
         let over = inner.contains(input.mouse_x, input.mouse_y) && !input.mouse_consumed;
@@ -1506,7 +1716,7 @@ impl CodeEditor {
             return false;
         }
         if input.mouse_clicked {
-            let at = self.position_at(input.mouse_x, input.mouse_y, inner, metrics);
+            let at = self.position_at(input.mouse_x, input.mouse_y, inner, metrics, wrapping);
             let anchor = self.document.selection().anchor;
             let (selection, drag) = match input.mouse_click_count {
                 2 => {
@@ -1549,7 +1759,7 @@ impl CodeEditor {
         let Some(drag) = self.drag.clone() else {
             return false;
         };
-        let at = self.position_at(input.mouse_x, input.mouse_y, inner, metrics);
+        let at = self.position_at(input.mouse_x, input.mouse_y, inner, metrics, wrapping);
         let grown = |unit: Range<usize>, around: Range<usize>| {
             if unit.start < around.start {
                 Selection {
@@ -1592,12 +1802,24 @@ impl CodeEditor {
     }
 
     /// The caret position nearest the point `x`, `y` on the screen.
-    fn position_at(&self, x: f32, y: f32, inner: Rect, metrics: &Metrics) -> usize {
+    fn position_at(
+        &self,
+        x: f32,
+        y: f32,
+        inner: Rect,
+        metrics: &Metrics,
+        wrapping: Option<&Wrapping>,
+    ) -> usize {
         let offset = self.scroll.offset;
         let into = y - inner.y + offset[1] - PAD_Y;
+        let across = (x - inner.x + offset[0] - metrics.gutter).max(0.0);
+        if let Some(wrapping) = wrapping {
+            let row =
+                ((into / metrics.line_height).floor().max(0.0) as usize).min(wrapping.rows() - 1);
+            return wrapping.byte_at(&self.document, row, across / metrics.advance);
+        }
         let line = ((into / metrics.line_height).floor().max(0.0) as usize)
             .min(self.document.line_count() - 1);
-        let across = (x - inner.x + offset[0] - metrics.gutter).max(0.0);
         let text = self.document.line(line);
         self.document.line_start(line)
             + byte_at_column(&text, across / metrics.advance, self.rules.tab_size)

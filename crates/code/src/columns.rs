@@ -10,7 +10,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 /// The column after `grapheme`, which starts at `column`.
-fn advance(column: usize, grapheme: &str, tab_size: usize) -> usize {
+pub(crate) fn advance(column: usize, grapheme: &str, tab_size: usize) -> usize {
     if grapheme == "\t" {
         (column / tab_size + 1) * tab_size
     } else {
@@ -27,9 +27,22 @@ fn cells(grapheme: &str) -> usize {
 
 /// The column `byte` of `line` is at.
 pub fn column_of(line: &str, byte: usize, tab_size: usize) -> usize {
-    let mut column = 0;
-    for (at, grapheme) in line.grapheme_indices(true) {
-        if at >= byte {
+    column_from(line, 0, 0, byte, tab_size)
+}
+
+/// The column `byte` of `line` is at, counted on from `from`, a character
+/// boundary at no later byte, which is at `column`: a wrapped row's start
+/// needn't be counted from the line's.
+pub(crate) fn column_from(
+    line: &str,
+    from: usize,
+    column: usize,
+    byte: usize,
+    tab_size: usize,
+) -> usize {
+    let mut column = column;
+    for (at, grapheme) in line[from..].grapheme_indices(true) {
+        if from + at >= byte {
             break;
         }
         column = advance(column, grapheme, tab_size);
@@ -41,19 +54,40 @@ pub fn column_of(line: &str, byte: usize, tab_size: usize) -> usize {
 /// a column; the end of the line when it is shorter. A tie goes to the
 /// earlier boundary.
 pub fn byte_at_column(line: &str, column: f32, tab_size: usize) -> usize {
-    let mut start = 0;
-    for (at, grapheme) in line.grapheme_indices(true) {
-        let end = advance(start, grapheme, tab_size);
-        if column < end as f32 {
-            return if column - start as f32 <= end as f32 - column {
+    byte_at_column_in(line, 0..line.len(), 0, column, tab_size, true)
+}
+
+/// [`byte_at_column`] within `bytes` of `line`, a range from one character
+/// boundary to another whose start is at column `from`: a wrapped row of
+/// it. A column past the range is its end when `end` may be had, else the
+/// start of its last character, so a caret placed in a row other than a
+/// line's last stays in it rather than going to the start of the next.
+pub(crate) fn byte_at_column_in(
+    line: &str,
+    bytes: Range<usize>,
+    from: usize,
+    column: f32,
+    tab_size: usize,
+    end: bool,
+) -> usize {
+    let mut start = from;
+    let mut last = bytes.start;
+    for (at, grapheme) in line[bytes.clone()].grapheme_indices(true) {
+        let at = bytes.start + at;
+        let next = advance(start, grapheme, tab_size);
+        if column < next as f32 {
+            let after = at + grapheme.len();
+            return if column - start as f32 <= next as f32 - column || (!end && after == bytes.end)
+            {
                 at
             } else {
-                at + grapheme.len()
+                after
             };
         }
-        start = end;
+        last = at;
+        start = next;
     }
-    line.len()
+    if end { bytes.end } else { last }
 }
 
 /// A piece of a line as it is drawn, at its column.
@@ -72,11 +106,25 @@ pub struct Piece {
 /// is the space to its stop, and a control character is drawn as its
 /// picture (U+2400…), so nothing in the line is invisible.
 pub fn pieces(line: &str, tab_size: usize, columns: Range<usize>) -> (Vec<Piece>, usize) {
+    pieces_in(line, 0..line.len(), 0, tab_size, columns)
+}
+
+/// [`pieces`] of `bytes` of `line`, a range from one character boundary to
+/// another whose start is at column `from`: a wrapped row of it. Returns
+/// the column at the range's end.
+pub(crate) fn pieces_in(
+    line: &str,
+    bytes: Range<usize>,
+    from: usize,
+    tab_size: usize,
+    columns: Range<usize>,
+) -> (Vec<Piece>, usize) {
     let mut pieces: Vec<Piece> = Vec::new();
     // Whether the last piece is a run that plain text may go on.
     let mut running = false;
-    let mut column = 0;
-    for (at, grapheme) in line.grapheme_indices(true) {
+    let mut column = from;
+    for (at, grapheme) in line[bytes.clone()].grapheme_indices(true) {
+        let at = bytes.start + at;
         let next = advance(column, grapheme, tab_size);
         let seen = next > columns.start && column < columns.end;
         let source = at..at + grapheme.len();

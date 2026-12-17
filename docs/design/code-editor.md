@@ -1,7 +1,7 @@
 # Code editor
 
 **Status:** In progress
-**Last updated:** 2026-11-02
+**Last updated:** 2026-12-17
 
 ## Implementation status
 
@@ -22,6 +22,8 @@ Tracking the gap between this design and what's on the main branch.
   line (ede1408)
 - [x] Word deletes (Option/Ctrl-Backspace and Delete), Cmd-Backspace and Cmd-Delete, Page Up
   and Down, and a sideways scroll width that shrinks after an edit (4e9c726)
+- [x] Soft wrap (`with_wrap` / `set_wrap`): rows broken after spaces and hanging under the indent,
+  only the lines an edit or a new width affects broken again; see "Lines run on, unless wrapped"
 - [x] agent-ui's Files tab shows text in it, read-only (frameless, `with_frame(false)`), and
   since 2026-10-29 edits and saves it (agent-ui 0ddc072)
 - [x] Diagnostics in: `Diagnostic` (byte range, severity, message, code) and
@@ -148,8 +150,28 @@ long the line.
 step to undo; moving the caret, a newline, or any other kind of edit starts a new step. Undo
 puts the selection back as it was before the step.
 
-**Lines run on.** A line never wraps (each text block is `WrapMode::None`); the view scrolls
-sideways, and the gutter stays put over the code scrolled under it.
+**Lines run on, unless wrapped.** By default a line never wraps (each text block is
+`WrapMode::None`); the view scrolls sideways, and the gutter stays put over the code scrolled
+under it.
+
+> **Update 2026-12-17: soft wrap.** `CodeEditor::with_wrap` / `set_wrap` turn wrapping on (agent-ui's
+> Files tab offers it for long prose lines). The editor still lays each row out itself on the
+> grid (`crates/code/src/wrap.rs`), not through the text engine's wrapping, so the caret, the
+> selection and a click stay arithmetic:
+>
+> - A line wider than the view breaks after a space where it can; spaces hang past the row's end
+>   rather than starting the next. A word wider than a row breaks between two characters.
+> - Rows after a line's first hang under its indent (unless that is more than half a row), so the
+>   shape of code still shows.
+> - Up, Down and Page keys move by rows, keeping to a column of the row. A caret where a row breaks
+>   is drawn at the start of the next; a click past a row's end stays on that row (before its last
+>   character). Home and End still go to the line's ends.
+> - The gutter numbers a line on its first row; the caret line's band and a problem's wash cover
+>   all its rows, and an underline is drawn on each row it crosses.
+> - What each line wraps to is kept (`Wrapping`), with a prefix sum of rows for finding a row by y.
+>   An edit breaks again only the lines it touched; a new width only the lines too wide for it,
+>   since a line that fits never wraps. A frame reads only the rows in view. Turning it on or off
+>   keeps the line at the top of the view there.
 
 **The host's clipboard.** The editor takes the same `ClipboardGet`/`ClipboardSet` closures as
 `TextInput` (`set_clipboard`); `UiState::clipboard()` hands out the ones the host installed.
