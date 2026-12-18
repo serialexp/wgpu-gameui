@@ -108,6 +108,15 @@ snapshot refresh, or a port deviation, which is Bart's call.
       mouse-only** (the field and its step keys are focusable).
 - [ ] **FileField's well opens the browser on click only**; its clear and
       browse Keys are focusable.
+- [ ] **NodeCanvas has no keyboard wiring**: nodes select and delete from
+      the keyboard (Tab opens NodeSearch), but a wire can only be drawn,
+      unplugged or rerouted with the pointer, and the minimap is mouse-only.
+- [ ] **Timeline's keys and a group's ▾ aren't focusable** and have no
+      roles: the transport and key-stepping keys work on the focused
+      timeline, but a single key can't be selected or moved without a mouse
+      (Ctrl+A and Delete are the only keyboard edits).
+- [ ] **FrameGraph's bars and ZoneTimeline's zones are pointer-only**
+      (hover, click, drag): the canvas has no text alternative.
 - [ ] **DockSection's header is mouse-only**: no `tabIndex`, no
       `aria-expanded`, so a section can't be collapsed from the keyboard.
 - [ ] **HotkeySheet's rows are mouse-only** (a click edits that binding),

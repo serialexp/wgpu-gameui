@@ -1,13 +1,4 @@
 {
   "$comment": "Forge manifest ids the web package has not ported yet, in manifest order. The completion gate (scripts/stories.test.ts) holds this to exactly the ids without both a package export and a story: a port removes its id. See docs/design/forge-web.md.",
-  "pending": [
-    "graph/GraphNode",
-    "graph/GraphPort",
-    "graph/GraphWire",
-    "graph/NodeCanvas",
-    "graph/NodeSearch",
-    "profiler/FrameGraph",
-    "profiler/ZoneTimeline",
-    "timeline/Timeline"
-  ]
+  "pending": []
 }

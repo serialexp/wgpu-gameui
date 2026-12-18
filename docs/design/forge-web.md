@@ -384,6 +384,29 @@ land; move whole phases to Done once everything inside them is checked.
   transform gizmo, markers going off screen, two nested cards opening and
   closing, the cursor sheet and the drawn cursors. 8 pending after these
   groups.
+- [x] **Phase 3 — Graph, Profiler, Timeline** (GraphPort, GraphWire, GraphNode,
+  NodeSearch, NodeCanvas; FrameGraph, ZoneTimeline; Timeline). Each is built
+  for real data, as README deviations: NodeCanvas keys nodes by id, reuses
+  layouts, culls nodes and wires outside the view and draws the minimap on a
+  canvas; NodeSearch is windowed; reroute typing indexes the graph once
+  (O(N + E)); FrameGraph is one `<Index>` slot per visible bar with a
+  quickselect p99; ZoneTimeline paints zones on one canvas and hover, selection
+  and measure on an overlay, and skips merged sub-pixel runs by binary search
+  (`depthRuns`, pixel-identical to upstream's loop across seeds, zooms and
+  offsets); Timeline windows rows and keys, decimates keys below 1 px per
+  frame, reuses unchanged rows and batches a drop. The Chromium tests caught
+  a port bug: Timeline's playhead-follow ran on every scroll and pulled the
+  view back (it now follows the frame only). 50 jsdom tests (graph geometry against upstream's walk,
+  selection, drag, delete, reroute healing, typed search, collapse; frame
+  stats against a sort, `depthRuns` against the naive loop and its visit
+  count; transport keys, summaries, drags, locks, markers, a drop restyling
+  only the edited row) and 14 Chromium tests (a 2 000-node graph mounting
+  within its bound and swapping nodes on pan, wiring and unplugging by
+  pointer, a typed input refusing a wire; 300 000 zones under 20 000 base
+  `fillRect`s and hover not touching the base canvas; FrameGraph's live and
+  range following; a 2 200 × 1 200-key rig mounting the rows and keys in view
+  and swapping them on scroll). Checked under Forge and Overlay with no
+  console errors. **0 pending**: `pnpm coverage` reports web 131/131.
 
 ### Outstanding
 
@@ -392,8 +415,6 @@ land; move whole phases to Done once everything inside them is checked.
   textarea upstream draws over costs Chromium itself time in proportion to
   the document (see Performance). Which scalable input to build is Bart's
   call.
-- [ ] **Phase 3 — Graph, Profiler, Timeline** (GraphPort, GraphWire, GraphNode,
-  NodeSearch, NodeCanvas; FrameGraph, ZoneTimeline; Timeline).
 - [ ] **Phase 4 — agent-ui/web on the package.** Its `tokens.css`, `TouchList.tsx`
   and hand-drawn Forge pieces are replaced by package components. Its sheet keeps
   swipe-to-dismiss, the scrim, Escape and back, the scroll reset on a step change, and
@@ -961,6 +982,19 @@ repaint a bare `<textarea>` holding the text, so upstream's design doesn't
 scale past roughly 10 000 lines whatever the component does. Scrolling
 straight to the middle of a 100 000-line document tokenizes the 50 000 lines
 above it once (the scanner's state comes from the line before).
+
+As built in the Graph, Profiler and Timeline groups (dev build, headless
+Chromium, load average 15–30, so ranges): NodeCanvas over a 2 000-node graph
+moves a dragged node in about 0.1 ms and pans in 15–19 ms with 572 nodes
+mounted at 25% zoom. ZoneTimeline over a 2 000-frame capture (about 208 000
+zones) repaints a wheel zoom in about 9 ms and a hover in about 1.3 ms. The
+Timeline rig story (2 200 tracks, about 1.3 M keys) mounts 40 rows and
+about 3 200 keys; a 40 px scroll step costs about 6 ms vertically and 1 ms
+horizontally, next key 5.5 ms, a key-drag move 0.1 ms. A drop took 130–140 ms
+until each row's entry, the locked set and the span bar compared by value and
+the drop became one batch: it now restyles only the edited rows (a channel:
+about 160 keys, 11 ms; a group and its ten channels: about 900 keys, 34 ms;
+a jsdom test counts it).
 
 Correctness tests assert countable behaviour, such as mounted rows after a scroll,
 path rebuilds per hover, and effect runs per theme switch. Phase 5 adds browser-mode

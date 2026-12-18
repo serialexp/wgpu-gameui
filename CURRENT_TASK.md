@@ -37,7 +37,9 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   ColorPicker are ported too, and so are Editors (CurveEditor,
   GradientRamp), Media (all 4, on `useMedia`) and Code (CodeView,
   CodeEditor, on `CodeDoc`), and Viewport (all 10), HUD (StatBar,
-  ItemSlot, WorldMarker, HoverRef) and Cursor: web 123/131, 8 pending. SettingsPanel's
+  ItemSlot, WorldMarker, HoverRef) and Cursor, and finally Graph (all 5),
+  Profiler (FrameGraph, ZoneTimeline) and Timeline: **web 131/131, 0
+  pending; Phase 3 is done.** SettingsPanel's
   body is windowed over measured rows (a broad search at 2 000 settings went
   from ~430 ms to 16–18 ms; `createMeasuredOffsets`, `createOrderedRows`).
   CodeEditor's full-text textarea past ~10 000 lines waits on Bart's pick in
@@ -46,14 +48,13 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   surface with a native `on:` listener, package README). A prop a handler
   reads is never an inline ternary over reads (README; it leaks a memo per
   event).
-  Next: Graph (GraphPort, GraphWire, GraphNode, NodeSearch, NodeCanvas),
-  Profiler (FrameGraph, ZoneTimeline) and Timeline, the last 8. Each port: the
-  `.tsx` beside its upstream path, its export in `src/index.ts`, a story
-  under `web/gallery/src/stories/<category>/`, jsdom tests of its
-  keyboard/ARIA contract, its id out of `web/pending.json`, a look in
-  `pnpm gallery` under Forge and Overlay (mobile pieces also at a 390px
-  viewport), and any deviation in the package
-  README. Stories below the browser tool's 9375 px full-page screenshot cap
+  Next: Phase 4 (agent-ui/web on the package), after Bart rules on the open
+  decisions: the keyboard/ARIA gaps in `TODO.md` (DS change or port
+  deviation), CodeEditor past ~10 000 lines, and swipe-to-dismiss ownership
+  for agent-ui's sheet. A future snapshot refresh that adds a component puts
+  its id back in `web/pending.json`; port it as the others were (the `.tsx`
+  beside its upstream path, export, story, jsdom tests, a look under Forge
+  and Overlay, README deviations). Stories below the browser tool's 9375 px full-page screenshot cap
   are easier to see with a Playwright script that scrolls to
   `[data-story="<path>"]`.
 - For lists and charts: scale checks go in `*.browser.test.tsx` (real

@@ -248,6 +248,54 @@ the source says why. The list:
   `content` and `card` are read only while the card is open (upstream
   builds the body on every render, open or not), so a closed term costs one
   span (not a behaviour change).
+- **`graph/NodeCanvas` mounts what the view shows.** Nodes are keyed by id,
+  so moving one (a new node object every mousemove) updates it in place, and
+  a node's layout is reused while its shape and connected fields are the
+  same. Port positions and pins come from maps (upstream's `Array.find` per
+  wire end is O(E·N) a render). Nodes and wires outside the view, plus half
+  a viewport each side, are not mounted; selected nodes always are, so a
+  node being edited or moved never unmounts. While a wire is dragged, ports
+  re-evaluate their state only when the port under the pointer changes; only
+  the draft wire follows the pointer. The minimap draws its nodes on a canvas
+  (upstream: a span per node); its viewport frame is still a span.
+- **`graph/graphGeometry`'s `rerouteType`/`typeReroutes` index the graph
+  once** and memoise chains, O(N + E); upstream's `Array.find` walk per hop
+  is O(N·E) on every graph change. Same types (a test compares both on
+  random forests with cycles).
+- **`graph/GraphWire`'s double-click prop is `onDblClick`**, Solid's spelling
+  of upstream's `onDoubleClick`.
+- **`graph/NodeSearch`: the list is windowed**, as CommandPalette's is (a node
+  library is the app's to grow). Headers and items are one flattened row
+  list; a later header's 5px top margin stands in for upstream's 7px top
+  padding (same look). The active row is kept in view with `scrollToIndex`,
+  and moving onto a group's first item also reveals its header.
+- **`profiler/FrameGraph`: one bar slot per visible column** (`<Index>`), so
+  a new frame restyles the slots in place instead of moving every keyed bar.
+  The summary's p99 is a selection (quickselect, O(n)), not a sort; average,
+  worst and the over-budget count are one pass, so a selection over a long
+  history stays cheap.
+- **`profiler/ZoneTimeline` draws on two canvases.** Hover outline, selection
+  and measure are on an overlay, so moving the pointer repaints only that
+  layer (upstream repaints every zone per hover change). A merged run of
+  sub-pixel zones skips ahead by binary search (`depthRuns`), so a zoomed-out
+  depth costs O(pixels · log n), not O(zones in view), for the same pixels
+  (a test compares it with upstream's loop). A zone's self time (tooltip)
+  comes from prefix sums over the next depth. Tokens are re-read on a theme
+  switch (`watchTheme`), so Forge ↔ Overlay repaints.
+- **`timeline/Timeline` mounts the rows and keys in view.** Rows are windowed
+  and keyed by track id; a row mounts only the keys within the visible frames
+  (plus `OVERSCAN` px each side), found by binary search. Below 1 px per
+  frame, keys landing on the same pixel keep only the one upstream would
+  show on top (the last, or the last selected). Marquee selection bisects the
+  keys of the rows under the marquee (upstream tests every key of every row
+  per mousemove); previous/next key bisect each track's sorted keys (upstream
+  sorts every key time on each press); a key drag's bounds are one pass
+  (upstream spreads the selection into `Math.min`, which overflows past
+  ~100k keys) and repaints only the selected keys. Rows are reused while
+  their track and keys are, a group's summary is rebuilt only when a child's
+  keys changed, and a drop applies the edit and the new selection in one
+  batch, so an edit costs the rows it touched. Key arrays that arrive out of
+  order are sorted (a copy) for display.
 
 ## Additions
 
@@ -312,6 +360,16 @@ Exports upstream doesn't have, each small and used by the ports:
   only as `ForgeCursors.hotspot`); `project` (ViewGizmo's projection) and
   `cursorSvg`, `cursorUrl`, `cursorCss` are upstream's module exports that
   its `index.d.ts` leaves out.
+- From the Graph, Profiler and Timeline groups: the `graphGeometry` module
+  (`compatible`, `connectedPorts`, `layoutNode`, `wirePath`, `wireReach`,
+  `rerouteType`, `typeReroutes`, `portColor`, `PORT_TYPES`, `NODE_W`,
+  `HEADER`, `ROW`, `FIELD_ROW`, `PAD_T`, `PAD_B`, `REROUTE`; types
+  `NodeGraph`, `GraphEdge`, `NodeLayout`, `NodeRow`), `matchPort` and
+  `PortMatch` (NodeSearch's port filter), `GraphView`; `frameStats` and
+  `FrameStats` (FrameGraph's summary as data), `depthRuns` and `DepthVisitor`
+  (ZoneTimeline's merged-run walk), the `profKit` module (`fmtMs`,
+  `frameTone`, `niceStep`, `zoneSlot`, `readTokens`, `ProfTokens`);
+  `timecode(frame, fps)` (Timeline's `mm:ss:ff`).
 - `data-*` hooks for tests and tools: `data-vrow` (a virtualised row),
   `data-lv-scroll` (ListView's scroller), `data-bar`, `data-chart-hit`,
   `data-chart-canvas`, `data-point`, `data-drag-slot`, `data-uh` (an
@@ -331,7 +389,14 @@ Exports upstream doesn't have, each small and used by the ports:
   `data-code-caret` (the Ln/Col readout), `data-gizmo-handle` (a
   TransformGizmo handle's name), `data-gizmo-ghost` (the move ghost) and
   `data-gizmo-wedge` (the rotate sector), `data-marker-stem` and
-  `data-marker-arrow` (WorldMarker), `data-statbar-fill`.
+  `data-marker-arrow` (WorldMarker), `data-statbar-fill`; for the graph,
+  `data-node-canvas`, `data-graph-world`, `data-graph-box`, `data-graph-ui`,
+  `data-minimap`, `data-node-id` (a node), `data-port-id` with `data-node`,
+  `data-side` and `data-type` (a port), `data-row`, `data-field`,
+  `data-wire`, and `data-i` (a NodeSearch row); `data-fg-bar`, `-wash` and
+  `-tip` (FrameGraph); `data-zt-base`, `-overlay` and `-tip`
+  (ZoneTimeline); `data-track`, `data-key`, `data-tl-ruler`, `-tick`,
+  `-frame`, `-range`, `-marker` and `-marquee` (Timeline).
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
   `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,

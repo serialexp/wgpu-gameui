@@ -350,6 +350,66 @@ export {
 } from "./hud/WorldMarker.tsx";
 export { Cursor, type CursorProps, ForgeCursors } from "./cursor/Cursor.tsx";
 export {
+  compatible,
+  connectedPorts,
+  FIELD_ROW,
+  type GraphEdge,
+  HEADER,
+  layoutNode,
+  NODE_W,
+  type NodeGraph,
+  type NodeLayout,
+  type NodeRow,
+  PAD_B,
+  PAD_T,
+  PORT_TYPES,
+  portColor,
+  REROUTE,
+  ROW,
+  rerouteType,
+  typeReroutes,
+  wirePath,
+  wireReach,
+} from "./graph/graphGeometry.ts";
+export {
+  GraphNode,
+  type GraphNodeCategory,
+  type GraphNodeData,
+  type GraphNodeProps,
+  type GraphPortData,
+  type GraphPortStateFn,
+} from "./graph/GraphNode.tsx";
+export { GraphPort, type GraphPortProps, type GraphPortState, type GraphPortType } from "./graph/GraphPort.tsx";
+export { GraphWire, type GraphWireProps, type GraphWireState } from "./graph/GraphWire.tsx";
+export { type GraphView, NodeCanvas, type NodeCanvasProps } from "./graph/NodeCanvas.tsx";
+export {
+  type GraphNodeTemplate,
+  matchPort,
+  NodeSearch,
+  type NodeSearchFrom,
+  type NodeSearchProps,
+  type PortMatch,
+} from "./graph/NodeSearch.tsx";
+export { FrameGraph, type FrameGraphProps, type FrameStats, frameStats } from "./profiler/FrameGraph.tsx";
+export { fmtMs, frameTone, niceStep, type ProfTokens, readTokens, zoneSlot } from "./profiler/profKit.ts";
+export {
+  type DepthVisitor,
+  depthRuns,
+  type ProfThread,
+  type ProfView,
+  type ProfZone,
+  ZoneTimeline,
+  type ZoneTimelineProps,
+} from "./profiler/ZoneTimeline.tsx";
+export {
+  Timeline,
+  type TimelineKey,
+  type TimelineMarker,
+  type TimelineProps,
+  type TimelineTrack,
+  timecode,
+} from "./timeline/Timeline.tsx";
+export {
   CURSOR_GROUPS,
   CURSOR_INK,
   CURSORS,
