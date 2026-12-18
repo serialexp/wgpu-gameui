@@ -11,4 +11,7 @@ echo "Checking Rust formatting..."
 cargo fmt --all -- --check
 
 echo "Running strict Clippy checks..."
-cargo clippy --all-targets --all-features -- -D warnings
+# The Lua crate's features pick one Lua each and can't all be on at once, so
+# it is checked with its defaults and the rest with every feature.
+cargo clippy --workspace --exclude wgpu-gameui-lua --all-targets --all-features -- -D warnings
+cargo clippy -p wgpu-gameui-lua --all-targets -- -D warnings
