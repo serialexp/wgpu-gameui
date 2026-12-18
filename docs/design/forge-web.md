@@ -27,16 +27,15 @@ land; move whole phases to Done once everything inside them is checked.
   `Flow::claim`), the index lists every DS category, and a full run writes
   `test_output/widget_gallery/coverage.json`. First count: 98 of 131 covered in
   wgpu. See "Manifest" for where this differs from the plan.
+- [x] **Phase 1 — Pure seed helpers.** `ThemeSeeds::{scale_density, scale_text,
+  scale_radius, seed_family, seed_color}` in `preset.rs`; `ThemeSeeds::apply` is
+  built on them, and the existing preset tests pass unchanged.
 
 ### Outstanding
 
 - [ ] **Phase 1 — Token map.** Every custom property in the effective upstream CSS
   has a typed disposition in `token-map.toml` (see "Token map"). A test fails on a
   token without one.
-- [ ] **Phase 1 — Pure seed helpers.** `preset.rs` exposes pure, `pub` helpers
-  (`scale_density`, `scale_text`, `scale_radius`, and colour classify/apply on a given
-  family), and `ThemeSeeds::apply` is rewritten on top of them with no change in
-  output (the existing preset tests prove it).
 - [ ] **Phase 1 — CSS value rewriter.** It tokenises custom-property values (colour
   functions in every syntax the DS uses, gradients, shadow lists, shorthands,
   `var(--hue-*)` inside colour functions), rewrites the parts the disposition names,

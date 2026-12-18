@@ -309,49 +309,82 @@ impl ThemeSeeds {
         }
     }
 
+    /// Move `color` by `family`'s seed. Callers that hold a colour of a known
+    /// family (the web token map names it) use this; [`seed_color`](Self::seed_color)
+    /// classifies first.
+    pub fn seed_family(&self, family: ColorFamily, color: [f32; 4]) -> [f32; 4] {
+        self.color(family).apply(family, color)
+    }
+
+    /// Move `color` by the seed of the family [`ColorFamily::classify`] puts it
+    /// in (`text` as there); achromatic colours stay as they are. This is the
+    /// rule [`apply`](Self::apply) uses for every theme colour.
+    pub fn seed_color(&self, color: [f32; 4], text: bool) -> [f32; 4] {
+        match ColorFamily::classify(color, text) {
+            Some(family) => self.seed_family(family, color),
+            None => color,
+        }
+    }
+
+    /// A density-scaled length (paddings, gaps, control and row heights),
+    /// rounded to whole pixels. At density 1 the length is returned as it is.
+    pub fn scale_density(&self, px: f32) -> f32 {
+        scale_rounded(px, self.density, 1.0)
+    }
+
+    /// A type size scaled by the text scale, rounded to half pixels. At scale 1
+    /// the size is returned as it is.
+    pub fn scale_text(&self, px: f32) -> f32 {
+        scale_rounded(px, self.text_scale, 0.5)
+    }
+
+    /// A corner radius scaled by the radius scale, unrounded.
+    pub fn scale_radius(&self, px: f32) -> f32 {
+        if self.radius_scale == 1.0 {
+            return px;
+        }
+        px * self.radius_scale.max(0.0)
+    }
+
     /// Re-skin `theme`, which should hold Forge's values ([`Theme::forge`]):
     /// every colour moves by its family's seed, the sizes by the scales, and
     /// the fonts are replaced if named. Custom style values are left alone.
+    ///
+    /// The rules are the pure helpers above, which the web theme generator
+    /// (`crates/theme-css`) calls too, so there is one implementation.
     pub fn apply(&self, theme: &mut Theme) {
         for key in StyleKey::builtin().filter(|key| key.is_color()) {
             let Some(color) = theme.get(key).and_then(StyleValue::as_color) else {
                 continue;
             };
-            if let Some(family) = ColorFamily::classify(color, is_text_key(key)) {
-                let moved = self.color(family).apply(family, color);
+            let moved = self.seed_color(color, is_text_key(key));
+            if moved != color {
                 theme.set(key, StyleValue::Color(moved));
             }
         }
-        theme.chrome.map_colors(|color| {
-            if let Some(family) = ColorFamily::classify(*color, false) {
-                *color = self.color(family).apply(family, *color);
-            }
-        });
+        theme
+            .chrome
+            .map_colors(|color| *color = self.seed_color(*color, false));
 
-        if self.density != 1.0 {
-            for key in DENSITY_KEYS {
-                scale_scalar(theme, key, self.density, 1.0);
-            }
+        for key in DENSITY_KEYS {
+            self.scale_key(theme, key, Self::scale_density);
         }
-        if self.text_scale != 1.0 {
-            let text_keys = [StyleKey::FontSize, StyleKey::FontSizeTitle]
-                .into_iter()
-                .chain(crate::TextSize::ALL.map(StyleKey::TextSize));
-            for key in text_keys {
-                scale_scalar(theme, key, self.text_scale, 0.5);
-            }
+        let text_keys = [StyleKey::FontSize, StyleKey::FontSizeTitle]
+            .into_iter()
+            .chain(crate::TextSize::ALL.map(StyleKey::TextSize));
+        for key in text_keys {
+            self.scale_key(theme, key, Self::scale_text);
         }
         if self.radius_scale != 1.0 {
-            let k = self.radius_scale.max(0.0);
-            theme.border_radius *= k;
-            theme.panel_radius *= k;
-            theme.pill_radius *= k;
+            theme.border_radius = self.scale_radius(theme.border_radius);
+            theme.panel_radius = self.scale_radius(theme.panel_radius);
+            theme.pill_radius = self.scale_radius(theme.pill_radius);
             theme.chrome.map_corner_radii(|radii| {
                 *radii = CornerRadii::new(
-                    radii.top_left * k,
-                    radii.top_right * k,
-                    radii.bottom_right * k,
-                    radii.bottom_left * k,
+                    self.scale_radius(radii.top_left),
+                    self.scale_radius(radii.top_right),
+                    self.scale_radius(radii.bottom_right),
+                    self.scale_radius(radii.bottom_left),
                 );
             });
         }
@@ -365,12 +398,25 @@ impl ThemeSeeds {
     }
 }
 
-/// Multiply a scalar key by `factor`, rounded to a multiple of `step`.
-fn scale_scalar(theme: &mut Theme, key: StyleKey, factor: f32, step: f32) {
-    if let Some(value) = theme.get(key).and_then(StyleValue::as_scalar) {
-        let scaled = (value * factor.max(0.0) / step).round() * step;
-        theme.set(key, StyleValue::Scalar(scaled));
+impl ThemeSeeds {
+    /// Replace the scalar `key` with `scale` of it.
+    fn scale_key(&self, theme: &mut Theme, key: StyleKey, scale: fn(&Self, f32) -> f32) {
+        if let Some(value) = theme.get(key).and_then(StyleValue::as_scalar) {
+            let scaled = scale(self, value);
+            if scaled != value {
+                theme.set(key, StyleValue::Scalar(scaled));
+            }
+        }
     }
+}
+
+/// `value` times `factor`, rounded to a multiple of `step`; unchanged at
+/// factor 1, so a seed that keeps Forge's sizes never rounds them.
+fn scale_rounded(value: f32, factor: f32, step: f32) -> f32 {
+    if factor == 1.0 {
+        return value;
+    }
+    (value * factor.max(0.0) / step).round() * step
 }
 
 /// Quantise a colour to 8 bits per channel, the precision a preset file
@@ -848,6 +894,46 @@ mod tests {
             theme.chrome.dock.active_tab.corner_radii.top_left,
             forge.chrome.dock.active_tab.corner_radii.top_left * 3.0
         );
+    }
+
+    #[test]
+    fn the_pure_helpers_scale_and_round_like_apply() {
+        let seeds = ThemeSeeds {
+            density: 1.5,
+            text_scale: 1.25,
+            radius_scale: 0.3,
+            ..ThemeSeeds::default()
+        };
+        assert_eq!(seeds.scale_density(5.0), 8.0, "7.5 rounds to a whole pixel");
+        assert_eq!(
+            seeds.scale_text(11.5),
+            14.5,
+            "14.375 rounds to a half pixel"
+        );
+        assert!(
+            (seeds.scale_radius(5.0) - 1.5).abs() < 1e-6,
+            "radii are not rounded"
+        );
+
+        let forge = ThemeSeeds::default();
+        assert_eq!(forge.scale_density(5.25), 5.25, "density 1 never rounds");
+        assert_eq!(forge.scale_text(11.3), 11.3, "text scale 1 never rounds");
+        let accent = Theme::forge().accent;
+        assert_eq!(forge.seed_color(accent, false), accent);
+    }
+
+    #[test]
+    fn seeding_by_family_matches_seeding_by_classification() {
+        let mut seeds = ThemeSeeds::default();
+        seeds.accent.hue = 30.0;
+        seeds.surface.chroma = 0.0;
+        let accent = Theme::forge().accent;
+        assert_eq!(
+            seeds.seed_color(accent, false),
+            seeds.seed_family(ColorFamily::Accent, accent)
+        );
+        let white = [1.0, 1.0, 1.0, 0.16];
+        assert_eq!(seeds.seed_color(white, false), white, "achromatic stays");
     }
 
     #[test]
