@@ -186,6 +186,18 @@ export { FIELD_H, keepControlled, type WellOptions, wellStyle } from "./forms/we
 export { ColorPicker, type ColorPickerProps, type Hsv, hsvHex } from "./editors/ColorPicker.tsx";
 export { CurveEditor, type CurveEditorProps, type CurvePoint } from "./editors/CurveEditor.tsx";
 export { GradientRamp, type GradientRampProps, type GradientStop } from "./editors/GradientRamp.tsx";
+export { AudioPlayer, type AudioPlayerProps, VolGlyph } from "./media/AudioPlayer.tsx";
+export { PlayButton, type PlayButtonProps } from "./media/PlayButton.tsx";
+export { Scrubber, type ScrubberProps } from "./media/Scrubber.tsx";
+export {
+  fmtTime,
+  type MediaApi,
+  type MediaClock,
+  type MediaOptions,
+  type MediaState,
+  useMedia,
+} from "./media/useMedia.ts";
+export { VideoPlayer, type VideoPlayerProps } from "./media/VideoPlayer.tsx";
 export { FileField, type FileFieldProps } from "./inspector/FileField.tsx";
 export { Inspector, type InspectorProps } from "./inspector/Inspector.tsx";
 export { PropertyGroup, type PropertyGroupProps } from "./inspector/PropertyGroup.tsx";

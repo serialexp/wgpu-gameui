@@ -197,6 +197,16 @@ the source says why. The list:
   rebuilding them (not a behaviour change).
 - **`chrome/DockPanel`: a `DockTab`'s `label` is any element**, not only a
   string, so SettingsPanel's tabs can carry the dirty dot.
+- **`media/VideoPlayer`: the player ignores a key a control inside already
+  took** (one whose default it prevented). Upstream's player acted on it as
+  well: Space on the focused play key toggled twice (the key presses on
+  keyup, the player on keydown), so it never toggled, and ←/→ on a focused
+  seek bar seeked 10 s. M and F on the volume bar still reach the player.
+- **`media/useMedia`: the simulated download's interval stops** once the
+  clip is buffered (and starts again when a new `duration` needs filling).
+  Upstream's fires every 100 ms, writing nothing, for the player's life.
+  The clock is a store, so a `timeupdate` repaints only what reads `time`
+  (not a behaviour change).
 
 ## Additions
 
@@ -238,6 +248,11 @@ Exports upstream doesn't have, each small and used by the ports:
   (CommandPalette's matcher), `hsvHex` and `Hsv` (ColorPicker's maths);
   `createRowHeight` takes an optional row selector (CommandPalette measures
   its headers with `[data-vhead]`).
+- From the Editors group: `CurvePoint` and `GradientStop` (CurveEditor's and
+  GradientRamp's inline types, named).
+- From the Media group: `useMedia` and `fmtTime` (upstream's `useMedia.js`
+  exports them; its `index.d.ts` does not), `MediaClock`, `MediaApi`,
+  `MediaOptions`, `MediaState`.
 - `data-*` hooks for tests and tools: `data-vrow` (a virtualised row),
   `data-lv-scroll` (ListView's scroller), `data-bar`, `data-chart-hit`,
   `data-chart-canvas`, `data-point`, `data-drag-slot`, `data-uh` (an
@@ -248,7 +263,10 @@ Exports upstream doesn't have, each small and used by the ports:
   (TouchSheet's bottom-layout grabber), `data-cp-sv` and `data-cp-hue`
   (ColorPicker's knobs), `data-dock-entry` and `data-dock-section-header`,
   `data-vhead` (a CommandPalette header), `data-hotkey-row` and
-  `data-hotkey-group`.
+  `data-hotkey-group`, `data-curve-key`, `data-curve-fill`, `data-ramp-bar`,
+  `data-ramp-stop`, `data-scrub-played`, `-buffered`, `-knob` and `-tip`
+  (Scrubber's parts), `data-play-progress`, `data-audio-title`,
+  `data-video-frame`, `data-video-time`.
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
   `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,
