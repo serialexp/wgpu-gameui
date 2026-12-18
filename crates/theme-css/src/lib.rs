@@ -7,5 +7,6 @@ pub mod generate;
 pub mod map;
 pub mod parity;
 pub mod sheet;
+pub mod statics;
 pub mod upstream;
 pub mod value;

@@ -71,6 +71,9 @@ impl Token {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Upstream {
     pub tokens: BTreeMap<String, Token>,
+    /// The sheets `styles.css` imports, relative to the snapshot root, in
+    /// import order.
+    pub sheets: Vec<String>,
 }
 
 /// Why the snapshot could not be read.
@@ -102,6 +105,7 @@ impl Upstream {
         for relative in imports(&read("styles.css")?) {
             let declarations = sheet::declarations(&read(&relative)?)
                 .map_err(|e| UpstreamError(format!("{relative}: {e}")))?;
+            upstream.sheets.push(relative.clone());
             for declaration in declarations {
                 let token = upstream.tokens.entry(declaration.name).or_default();
                 let slot = match declaration.scope {
@@ -180,6 +184,14 @@ mod tests {
             "51px"
         );
         assert_eq!(upstream.hue("--hue-accent"), Some(200.0));
+        assert_eq!(
+            upstream.sheets.first().map(String::as_str),
+            Some("tokens.css")
+        );
+        assert_eq!(
+            upstream.sheets.last().map(String::as_str),
+            Some("tokens/overlay.css")
+        );
         assert!(
             upstream.tokens.len() > 400,
             "{} tokens",

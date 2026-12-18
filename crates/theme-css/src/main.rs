@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use gameui_theme_css::generate::{self, ThemeInput};
 use gameui_theme_css::map::TokenMap;
+use gameui_theme_css::statics::{self, Statics};
 use gameui_theme_css::upstream::{Base, Upstream};
 use wgpu_gameui::ThemePreset;
 
@@ -15,7 +16,8 @@ usage: gameui-theme-css forge|overlay
 
 Writes a theme's CSS to stdout: Forge or Overlay, or a theme preset (TOML, as the
 theme designer exports it) bound to [data-theme=\"<slug>\"]. --write-builtins
-regenerates the package's checked-in forge.css and overlay.css.";
+regenerates the package's checked-in themes (forge.css, overlay.css) and static
+sheets (styles/tokens.css, styles/base.css).";
 
 fn main() -> ExitCode {
     match run(std::env::args().skip(1).collect()) {
@@ -41,6 +43,16 @@ fn run(args: Vec<String>) -> Result<(), String> {
                     .map_err(|e| e.to_string())?;
                 let path = dir.join(format!("{}.css", base.slug()));
                 std::fs::write(&path, css).map_err(|e| format!("{}: {e}", path.display()))?;
+                eprintln!("wrote {}", path.display());
+            }
+            let built = statics::statics(&map, &upstream, &Upstream::snapshot_dir())
+                .map_err(|e| e.to_string())?;
+            for (path, css) in Statics::paths().iter().zip([&built.tokens, &built.base]) {
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| format!("{}: {e}", parent.display()))?;
+                }
+                std::fs::write(path, css).map_err(|e| format!("{}: {e}", path.display()))?;
                 eprintln!("wrote {}", path.display());
             }
             Ok(())
