@@ -20,7 +20,7 @@ pub fn button_tone(name: Option<&str>) -> LuaResult<(Tone, bool)> {
         Some(other) => {
             return Err(LuaError::RuntimeError(format!(
                 "UiTextButton: unknown tone '{other}' (expected default, accent, danger, ghost or latched)"
-            )))
+            )));
         }
     })
 }

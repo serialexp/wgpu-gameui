@@ -20,7 +20,7 @@ pub fn arc_stroke(thickness: f32, cap: Option<&str>) -> LuaResult<Stroke> {
         Some(other) => {
             return Err(LuaError::RuntimeError(format!(
                 "UiArc: unknown cap '{other}' (expected butt, round or square)"
-            )))
+            )));
         }
     };
     Ok(Stroke::new(thickness).cap(cap))

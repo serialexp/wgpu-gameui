@@ -371,7 +371,12 @@ impl UiHost {
         let is_offscreen = image_override.is_some();
         let mut ui = UiContext::with_layers(layers);
         let (sx, sy, ox, oy) = if is_offscreen {
-            ((target_size.0 / vw).max(0.05), (target_size.1 / vh).max(0.05), 0.0, 0.0)
+            (
+                (target_size.0 / vw).max(0.05),
+                (target_size.1 / vh).max(0.05),
+                0.0,
+                0.0,
+            )
         } else {
             let scale = (target_size.0 / vw).min(target_size.1 / vh).max(0.05);
             (
@@ -502,7 +507,7 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
     use wgpu_gameui::shared_font_system;
 
-    use crate::hooks::{enter_hooks, UiHostHooks};
+    use crate::hooks::{UiHostHooks, enter_hooks};
 
     fn identity_vp() -> [[f32; 4]; 4] {
         [
@@ -612,22 +617,21 @@ mod tests {
             |_| Ok(LuaValue::Nil),
         );
         assert_eq!(host.lua().globals().get::<i64>("LANG").unwrap(), 7);
-        assert!(layers
-            .base()
-            .texts
-            .iter()
-            .any(|t| t.content == "HELLO WORLD"));
+        assert!(
+            layers
+                .base()
+                .texts
+                .iter()
+                .any(|t| t.content == "HELLO WORLD")
+        );
     }
 
     #[test]
     fn manifest_resolves_shared_search_dirs_and_hot_reloads() {
         static COUNTER: AtomicU32 = AtomicU32::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "wgpu_gameui_lua_test_{}_{}",
-            std::process::id(),
-            n
-        ));
+        let root =
+            std::env::temp_dir().join(format!("wgpu_gameui_lua_test_{}_{}", std::process::id(), n));
         let shared = root.join("shared");
         let app = root.join("app");
         std::fs::create_dir_all(&shared).unwrap();

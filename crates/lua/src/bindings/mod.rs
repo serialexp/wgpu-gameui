@@ -15,18 +15,18 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use mlua::prelude::*;
-use wgpu_gameui::layout::{vstack_fit, LayoutResult, Rect};
+use wgpu_gameui::layout::{LayoutResult, Rect, vstack_fit};
 use wgpu_gameui::render::NineSliceId;
-use wgpu_gameui::{indeterminate_step, spinner as busy_spinner, ProgressFill};
 use wgpu_gameui::{
-    load_font_file, Affine2, Banner, Button, Checkbox, ColorPicker, CursorIcon, CursorState,
-    DragCapture, DragHandle, DragId, DrawContext, FocusId, FocusState, FontHandle,
-    FontSystemHandle, Group, HitZone, Hsva, InputState, NumberInput, Panel, ProgressBar,
-    RadioGroup, ScrollBegin, ScrollState, ScrollView, Separator, Severity, Slider, StyleKey,
-    StyleResolver, Tabs, TextAlign, TextBlock, TextInput, TextStyleRange, Theme, Toast, ToastStack,
-    TooltipContent, TooltipLayer, TreeAction, TreeNode, TreeState, UiContext, UiRenderer,
-    Underline, Weight, WrapMode,
+    Affine2, Banner, Button, Checkbox, ColorPicker, CursorIcon, CursorState, DragCapture,
+    DragHandle, DragId, DrawContext, FocusId, FocusState, FontHandle, FontSystemHandle, Group,
+    HitZone, Hsva, InputState, NumberInput, Panel, ProgressBar, RadioGroup, ScrollBegin,
+    ScrollState, ScrollView, Separator, Severity, Slider, StyleKey, StyleResolver, Tabs, TextAlign,
+    TextBlock, TextInput, TextStyleRange, Theme, Toast, ToastStack, TooltipContent, TooltipLayer,
+    TreeAction, TreeNode, TreeState, UiContext, UiRenderer, Underline, Weight, WrapMode,
+    load_font_file,
 };
+use wgpu_gameui::{ProgressFill, indeterminate_step, spinner as busy_spinner};
 
 use crate::button_tone::button_tone;
 
@@ -1312,10 +1312,7 @@ pub fn set_ignore_modal_arbiter(ignore: bool) {
 
 /// Enable mid-UI `UiBlur(amount)` layer splitting for the active `UiCtx`.
 /// `initial_layer_count` must be `layers.layers().len()` before entering the scope.
-pub fn set_blur_layer_tracker(
-    blur_breaks: &mut Vec<(usize, f32)>,
-    initial_layer_count: usize,
-) {
+pub fn set_blur_layer_tracker(blur_breaks: &mut Vec<(usize, f32)>, initial_layer_count: usize) {
     let ptr = blur_breaks as *mut Vec<(usize, f32)>;
     UI.with(|c| {
         if let Some(ctx) = c.borrow_mut().as_mut() {
@@ -3594,8 +3591,7 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                             let inputs = unsafe { &mut *ctx.tree_text_inputs };
                             let ti = inputs.entry(fid).or_insert_with(|| {
                                 focus.request(fid);
-                                TextInput::new(0.0, 0.0, width, height)
-                                    .with_value(current.clone())
+                                TextInput::new(0.0, 0.0, width, height).with_value(current.clone())
                             });
                             ti.x = rect.x;
                             ti.y = rect.y;
@@ -4494,29 +4490,27 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
     );
     g.set(
         "UiButtonImageBox",
-        lua.create_function(
-            |_, (path, bw, bh, r, g, b, a): ButtonImageArgs| {
-                with_ctx((), |ctx| {
-                    if let Some(top) = ctx.text_style.last_mut() {
-                        if path.is_empty() {
-                            top.btn_image = None;
-                        } else {
-                            top.btn_image = Some(ButtonImageStyle {
-                                path,
-                                border: [bw.unwrap_or(0.0), bh.unwrap_or(0.0)],
-                                tint: [
-                                    r.unwrap_or(1.0),
-                                    g.unwrap_or(1.0),
-                                    b.unwrap_or(1.0),
-                                    a.unwrap_or(1.0),
-                                ],
-                            });
-                        }
+        lua.create_function(|_, (path, bw, bh, r, g, b, a): ButtonImageArgs| {
+            with_ctx((), |ctx| {
+                if let Some(top) = ctx.text_style.last_mut() {
+                    if path.is_empty() {
+                        top.btn_image = None;
+                    } else {
+                        top.btn_image = Some(ButtonImageStyle {
+                            path,
+                            border: [bw.unwrap_or(0.0), bh.unwrap_or(0.0)],
+                            tint: [
+                                r.unwrap_or(1.0),
+                                g.unwrap_or(1.0),
+                                b.unwrap_or(1.0),
+                                a.unwrap_or(1.0),
+                            ],
+                        });
                     }
-                });
-                Ok(())
-            },
-        )?,
+                }
+            });
+            Ok(())
+        })?,
     )?;
     // UiSliderHoverColorFilter(r, g, b, a)
     g.set(

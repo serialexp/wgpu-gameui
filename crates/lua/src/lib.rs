@@ -19,13 +19,13 @@ pub mod script_set;
 pub mod theme_tokens;
 
 pub use bindings::{
-    advance_frame_no, clamp_nine_slice_border, close_blur_layers, enter, is_draw_input_blocked, push_ui_checkpoint,
-    register, reset_modal_arbiter_for_test, restore_ui_checkpoint, set_blur_layer_tracker,
-    set_ignore_modal_arbiter, set_mod_draw_scope, set_screen_handle, take_ui_sounds, with_tree_state,
-    CtxGuard,
-    FontCache, ImageState, UiStackCheckpoint,
+    CtxGuard, FontCache, ImageState, UiStackCheckpoint, advance_frame_no, clamp_nine_slice_border,
+    close_blur_layers, enter, is_draw_input_blocked, push_ui_checkpoint, register,
+    reset_modal_arbiter_for_test, restore_ui_checkpoint, set_blur_layer_tracker,
+    set_ignore_modal_arbiter, set_mod_draw_scope, set_screen_handle, take_ui_sounds,
+    with_tree_state,
 };
-pub use hooks::{default_resolve_path, enter_hooks, HooksGuard, UiHostHooks};
-pub use host::{ExtraRegistrar, UiHost, DEFAULT_POLL_INTERVAL};
+pub use hooks::{HooksGuard, UiHostHooks, default_resolve_path, enter_hooks};
+pub use host::{DEFAULT_POLL_INTERVAL, ExtraRegistrar, UiHost};
 pub use sandbox::new_sandboxed_lua;
 pub use script_set::{LoadedSet, ModuleSource};

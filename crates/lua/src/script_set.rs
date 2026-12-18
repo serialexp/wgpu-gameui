@@ -81,7 +81,10 @@ pub fn read_set(entry: &Path) -> Result<LoadedSet, String> {
 
 /// Read the set `entry` names, resolving each manifest module in `entry`'s
 /// directory first and then in `search_dirs` in order.
-pub fn read_set_with_search_dirs(entry: &Path, search_dirs: &[PathBuf]) -> Result<LoadedSet, String> {
+pub fn read_set_with_search_dirs(
+    entry: &Path,
+    search_dirs: &[PathBuf],
+) -> Result<LoadedSet, String> {
     let read = |p: &Path| {
         // Stat before reading, so an edit that lands between the two is seen
         // as a change on the next poll rather than lost.
@@ -168,7 +171,7 @@ pub fn exec_modules(lua: &Lua, modules: &[ModuleSource]) -> LuaResult<()> {
                     m.name,
                     m.path.display(),
                     other.type_name()
-                )))
+                )));
             }
         };
         registry.set(m.name.as_str(), exports)?;
@@ -194,13 +197,17 @@ mod tests {
     #[test]
     fn manifest_rejects_duplicates_paths_and_emptiness() {
         assert!(parse_manifest("a\nb\na\n").unwrap_err().contains("twice"));
-        assert!(parse_manifest("../evil\n")
-            .unwrap_err()
-            .contains("not a module name"));
+        assert!(
+            parse_manifest("../evil\n")
+                .unwrap_err()
+                .contains("not a module name")
+        );
         assert!(parse_manifest("sub/mod\n").is_err());
-        assert!(parse_manifest("# nothing\n\n")
-            .unwrap_err()
-            .contains("no modules"));
+        assert!(
+            parse_manifest("# nothing\n\n")
+                .unwrap_err()
+                .contains("no modules")
+        );
     }
 
     fn vm() -> Lua {
