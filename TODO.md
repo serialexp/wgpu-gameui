@@ -88,9 +88,9 @@ snapshot refresh, or a port deviation, which is Bart's call.
       the sheet for the page behind the scrim.
 - [ ] **TouchSheet's form card is 2px wider than `width`**: a content-box
       card with a 1px border (562px for 560).
-- [ ] **Three tokens no theme can set**: `--surface-well` (Composer),
-      `--warn-text` (ListRow) and `--z-modal` (TouchSheet) are read with
-      fallbacks but defined by no DS sheet, so Forge and Overlay both get
+- [ ] **Four tokens no theme can set**: `--surface-well` (Composer),
+      `--warn-text` (ListRow), `--z-modal` (TouchSheet) and `--dur-fast`
+      (ViewGizmo's knob hover) are read with fallbacks but defined by no DS sheet, so Forge and Overlay both get
       the fallback (`lint:ports`, `UPSTREAM_FALLBACK_ONLY`).
 - [ ] **Overlay's translucent `--surface-app` shows through stacked mobile
       panes**: SplitView's pushed detail and ListSection's sticky bars rely

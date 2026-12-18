@@ -358,6 +358,32 @@ land; move whole phases to Done once everything inside them is checked.
   which only removes and inserts (Solid's list diff took the focused row out
   and put it back, which blurs it). A broad search at 2 000 settings went
   from ~430 ms to 16–18 ms ("Performance").
+- [x] **Phase 3 — Viewport, HUD, Cursor** (HudBar, HudKey, HudSelect, HudSep,
+  MeasureLine, SelectionMarquee, TransformGizmo, TransformReadout, ViewGizmo,
+  ViewportStats; HoverRef, ItemSlot, StatBar, WorldMarker; Cursor). The
+  overlays follow a pointer or a camera every frame, so they patch in place:
+  TransformReadout and ViewportStats make no childList mutation over 50–60
+  frames of new values, WorldMarker none over 100 moves (stem and arrow
+  swap only when the point crosses the edge), a drawn Cursor rewrites only
+  its own box's style per move (its image is a memo of name and colour), and
+  TransformGizmo adds one node per drag (the ghost or the wedge) and none
+  over 40 camera turns. TransformGizmo is upstream's drag maths as is (axis,
+  plane, free and ring drags, snapping), against the
+  frame as it stood when the drag began. HoverRef's card mounts only while
+  open, through `ForgePortal`, and nests through the owner tree (README
+  deviation: a card's `body` may be a function). The cursor set is checked
+  against the DS's `--cursor-*` tokens in Chromium (every value parses; the
+  DS adds `--cursor-none`). One new fallback-only token, `--dur-fast`
+  (`TODO.md`). 36 jsdom tests (HudSelect, the readouts, the gizmos' maths and
+  counted mutations, StatBar's thresholds, ItemSlot, WorldMarker's
+  placement, HoverRef's delay, grace, nesting and pinning, the cursor set)
+  and 9 Chromium tests (HudKey's glyph, the gizmos' pivot, depth order and
+  rotate ring, HoverRef's placement, flip, clamp and scroll-follow, cursor
+  token parity). Checked under Forge and Overlay: HudSelect opening down and
+  up, an orbit on the view gizmo, move, rotate and scale drags on the
+  transform gizmo, markers going off screen, two nested cards opening and
+  closing, the cursor sheet and the drawn cursors. 8 pending after these
+  groups.
 
 ### Outstanding
 
@@ -366,8 +392,6 @@ land; move whole phases to Done once everything inside them is checked.
   textarea upstream draws over costs Chromium itself time in proportion to
   the document (see Performance). Which scalable input to build is Bart's
   call.
-- [ ] **Phase 3 — Viewport, HUD, Cursor** (the viewport/ files, StatBar, ItemSlot,
-  WorldMarker, HoverRef, Cursor).
 - [ ] **Phase 3 — Graph, Profiler, Timeline** (GraphPort, GraphWire, GraphNode,
   NodeSearch, NodeCanvas; FrameGraph, ZoneTimeline; Timeline).
 - [ ] **Phase 4 — agent-ui/web on the package.** Its `tokens.css`, `TouchList.tsx`

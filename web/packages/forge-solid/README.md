@@ -240,6 +240,14 @@ the source says why. The list:
   resizes (a theme or density switch changes `--text-body`). Upstream
   measured it once, so after switching from Forge to Overlay the hover
   missed the squiggles and the completion popup sat at the wrong column.
+- **`hud/HoverRef`: a card's `body` may be a function**, called when the
+  card opens. Nesting runs through Solid's owner tree, so a nested
+  `HoverRef` has to be created inside the open card; JSX written inline in
+  `card` or `content` is, but a card object built ahead of time needs its
+  body as a function. Upstream's `content` already took a function.
+  `content` and `card` are read only while the card is open (upstream
+  builds the body on every render, open or not), so a closed term costs one
+  span (not a behaviour change).
 
 ## Additions
 
@@ -298,6 +306,12 @@ Exports upstream doesn't have, each small and used by the ports:
   `DocChange`, `EAGER_LINES`, `tokenizeLine` (one line from a `LineState`),
   `LINE_START`, `sameState`; types `CodeMarkStyle`, `CodeSquiggle`,
   `SyntaxCategory`, `SyntaxToken`, `LineState`.
+- From the Viewport, HUD and Cursor groups: `placeMarker` (WorldMarker's
+  clamp-to-edge placement as data), `itemAbbrev` and `itemCount` (ItemSlot's
+  four-letter code and count text), `cursorHotspot(name)` (upstream has it
+  only as `ForgeCursors.hotspot`); `project` (ViewGizmo's projection) and
+  `cursorSvg`, `cursorUrl`, `cursorCss` are upstream's module exports that
+  its `index.d.ts` leaves out.
 - `data-*` hooks for tests and tools: `data-vrow` (a virtualised row),
   `data-lv-scroll` (ListView's scroller), `data-bar`, `data-chart-hit`,
   `data-chart-canvas`, `data-point`, `data-drag-slot`, `data-uh` (an
@@ -314,7 +328,10 @@ Exports upstream doesn't have, each small and used by the ports:
   `data-video-frame`, `data-video-time`, `data-code-row` (a line's index),
   `data-code-chunk` and `data-code-plain` (CodeView's chunks and their plain
   text), `data-code-completion` (an item's label), `data-code-tip`,
-  `data-code-caret` (the Ln/Col readout).
+  `data-code-caret` (the Ln/Col readout), `data-gizmo-handle` (a
+  TransformGizmo handle's name), `data-gizmo-ghost` (the move ghost) and
+  `data-gizmo-wedge` (the rotate sector), `data-marker-stem` and
+  `data-marker-arrow` (WorldMarker), `data-statbar-fill`.
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
   `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,
@@ -326,5 +343,8 @@ Exports upstream doesn't have, each small and used by the ports:
   `StatusToggle`, `StatusStackPart`, `StatusDetailRow`, `RailEdge`,
   `RailTool`, `UndoStep`, `FileEntry`, `FileListing`, `FilePlace`,
   `FileFavourite`, `FileConfirm`, `ProgressStep`, `ProgressState`,
-  `AppBarAction`, `ChipRailItem`, `ListSectionFold`, `TabBarTab`: upstream's inline prop
+  `AppBarAction`, `ChipRailItem`, `ListSectionFold`, `TabBarTab`,
+  `ScreenPoint`, `TransformMode`, `ViewportStatsRow`, `Projected`,
+  `HoverRefMeter`, `ItemSlotItem`, `StatBarTone`, `WorldMarkerTone`,
+  `MarkerPlacement`: upstream's inline prop
   types, named.

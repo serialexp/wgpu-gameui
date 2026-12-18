@@ -61,6 +61,7 @@ export const UPSTREAM_FALLBACK_ONLY: ReadonlySet<string> = new Set([
   "--surface-well", // mobile/Composer
   "--warn-text", // mobile/ListRow
   "--z-modal", // mobile/TouchSheet
+  "--dur-fast", // viewport/ViewGizmo
 ]);
 
 /** The custom properties `css` (one stylesheet's text) defines. */

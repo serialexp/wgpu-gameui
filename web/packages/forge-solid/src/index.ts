@@ -304,3 +304,58 @@ export {
   type PlacementSide,
   useSheetPlacement,
 } from "./layout/placement.ts";
+export {
+  HudBar,
+  type HudBarProps,
+  HudGlassStyle,
+  HudKey,
+  type HudKeyProps,
+  HudSelect,
+  type HudSelectOption,
+  type HudSelectProps,
+  HudSep,
+  type HudSepProps,
+  hudGlass,
+} from "./viewport/HudBar.tsx";
+export {
+  MeasureLine,
+  type MeasureLineProps,
+  type ScreenPoint,
+  SelectionMarquee,
+  type SelectionMarqueeProps,
+  type TransformMode,
+  TransformReadout,
+  type TransformReadoutProps,
+  ViewportStats,
+  type ViewportStatsProps,
+  type ViewportStatsRow,
+} from "./viewport/TransformReadout.tsx";
+export { type Projected, project, ViewGizmo, type ViewGizmoProps } from "./viewport/ViewGizmo.tsx";
+export {
+  type GizmoHandle,
+  type GizmoMode,
+  type TransformEvent,
+  TransformGizmo,
+  type TransformGizmoProps,
+} from "./viewport/TransformGizmo.tsx";
+export { HoverRef, type HoverRefCard, type HoverRefMeter, type HoverRefProps } from "./hud/HoverRef.tsx";
+export { ItemSlot, type ItemSlotItem, type ItemSlotProps, itemAbbrev, itemCount } from "./hud/ItemSlot.tsx";
+export { StatBar, type StatBarProps, type StatBarTone } from "./hud/StatBar.tsx";
+export {
+  type MarkerPlacement,
+  placeMarker,
+  WorldMarker,
+  type WorldMarkerProps,
+  type WorldMarkerTone,
+} from "./hud/WorldMarker.tsx";
+export { Cursor, type CursorProps, ForgeCursors } from "./cursor/Cursor.tsx";
+export {
+  CURSOR_GROUPS,
+  CURSOR_INK,
+  CURSORS,
+  type CursorName,
+  cursorCss,
+  cursorHotspot,
+  cursorSvg,
+  cursorUrl,
+} from "./cursor/cursors.ts";
