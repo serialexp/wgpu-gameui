@@ -17,8 +17,10 @@ checklist: `docs/design/forge-web.md` (keep its status current).
 - Regenerate the package's CSS with
   `cargo run -p gameui-theme-css -- --write-builtins`; staleness tests fail
   otherwise.
-- Next: Phase 2, starting with the package scaffold (`packages/forge-solid`
-  package.json, exports, the theme store with `ThemeRoot` and its portal test).
+- Phase 2: the package scaffold and theme store are done (`9f8bb3f`). Next:
+  Foundations (`sx`, focus ring, placement, `useDrag`, fonts, Phosphor,
+  cursors, CSS entry points), then the consumer smoke fixtures, the web
+  gallery and the coverage index.
 - Web tooling: `cd web && pnpm install && pnpm test` (a `node` project and a
   `browser` project on Playwright Chromium 1259, installed with
   `pnpm exec playwright install chromium`). node/pnpm are at
