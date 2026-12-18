@@ -15,5 +15,14 @@ export const CSS_MODULE_PATH = fileURLToPath(
 export const PACKAGE_SRC_DIR = fileURLToPath(
   new URL("../packages/forge-solid/src/", import.meta.url),
 );
+/** `<repo>/crates/core/test_output/widget_gallery/coverage.json`: the Rust
+ *  gallery's coverage report, written by its (ignored, GPU) test run. */
+export const RUST_COVERAGE_PATH = fileURLToPath(
+  new URL("../../crates/core/test_output/widget_gallery/coverage.json", import.meta.url),
+);
+/** `<repo>/web/gallery/src/stories/`: the web gallery's stories. */
+export const STORIES_DIR = fileURLToPath(new URL("../gallery/src/stories/", import.meta.url));
+/** `<repo>/web/gallery/public/rust/`: the Rust report and images, for the coverage page. */
+export const GALLERY_RUST_DIR = fileURLToPath(new URL("../gallery/public/rust/", import.meta.url));
 /** `<repo>/forge/manifest.json`. */
 export const MANIFEST_PATH = fileURLToPath(new URL("../../forge/manifest.json", import.meta.url));

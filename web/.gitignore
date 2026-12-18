@@ -1,5 +1,8 @@
 node_modules/
 # The consumer fixtures' builds.
 fixtures/*/dist/
+# The gallery's build, and the Rust report `pnpm coverage` copies in.
+gallery/dist/
+gallery/public/rust/
 # Browser-mode failure screenshots and attachments.
 .vitest/

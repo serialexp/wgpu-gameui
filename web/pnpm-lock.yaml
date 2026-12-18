@@ -45,6 +45,22 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.5)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0)(vite@8.4.4(@types/node@24.19.5))
 
+  gallery:
+    dependencies:
+      '@aeolun/forge-solid':
+        specifier: workspace:*
+        version: link:../packages/forge-solid
+      solid-js:
+        specifier: ^1.9.21
+        version: 1.9.21
+    devDependencies:
+      vite:
+        specifier: ^8.4.4
+        version: 8.4.4(@types/node@24.19.5)
+      vite-plugin-solid:
+        specifier: ^2.11.17
+        version: 2.11.17(@testing-library/jest-dom@7.0.1(@testing-library/dom@10.4.2)(vitest@5.1.2))(solid-js@1.9.21)(vite@8.4.4(@types/node@24.19.5))
+
   packages/forge-solid:
     dependencies:
       solid-js:

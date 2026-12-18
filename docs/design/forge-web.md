@@ -121,14 +121,22 @@ land; move whole phases to Done once everything inside them is checked.
   that esbuild bundled two `solid-js` copies (the linked package resolves the
   one in `web/node_modules`), so the package ships `dedupeSolid()` (see
   Consumers); without it both esbuild checks fail.
+- [x] **Phase 2 — Web gallery.** `web/gallery` (Vite, a workspace package;
+  `pnpm gallery`): one section per manifest component, filed by category,
+  showing the stories that claim it or "Not ported yet", a category nav with
+  ported counts, a theme switch (Forge, Overlay, and the repository's presets:
+  `gameui-theme-css --write-checked-in` writes `gallery/src/themes/<stem>.css`
+  for each `presets/*.toml`, checked for staleness) and a density switch. See
+  "Coverage index, as built". A browser test covers sections, stories (and a
+  story that throws), both switches and the coverage page.
+- [x] **Phase 2 — Coverage index.** `pnpm coverage` prints every manifest
+  component with its wgpu and web state and both totals (first run: wgpu
+  98/131, web 0/131), and the gallery's Coverage view shows the same table.
+  The gates are tests: every story claims manifest ids, and every package
+  export that is a manifest component has a story.
 
 ### Outstanding
 
-- [ ] **Phase 2 — Web gallery.** `web/gallery` (Vite): one section per manifest
-  component, filed by category, with a theme switcher (Forge / Overlay /
-  presets) and a density switch.
-- [ ] **Phase 2 — Coverage index.** A page (and `pnpm coverage` text report) lists
-  every manifest component with its wgpu and web status side by side.
 - [ ] **Phase 3 — Keys** (Key, Button, IconKey, Icon, Keycap, FilterChip,
   SplitButton, Toolbar).
 - [ ] **Phase 3 — Forms** (Checkbox, ComboBox, Dropdown, FieldLabel, NumberField,
@@ -342,6 +350,30 @@ Coverage is a report. The gates are tests: every story claims a real manifest id
 every package export has a story; and (the Phase 3 completion gate) every manifest
 id has an export and a story, apart from ids in `web/pending.json`, which may only
 shrink.
+
+**As built (2026-12-18).**
+
+- A story is `gallery/src/stories/<category>/<Name>.story.tsx`, exporting
+  `claims` (a literal array of manifest ids) and a default component.
+  `scripts/stories-lib.ts` reads the claims with the TypeScript API, so the
+  script and the gates never run a story, and the gallery loads the same files
+  with `import.meta.glob`.
+- `scripts/coverage-model.ts` is the pure join (manifest, Rust report, story
+  claims → rows, totals, the run's state). `pnpm coverage` and the gallery's
+  page both use it, so they cannot disagree. A report whose `manifestDigest`
+  differs from the manifest's `digest` is "no report", not "missing".
+- `pnpm coverage` copies the Rust report (with its mtime) to
+  `gallery/public/rust/report.json` and its PNGs beside it, all git-ignored.
+  The page fetches that file and says "no report" without it.
+- The gallery imports `forge/manifest.json` directly. Its Vite config, and the
+  vitest browser project, allow that one file outside `web/` in
+  `server.fs.allow`, which is narrower than keeping a copy in sync.
+- "Every package export has a story" counts the exports of `src/index.ts` that
+  are manifest component names, so foundation exports (`ThemeRoot`, `sx`) need
+  none. `export *` is refused there, so the export list stays readable.
+- Overlay has no ground of its own, so under it the gallery puts a bright
+  scene behind the page (the case Overlay's glass is tuned for) and draws its
+  chrome on `--surface-glass` panels; headings off a panel take `--lift`.
 
 ## Themes
 

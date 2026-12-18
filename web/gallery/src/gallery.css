@@ -1,0 +1,218 @@
+/* The gallery's own layout, on Forge's tokens. */
+.gallery {
+  min-height: 100vh;
+  font-size: var(--text-body);
+}
+
+.gallery-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  background: var(--surface-app);
+  border-bottom: 1px solid var(--rule);
+}
+
+.gallery-brand {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--track-brand);
+  text-transform: uppercase;
+  color: var(--ink-brand);
+  margin-right: auto;
+}
+
+.gallery-views {
+  display: flex;
+  gap: 4px;
+}
+
+.gallery-views button,
+.gallery-choice select {
+  font: inherit;
+  color: var(--ink-row);
+  background: var(--well);
+  border: 1px solid var(--well-border);
+  border-radius: 4px;
+  padding: 4px 10px;
+}
+
+.gallery-views button[aria-pressed="true"] {
+  color: var(--ink-on-accent);
+  background: var(--accent);
+}
+
+.gallery-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-label);
+}
+
+.gallery-body {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+}
+
+.gallery-nav {
+  position: sticky;
+  top: 45px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 8px;
+  max-height: calc(100vh - 45px);
+  overflow: auto;
+}
+
+.gallery-nav a {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 8px;
+  color: var(--ink-row);
+  text-decoration: none;
+}
+
+.gallery-nav a span {
+  color: var(--ink-dim);
+  font-family: var(--font-mono);
+}
+
+.gallery-main {
+  padding: 12px 24px 48px;
+  min-width: 0;
+}
+
+.gallery-category h2 {
+  font-size: calc(var(--text-body) + 4px);
+  color: var(--ink-title);
+  margin: 24px 0 8px;
+  scroll-margin-top: 56px;
+}
+
+.gallery-component {
+  margin: 0 0 16px;
+  padding: 12px;
+  background: var(--surface-app);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.gallery-component header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.gallery-component h3 {
+  margin: 0;
+  font-size: var(--text-row);
+  color: var(--ink-emph);
+}
+
+.gallery-component code {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  color: var(--ink-dim);
+}
+
+.gallery-pending {
+  margin: 0;
+  padding: 16px;
+  text-align: center;
+  color: var(--ink-dim);
+  border: 1px dashed var(--well-border);
+  border-radius: 4px;
+}
+
+.gallery-error {
+  color: var(--danger-rule, var(--ink-emph));
+  white-space: pre-wrap;
+}
+
+.coverage {
+  padding: 16px 24px 48px;
+}
+
+.coverage-panel {
+  display: inline-block;
+  padding: 4px 16px 12px;
+  border-radius: 6px;
+}
+
+.coverage table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.coverage th,
+.coverage td {
+  text-align: left;
+  padding: 3px 16px 3px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.coverage th {
+  color: var(--ink-label);
+  font-weight: var(--weight-medium);
+}
+
+.coverage-covered {
+  color: var(--accent);
+}
+
+.coverage-covered a {
+  margin-left: 6px;
+  font-size: var(--text-meta);
+}
+
+.coverage-missing {
+  color: var(--ink-dim);
+}
+
+.coverage-unknown {
+  color: var(--warn-meta);
+}
+
+@media (max-width: 640px) {
+  .gallery-bar {
+    flex-wrap: wrap;
+  }
+
+  .gallery-body {
+    grid-template-columns: 1fr;
+  }
+
+  .gallery-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-height: none;
+  }
+}
+/* Overlay has no ground of its own (the game is the ground), so under it the
+   gallery puts a bright scene behind the page, the hard case its glass is
+   tuned for, and draws its own chrome on Overlay's glass panels. */
+[data-theme-base="overlay"] body {
+  background: linear-gradient(180deg, #e4edf3 0%, #a9c3d6 40%, #6f7f5a 62%, #2f3826 100%) fixed;
+}
+
+[data-theme-base="overlay"] :is(.gallery-bar, .gallery-nav, .gallery-component, .coverage-panel) {
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-panel);
+  border-color: transparent;
+}
+
+[data-theme-base="overlay"] .gallery-nav {
+  margin: 12px 0 0 12px;
+  border-radius: 6px;
+}
+
+[data-theme-base="overlay"] .gallery-category h2 {
+  text-shadow: var(--lift);
+}
