@@ -45,10 +45,14 @@ land; move whole phases to Done once everything inside them is checked.
   as built".
 - [x] **Phase 1 — Parity test.** `gameui_theme_css::parity` compares every
   `rust` token with `Theme::forge()` and `Theme::overlay()`, slot by slot (±2/255,
-  ±0.01 α, lengths exact). `forge/parity-allowlist.toml` holds 10 entries, each with
+  ±0.01 α, lengths exact). `forge/parity-allowlist.toml` holds 9 entries, each with
   its measured delta: Forge's accent and danger key insets (white 0.18 where the
-  DS lights them at 0.5 and 0.3), and eight in Overlay (danger hover/pressed faces,
-  `--ink-on-accent-2`, `--ink-on-accent-key`, `--splitter`, `--warn-rule`). It
+  DS lights them at 0.5 and 0.3), and seven in Overlay (danger hover/pressed faces,
+  `--ink-on-accent-key`, `--splitter`, `--warn-rule`). `--ink-on-accent-2` was
+  an eighth until the Keys port showed it was a mapping mistake: the DS draws it
+  on a solid accent plate beside `--ink-on-accent`, while Rust's Overlay selection
+  is a wash with a light second ink, so under Overlay it is now `preserve`
+  (the DS's dark `#4a463d`) as `--ink-on-accent` already was. It
   caught two mapping mistakes (Overlay's row and tall well shades are their own,
   so those tokens are `preserve` there) and one Rust bug: Overlay's chroma-free
   seeds greyed the keycap, which the DS keeps warm, so `Theme::overlay()` now sets

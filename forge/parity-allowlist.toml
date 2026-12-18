@@ -16,7 +16,6 @@
 "--danger-key-hover-bottom" = { channel = 3.312, source = "parity test, 2026-12-18", note = "as --danger-key-hover-top" }
 "--danger-key-pressed-top" = { channel = 16.751, source = "parity test, 2026-12-18", note = "as --danger-key-hover-top" }
 "--danger-key-pressed-bottom" = { channel = 31.497, source = "parity test, 2026-12-18", note = "as --danger-key-hover-top" }
-"--ink-on-accent-2" = { channel = 138, source = "parity test, 2026-12-18", note = "the DS's #4a463d secondary ink on the bone accent; Rust's Overlay keeps a light ink there" }
 "--ink-on-accent-key" = { channel = 2.122, source = "parity test, 2026-12-18", note = "Rust computes the ink from the accent (oklch 0.2, accent hue); the DS writes #16140f" }
 "--splitter" = { length = 2, source = "parity test, 2026-12-18", note = "Overlay doesn't restate --splitter (6px); Rust's Overlay widens it to 8" }
 "--warn-rule" = { channel = 18.267, source = "parity test, 2026-12-18", note = "Overlay doesn't restate --warn-rule; Rust's Overlay lifts it with the other warning colours" }

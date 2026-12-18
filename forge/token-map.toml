@@ -64,7 +64,7 @@
 "--live-ink" = { family = "accent", overlay = "derived" }
 "--ink-on-accent" = { family = "accent", overlay = "preserve", note = "Overlay's is a near-black with no family" }
 "--ink-on-accent-key" = { rust = "on_accent" }
-"--ink-on-accent-2" = { rust = "ink.on_selection_second" }
+"--ink-on-accent-2" = { rust = "ink.on_selection_second", overlay = "preserve", note = "the DS draws it beside --ink-on-accent on a solid accent plate; Rust's Overlay selection is a wash, so its second ink is light" }
 "--ink-on-latch" = { rust = "on_latch", overlay = "derived" }
 
 # --- danger
