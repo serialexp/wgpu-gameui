@@ -17,3 +17,4 @@ export {
   themeBase,
   usePopupMount,
 } from "./foundation/theme.tsx";
+export { hyphenate, type SxStyle, type SxValue, sx } from "./foundation/sx.ts";
