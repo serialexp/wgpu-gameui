@@ -32,9 +32,9 @@ test("Plex loads in every weight the DS sets", async () => {
 
 test("the three Phosphor weights load and draw through their classes", async () => {
   // ph-play is U+E3D0 in each weight's font.
-  expect(await loads("16px Phosphor", "")).toEqual(["Phosphor normal loaded"]);
-  expect(await loads("16px Phosphor-Bold", "")).toEqual(["Phosphor-Bold normal loaded"]);
-  expect(await loads("16px Phosphor-Fill", "")).toEqual(["Phosphor-Fill normal loaded"]);
+  expect(await loads("16px Phosphor", "\u{e3d0}")).toEqual(["Phosphor normal loaded"]);
+  expect(await loads("16px Phosphor-Bold", "\u{e3d0}")).toEqual(["Phosphor-Bold normal loaded"]);
+  expect(await loads("16px Phosphor-Fill", "\u{e3d0}")).toEqual(["Phosphor-Fill normal loaded"]);
   for (const [weight, family] of [
     ["ph", "Phosphor"],
     ["ph-bold", "Phosphor-Bold"],

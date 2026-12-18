@@ -21,6 +21,7 @@
     "./themes/overlay.css": "./themes/overlay.css",
     "./styles/tokens.css": "./styles/tokens.css",
     "./base.css": "./styles/base.css",
+    "./css": "./src/generated/css.ts",
     "./assets/*": "./assets/*",
     "./package.json": "./package.json"
   },

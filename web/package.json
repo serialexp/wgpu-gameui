@@ -10,6 +10,7 @@
     "manifest": "node scripts/manifest.ts",
     "snapshot:sync": "node scripts/snapshot-sync.ts",
     "lint:ports": "node scripts/lint-ports.ts",
+    "css-module": "node scripts/css-module.ts",
     "tsc": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project packages/forge-solid/tsconfig.json",
     "test": "vitest run"
   },

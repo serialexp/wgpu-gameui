@@ -5,6 +5,12 @@ import { fileURLToPath } from "node:url";
 export const FORGE_DIR = fileURLToPath(new URL("../../forge/", import.meta.url));
 /** `<repo>/forge/upstream/`: the committed copy of the Forge DS project's files. */
 export const UPSTREAM_DIR = fileURLToPath(new URL("../../forge/upstream/", import.meta.url));
+/** `<repo>/web/packages/forge-solid/`: the package. */
+export const PACKAGE_DIR = fileURLToPath(new URL("../packages/forge-solid/", import.meta.url));
+/** `<repo>/web/packages/forge-solid/src/generated/css.ts`: the CSS as strings. */
+export const CSS_MODULE_PATH = fileURLToPath(
+  new URL("../packages/forge-solid/src/generated/css.ts", import.meta.url),
+);
 /** `<repo>/web/packages/forge-solid/src/`: the ported components. */
 export const PACKAGE_SRC_DIR = fileURLToPath(
   new URL("../packages/forge-solid/src/", import.meta.url),
