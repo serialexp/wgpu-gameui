@@ -9,7 +9,8 @@
 // file viewer); the sheet takes focus when it opens; safe insets take a CSS length as well as a
 // number, for env(safe-area-inset-*); the head is one element (grabber + bar, never panned by the
 // browser in the bottom layout), and `ref`, `headRef` and `scrimRef` hand the app the parts a
-// gesture of its own needs (agent-ui pulls the head down to dismiss).
+// gesture of its own needs (agent-ui pulls the head down to dismiss). Under `layout="auto"` the
+// first layout is measured at once, rather than only when the ResizeObserver first reports.
 
 import { createEffect, createMemo, createSignal, type JSX, mergeProps, on, onCleanup, onMount, Show } from "solid-js";
 import { stopAtSurface } from "../foundation/surface.ts";
@@ -80,8 +81,11 @@ function SheetBody(props: Merged): JSX.Element {
   // the padding is 16px a side as a form card, 0 as a bottom sheet. So a container 600–631px wide
   // flipped between the two forever (form measured < 600, bottom ≥ 600). The border box is the
   // container's width, which the prop docs mean, and doesn't change with the layout.
+  // Deviation: the first layout is measured at once, so a sheet opened in a narrow container
+  // lays out as a bottom sheet from the start rather than a form card the observer then replaces.
   createEffect(() => {
     if (props.layout !== "auto" || !el || typeof ResizeObserver === "undefined") return;
+    if (el.isConnected) setWide(el.getBoundingClientRect().width >= 600);
     const ro = new ResizeObserver(([e]) => setWide(borderWidth(e) >= 600));
     ro.observe(el, { box: "border-box" });
     onCleanup(() => ro.disconnect());

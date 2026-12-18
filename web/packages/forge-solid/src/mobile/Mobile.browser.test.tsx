@@ -74,6 +74,18 @@ describe("TouchSheet", () => {
     expect(result.getByRole("dialog").getBoundingClientRect().width).toBe(400);
   });
 
+  test("a narrow container gets a bottom sheet from the first render, not after the observer", () => {
+    const result = render(() => (
+      <div style={{ position: "relative", width: "390px", height: "500px" }}>
+        <TouchSheet title="t" contained />
+      </div>
+    ));
+    cleanup = result.unmount;
+    // Synchronously, before any ResizeObserver callback can run.
+    expect(result.container.querySelector("[data-grabber]")).not.toBeNull();
+    expect(result.getByRole("dialog").getBoundingClientRect().width).toBe(390);
+  });
+
   test("a change of `view` scrolls the body back to the top; content changes within a view don't", async () => {
     const [view, setView] = createSignal("project");
     const [rows, setRows] = createSignal(40);
