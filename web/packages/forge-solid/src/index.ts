@@ -184,6 +184,8 @@ export { useDrag } from "./forms/useDrag.ts";
 export { VectorField, type VectorFieldProps } from "./forms/VectorField.tsx";
 export { FIELD_H, keepControlled, type WellOptions, wellStyle } from "./forms/wellStyle.ts";
 export { ColorPicker, type ColorPickerProps, type Hsv, hsvHex } from "./editors/ColorPicker.tsx";
+export { CurveEditor, type CurveEditorProps, type CurvePoint } from "./editors/CurveEditor.tsx";
+export { GradientRamp, type GradientRampProps, type GradientStop } from "./editors/GradientRamp.tsx";
 export { FileField, type FileFieldProps } from "./inspector/FileField.tsx";
 export { Inspector, type InspectorProps } from "./inspector/Inspector.tsx";
 export { PropertyGroup, type PropertyGroupProps } from "./inspector/PropertyGroup.tsx";
