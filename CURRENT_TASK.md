@@ -22,7 +22,11 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   Phosphor, CSS entry points, the CSS as strings at
   `@aeolun/forge-solid/css`) are done, and the consumer smoke fixtures
   (`1a712d7`, `web/fixtures/`, which brought `dedupeSolid()` for esbuild
-  consumers). Next: the web gallery and the coverage index.
+  consumers), the web gallery and the coverage index (`ce77493`, and the
+  commit after it): `pnpm gallery`, `pnpm coverage`. Phase 2 is done. Next:
+  Phase 3, the ports, starting with Keys; each port adds a story under
+  `web/gallery/src/stories/` and its export in `src/index.ts` (the gates
+  hold both). The completion gate's `web/pending.json` comes with Phase 3.
 - After regenerating the theme CSS, also run `pnpm css-module` (in `web/`):
   `src/generated/css.ts` embeds the sheets and its staleness test fails
   otherwise.
