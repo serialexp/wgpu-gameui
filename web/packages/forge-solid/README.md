@@ -17,6 +17,16 @@ consume it are in `docs/design/forge-web.md`.
 - **Event handlers read their props when they run.** Solid binds a handler
   once, so where upstream swaps handlers per render (`onClick={disabled ?
   undefined : onClick}`), the port checks the prop inside one handler.
+- **Fields with `value` are controlled, as in React.** Solid writes an
+  input's `value` only when the prop changes, so an owner that keeps its
+  value would leave typed text showing. Text inputs call
+  `keepControlled(el, props.value)` after `onChange`, which puts the owner's
+  value back; without `value` (or with `defaultValue`, read once) the field
+  is uncontrolled. Upstream's `onChange` on a text field is `onInput` here.
+- **Stopping a press uses a native listener** (`on:mousedown`). Solid
+  delegates `onMouseDown` to the document, where `stopPropagation` comes too
+  late for other document-level listeners (see MenuSheet below), so every
+  port that stops a press does it on the element, as React effectively does.
 
 ## Deviations
 
@@ -36,5 +46,10 @@ Exports upstream doesn't have, each small and used by the ports:
   Phosphor icon.
 - `toneStyle(tone, pressed, hovered)`: `Key`'s face colours, for composites
   that draw a key face themselves.
+- `wellStyle`, `FIELD_H` (upstream's `forms/wellStyle.js`, exported for
+  composites that draw a well) and `keepControlled` (see above).
+- `normOption(option)`: Dropdown's and ComboBox's option normaliser (upstream
+  has a copy in each file).
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
-  `ToolbarTool`: upstream's inline prop types, named.
+  `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
+  `WellOptions`: upstream's inline prop types, named.

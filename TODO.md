@@ -15,6 +15,23 @@ still open.
 
 ---
 
+## Forge web: keyboard gaps the ports keep from upstream (2026-12-18)
+
+The web ports (`web/packages/forge-solid`, `docs/design/forge-web.md`) follow
+the Forge DS JSX, including where it has no keyboard or ARIA path. Found
+porting Forms; fixing them means a DS change and a snapshot refresh, or a
+port deviation, which is Bart's call.
+
+- [ ] **Dropdown's trigger can't be reached or opened from the keyboard**: a
+      plain `div` with `onClick`, no `tabIndex`, no arrow keys over the rows,
+      no `listbox`/`option` roles.
+- [ ] **ComboBox has no arrow keys or Enter** over its matches, and no
+      `combobox` role.
+- [ ] **TagInput's × and VectorField's axis tags are mouse-only.**
+- [ ] **ProgressBar has no `progressbar` role** or value attributes.
+
+---
+
 ## Ignored GPU tests failing on macOS (2026-12-11)
 
 Found running `cargo test --workspace -- --include-ignored` on macOS (Metal);

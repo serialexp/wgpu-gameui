@@ -157,12 +157,22 @@ land; move whole phases to Done once everything inside them is checked.
   `scripts/stories.test.ts` holds it to exactly that set: a port must remove
   its id, and an id can only come back by dropping an export or a story (or a
   snapshot refresh adding a component). 122 pending after Keys.
+- [x] **Phase 3 — Forms** (Checkbox, ComboBox, Dropdown, FieldLabel,
+  NumberField, ProgressBar, Radio, SearchField, Slider, Switch, TagInput,
+  TextArea, TextField, VectorField), with `forms/wellStyle.ts`. jsdom tests
+  cover each keyboard and pointer contract: Checkbox and Switch toggling,
+  Radio's single Tab stop and wrapping arrows, NumberField's typed commit,
+  clamp, Escape and ⇧ steps, Slider's keys and window drag, VectorField's
+  scrub, Dropdown/ComboBox/SearchField opening, picking, disabled rows and
+  closing, the ProgressBar sweep on fake timers. Text fields are controlled
+  as React's are (`keepControlled`, a README convention), and presses are
+  stopped with native `on:mousedown` listeners. Checked under Forge and
+  Overlay, open states included. Upstream's keyboard gaps (Dropdown,
+  ComboBox, TagInput, VectorField, ProgressBar) are kept and listed in
+  `TODO.md`. 108 pending after Forms.
 
 ### Outstanding
 
-- [ ] **Phase 3 — Forms** (Checkbox, ComboBox, Dropdown, FieldLabel, NumberField,
-  ProgressBar, Radio, SearchField, Slider, Switch, TagInput, TextArea, TextField,
-  VectorField).
 - [ ] **Phase 3 — Layout** (Breadcrumb, DocumentTabs, Group, Modal, Pager, Panel,
   Popover, ScrollArea, SegmentedTabs, Separator, Sheet, SpanTabs, Splitter).
 - [ ] **Phase 3 — Feedback** (Badge, Banner, BusyDots, EmptyState, Placeholder,

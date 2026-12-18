@@ -243,3 +243,10 @@
 .story-row-start {
   align-items: flex-start;
 }
+
+.story-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 260px));
+  gap: 11px 24px;
+  align-items: start;
+}
