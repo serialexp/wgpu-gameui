@@ -21,6 +21,7 @@ mod confirm_dialog;
 mod context_menu;
 mod count_bubble;
 mod curve_editor;
+mod data_grid;
 mod doc_tabs;
 mod dock_panel;
 #[cfg(feature = "phosphor-icons")]
@@ -142,6 +143,11 @@ pub use confirm_dialog::{
 pub use context_menu::{ContextMenu, ContextMenuState, place_context_menu};
 pub use count_bubble::{COUNT_BUBBLE_HEIGHT, CountBubble};
 pub use curve_editor::{CurveOutput, draw as draw_curve_editor};
+pub use data_grid::{
+    DATA_GRID_GUTTER_WIDTH, DATA_GRID_HEADER_HEIGHT, DATA_GRID_ROW_HEIGHT, DataGrid,
+    DataGridOutput, DataGridState, GridCell, GridColumn, GridData, GridPick, GridSort,
+    WIDTH_SAMPLE,
+};
 pub use doc_tabs::{DocTab, DocTabsOutput, draw as draw_doc_tabs};
 pub use dock_panel::{DockPanel, DockPanelOutput, DockPanelState, DockSide, DockTab};
 #[cfg(feature = "phosphor-icons")]

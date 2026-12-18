@@ -45,6 +45,10 @@ use wgpu_gameui::{
     PromptDialog, PromptDialogState, Sheet, SheetAction,
 };
 use wgpu_gameui::{
+    Align, DATA_GRID_GUTTER_WIDTH, DataGrid, DataGridState, GridCell, GridColumn, GridData,
+    GridPick,
+};
+use wgpu_gameui::{
     AxisDir, GizmoCamera, GizmoHandle, GizmoMode, GizmoValue, GizmoView, HudBar, HudItem, HudKey,
     HudOption, HudSelect, HudState, MarqueeMode, MeasureLine, SelectionMarquee, StatRow,
     TransformGizmo, TransformGizmoState, TransformReadout, TransformSnap, ViewGizmo,
@@ -5718,6 +5722,159 @@ fn render_gallery(
             &StyleResolver::new(&theme),
             &mut input,
         );
+
+        // A query result: columns the caller keeps however it likes, only
+        // the cells in view drawn. Numbers right, flags centred, NULL chips,
+        // a sort on `total` and a selected cell; then an empty result.
+        flow.section(
+            list,
+            Category::Data,
+            "DataGrid",
+            "sorted, a cell selected; 0 rows",
+        );
+        {
+            struct Orders;
+            const IDS: [i64; 6] = [4127, 4130, 4128, 4131, 4129, 4132];
+            const WHO: [Option<&str>; 6] = [
+                Some("ada@example.com"),
+                Some("lin@example.com"),
+                None,
+                Some("kim@example.com"),
+                Some(""),
+                Some("ray@example.com"),
+            ];
+            const TOTAL: [Option<i64>; 6] =
+                [Some(1250), Some(80), Some(4400), None, Some(310), Some(99)];
+            const PAID: [bool; 6] = [true, false, true, false, true, true];
+            impl GridData for Orders {
+                fn rows(&self) -> usize {
+                    6
+                }
+                fn columns(&self) -> usize {
+                    4
+                }
+                fn column(&self, column: usize) -> GridColumn<'_> {
+                    let (name, detail, align) = [
+                        ("id", "int8", Align::Right),
+                        ("email", "text", Align::Left),
+                        ("total", "numeric", Align::Right),
+                        ("paid", "bool", Align::Center),
+                    ][column];
+                    GridColumn {
+                        name,
+                        detail,
+                        align,
+                        min_width: 56.0,
+                        max_width: 240.0,
+                    }
+                }
+                fn cell(&self, row: usize, column: usize, _: usize, out: &mut String) -> GridCell {
+                    let number = wgpu_gameui::color::oklch(0.83, 0.07, 230.0, 1.0);
+                    match column {
+                        0 => {
+                            out.push_str(&IDS[row].to_string());
+                            GridCell::Text(Some(number))
+                        }
+                        1 => match WHO[row] {
+                            None => GridCell::Null,
+                            Some("") => {
+                                out.push_str("''");
+                                GridCell::Text(Some(wgpu_gameui::color::oklch(0.5, 0.0, 0.0, 1.0)))
+                            }
+                            Some(who) => {
+                                out.push_str(who);
+                                GridCell::Text(None)
+                            }
+                        },
+                        2 => match TOTAL[row] {
+                            None => GridCell::Null,
+                            Some(n) => {
+                                out.push_str(&format!("{}.{:02}", n / 100, n % 100));
+                                GridCell::Text(Some(number))
+                            }
+                        },
+                        _ => GridCell::Check(PAID[row]),
+                    }
+                }
+                fn is_null(&self, row: usize, column: usize) -> bool {
+                    match column {
+                        1 => WHO[row].is_none(),
+                        2 => TOTAL[row].is_none(),
+                        _ => false,
+                    }
+                }
+                fn compare(&self, column: usize, a: usize, b: usize) -> std::cmp::Ordering {
+                    match column {
+                        0 => IDS[a].cmp(&IDS[b]),
+                        1 => WHO[a].cmp(&WHO[b]),
+                        2 => TOTAL[a].cmp(&TOTAL[b]),
+                        _ => PAID[a].cmp(&PAID[b]),
+                    }
+                }
+            }
+            let r = flow.cell(list, "Sorted by total, descending", 330.0, 190.0);
+            let mut grid = DataGridState::default();
+            let idle = || InputState {
+                mouse_x: -1.0,
+                mouse_y: -1.0,
+                ..InputState::default()
+            };
+            let style = StyleResolver::new(&theme);
+            let mut scratch = DrawList::new();
+            DataGrid::new(&Orders, 1).draw(r, &mut grid, &mut scratch, &style, &mut idle());
+            let header = InputState {
+                mouse_x: r.x + DATA_GRID_GUTTER_WIDTH + grid.widths()[0] + grid.widths()[1] + 10.0,
+                mouse_y: r.y + 10.0,
+                mouse_clicked: true,
+                ..idle()
+            };
+            // Two clicks on `total`'s header: descending.
+            for _ in 0..2 {
+                DataGrid::new(&Orders, 1).draw(
+                    r,
+                    &mut grid,
+                    &mut scratch,
+                    &style,
+                    &mut header.clone(),
+                );
+            }
+            grid.select(Some(GridPick { row: 0, column: 2 }));
+            DataGrid::new(&Orders, 1).draw(r, &mut grid, list, &style, &mut idle());
+
+            struct Nothing;
+            impl GridData for Nothing {
+                fn rows(&self) -> usize {
+                    0
+                }
+                fn columns(&self) -> usize {
+                    3
+                }
+                fn column(&self, column: usize) -> GridColumn<'_> {
+                    let name = ["shipment_id", "status", "created_at"][column];
+                    let detail = ["int8", "text", "timestamptz"][column];
+                    GridColumn {
+                        name,
+                        detail,
+                        align: Align::Left,
+                        min_width: 64.0,
+                        max_width: 240.0,
+                    }
+                }
+                fn cell(&self, _: usize, _: usize, _: usize, _: &mut String) -> GridCell {
+                    GridCell::Null
+                }
+                fn is_null(&self, _: usize, _: usize) -> bool {
+                    true
+                }
+                fn compare(&self, _: usize, _: usize, _: usize) -> std::cmp::Ordering {
+                    std::cmp::Ordering::Equal
+                }
+            }
+            let r = flow.cell(list, "0 rows", 330.0, 190.0);
+            DataGrid::new(&Nothing, 2)
+                .with_empty_hint("The query ran and matched nothing.")
+                .draw(r, &mut DataGridState::default(), list, &style, &mut idle());
+        }
 
         // Forge's `Key` is our `Pressable`: the key every clickable key is
         // built on, with the content drawn by the caller. An image button is

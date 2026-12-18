@@ -7,6 +7,24 @@ then the dated batches in the order they were written.
 
 ---
 
+## DataGrid, for agent-ui's Data tab (2026-12-19)
+
+- [x] **A grid over a query result that never turns it into strings.**
+      **Done 2026-12-19**, new rather than from the backlog
+      (agent-ui's `docs/design/data-tab.md`, Phase 3). `DataGrid` draws a
+      `GridData` (the caller's own cell storage: `cell` writes one cell into a
+      reused `String`), with `DataGridState` keeping the scroll, the widths,
+      the sort and the selection. Rows and columns are both virtualised;
+      widths come once per result from the header and the first
+      `WIDTH_SAMPLE` rows; sorting (a header click: ascending, descending,
+      off; NULLs last) is a row permutation made once per change; the arrow
+      keys move the selected cell (`with_keyboard`); an empty result keeps
+      its columns under "0 rows" (`with_empty_hint`). `DataGridOutput`
+      counts the cells drawn, sampled and compared, which the tests assert at
+      10 000 × 20 and 200 columns. ✓ and ✗ are drawn as shapes
+      (`glyphs::check_mark`, `cross_mark`): the mono fonts draw U+2713 as a
+      radical sign. Gallery: Data › DataGrid.
+
 ## Forge web: keyboard gaps closed for agent-ui (2026-12-18, `docs/design/forge-web.md` Phase 4)
 
 - [x] **TabBar had `role="tablist"` but no arrow keys.** **Done 2026-12-18**

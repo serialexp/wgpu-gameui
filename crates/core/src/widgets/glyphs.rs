@@ -29,3 +29,24 @@ pub(crate) fn up_triangle(list: &mut DrawList, cell: Rect, color: [f32; 4]) {
         color,
     );
 }
+
+/// `✓`: a check mark `side` px square, centred in `cell`. The mono fonts
+/// draw U+2713 as a radical sign, or not at all.
+pub(crate) fn check_mark(list: &mut DrawList, cell: Rect, side: f32, color: [f32; 4]) {
+    let x = cell.x + (cell.width - side) * 0.5;
+    let y = cell.y + (cell.height - side) * 0.5;
+    let at = |u: f32, v: f32| [x + u * side, y + v * side];
+    let width = (side * 0.16).max(1.2);
+    list.line(at(0.08, 0.55), at(0.38, 0.85), width, color);
+    list.line(at(0.38, 0.85), at(0.92, 0.18), width, color);
+}
+
+/// `✗`: a cross `side` px square, centred in `cell`.
+pub(crate) fn cross_mark(list: &mut DrawList, cell: Rect, side: f32, color: [f32; 4]) {
+    let x = cell.x + (cell.width - side) * 0.5;
+    let y = cell.y + (cell.height - side) * 0.5;
+    let at = |u: f32, v: f32| [x + u * side, y + v * side];
+    let width = (side * 0.14).max(1.1);
+    list.line(at(0.15, 0.15), at(0.85, 0.85), width, color);
+    list.line(at(0.85, 0.15), at(0.15, 0.85), width, color);
+}
