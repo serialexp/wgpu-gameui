@@ -7,6 +7,19 @@ then the dated batches in the order they were written.
 
 ---
 
+## Forge web: keyboard gaps closed for agent-ui (2026-12-18, `docs/design/forge-web.md` Phase 4)
+
+- [x] **TabBar had `role="tablist"` but no arrow keys.** **Done 2026-12-18**
+      (`0a00917`), as a port deviation agent-ui's bottom bar needed: the
+      arrows along the bar (Up/Down on a rail) move focus with wrap-around,
+      Home and End go to the ends. Test: `mobile/Mobile.test.tsx`.
+- [x] **No focus ring on AppBar's cells or ListRow.** **Done 2026-12-18**
+      (`0a00917`): both draw `useFocusRing`'s inset ring. ListSection's fold
+      row and Composer's meter are still open in `TODO.md`.
+- [x] **TouchSheet focused nothing on open.** **Done 2026-12-18**
+      (`0a00917`): the dialog (`tabIndex=-1`) takes focus as it mounts,
+      without scrolling. The focus trap is still open in `TODO.md`.
+
 ## Forge web: SettingsPanel's broad search (2026-12-18, `docs/design/forge-web.md`)
 
 - [x] **A search matching every setting took about 430 ms** at 2 000

@@ -407,6 +407,38 @@ land; move whole phases to Done once everything inside them is checked.
   range following; a 2 200 × 1 200-key rig mounting the rows and keys in view
   and swapping them on scroll). Checked under Forge and Overlay with no
   console errors. **0 pending**: `pnpm coverage` reports web 131/131.
+- [x] **Phase 4 — agent-ui/web on the package** (agent-ui `b76da48`; package
+  `0a00917`, `177b950`). agent-ui's `tokens.css`, Plex fonts and `TouchList.tsx`
+  are gone: `style.css` imports the package's fonts, tokens and both theme
+  sheets, five app-only tokens stay in `app-tokens.css`, and `main.tsx` calls
+  `setTheme('forge')`. The New conversation sheet and the file viewer use
+  `TouchSheet`, `ListSection` (caption), `ListRow`, `Switch mark` and `Badge`;
+  the phone's bars are `AppBar`, `TabBar` and `StatusDot`. `sheet-drag.ts`
+  stays as an app adapter (`PullSheet.tsx`), on the sheet's `ref`, `headRef`
+  and `scrimRef`, active only in the bottom layout. The package gained what
+  agent-ui needed, each a documented addition with tests (`0a00917`): `view`
+  (scroll reset), `fill`, focus on open, CSS-length safe insets, the head
+  element and the three refs on `TouchSheet`; `expanded` and focus rings on
+  `AppBar`; arrow-key focus on `TabBar`; `checked`/`pressed`/`hint` on
+  `ListRow`; `aria-labelledby` on `ListSection`; `mark` on `Switch`; and
+  `Index` in `AppBar`/`TabBar` so a rebuilt action array keeps its cells. A
+  second fix (`177b950`): `layout="auto"` measures its container as it mounts,
+  so a phone gets the bottom sheet from the first render. agent-ui's Phosphor
+  subset is now a face of the package's `Phosphor` family with an exact
+  `unicode-range`, so the full 147 KB font is fetched only when a glyph outside
+  the subset is drawn (checked in Chromium; `fonts.test.ts` guards the range).
+  Browser checks at 390 and 1440 px before and after, under Forge and Overlay:
+  switch rows `role="switch"` with no nested switch, Escape steps back then
+  closes, the scrim closes, a short pull springs back and a long one dismisses,
+  the body scrolls to the top on a step change, the wide file sheet is
+  1400 × 802, and the console has only the seeded fixture's 404s. Differences
+  from before, all the package's look: the phone sheet is as tall as its
+  content (it was full height), DEFAULT is a `live` Badge (it was an outlined
+  tag), the status dot uses StatusDot's tones (running teal and waiting amber,
+  both breathing; offline an empty socket), bar cells are `span
+  role="button"`, the bar title is no `<h1>`, a disabled row has no button
+  role, and the row's meta doesn't ellipsize. agent-ui's vitest (536) passes;
+  its `tsc` fails only in two Data-tab test fixtures that predate this work.
 
 ### Outstanding
 
@@ -415,11 +447,6 @@ land; move whole phases to Done once everything inside them is checked.
   textarea upstream draws over costs Chromium itself time in proportion to
   the document (see Performance). Which scalable input to build is Bart's
   call.
-- [ ] **Phase 4 — agent-ui/web on the package.** Its `tokens.css`, `TouchList.tsx`
-  and hand-drawn Forge pieces are replaced by package components. Its sheet keeps
-  swipe-to-dismiss, the scrim, Escape and back, the scroll reset on a step change, and
-  wide mode, with no nested switch roles. Its tests pass, and browser checks of the
-  phone and desktop layouts are made before and after.
 - [ ] **Phase 5 — Scale benchmarks.** ListView, Tree, Table, Console and DragList at
   10 000 rows, plus LineChart, BarChart and ScatterPlot at 10 000 points, as
   browser-mode vitest benches with recorded baselines.
@@ -880,7 +907,8 @@ a switch is one attribute write with no rerender. Overlay's per-title `--accent`
   patches gameui to the local checkout. The package has no build step and no
   install scripts, and declares `solid-js` as a peer dependency, so the link needs
   only the sibling checkout. Vite consumers add it to `optimizeDeps.exclude`, so the
-  Solid transform sees its `.tsx`. Its `tokens.css`, `TouchList.tsx` (sheet,
+  Solid transform sees its `.tsx`, and add its real path to `server.fs.allow`, or
+  the dev server refuses its fonts (403); a build is unaffected. Its `tokens.css`, `TouchList.tsx` (sheet,
   rows, sections, switch) and the Forge pieces drawn by hand in its CSS modules move
   to package components. Its existing tests must pass, and its phone layout is
   checked in the browser before and after.
@@ -1043,7 +1071,8 @@ Speed is never asserted in a test.
   or do they stay as an app adapter? Wide mode, yes: `layout="auto"` (form
   card from 600px) or `"form"`. Swipe-to-dismiss, no: upstream has a grabber
   but no drag, so agent-ui's `sheet-drag.ts` stays an app adapter in
-  Phase 4 unless Bart wants it added to the DS.
+  Phase 4 unless Bart wants it added to the DS. Done that way: agent-ui's
+  `PullSheet.tsx` wraps `TouchSheet` through its `headRef`, `ref` and `scrimRef`.
 - [ ] Which upstream exports `index.d.ts` and the sources disagree on? The first
   manifest run settles it.
 

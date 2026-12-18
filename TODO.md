@@ -79,13 +79,12 @@ snapshot refresh, or a port deviation, which is Bart's call.
       hears nothing as the selection moves.
 - [ ] **FileDialog traps no focus**: unlike Modal, Tab leaves the dialog for
       the page behind it.
-- [ ] **TabBar has `role="tablist"` but no arrow keys**: only the active
-      tab is a Tab stop, so the keyboard can't reach the others.
-- [ ] **No focus ring on AppBar's cells, ListRow, ListSection's fold row or
-      Composer's context meter**: upstream sets `outline: none` and draws no
-      ring, so keyboard focus is invisible on them.
-- [ ] **TouchSheet traps no focus and focuses nothing on open**: Tab leaves
-      the sheet for the page behind the scrim.
+- [ ] **No focus ring on ListSection's fold row or Composer's context
+      meter**: upstream sets `outline: none` and draws no ring, so keyboard
+      focus is invisible on them. (AppBar's cells and ListRow have one since
+      `0a00917`; `TODO_DONE.md`.)
+- [ ] **TouchSheet traps no focus**: Tab leaves the sheet for the page behind
+      the scrim. (It takes focus when it opens since `0a00917`.)
 - [ ] **TouchSheet's form card is 2px wider than `width`**: a content-box
       card with a 1px border (562px for 560).
 - [ ] **Four tokens no theme can set**: `--surface-well` (Composer),

@@ -48,15 +48,23 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   surface with a native `on:` listener, package README). A prop a handler
   reads is never an inline ternary over reads (README; it leaks a memo per
   event).
-  Next: Phase 4 (agent-ui/web on the package), after Bart rules on the open
-  decisions: the keyboard/ARIA gaps in `TODO.md` (DS change or port
-  deviation), CodeEditor past ~10 000 lines, and swipe-to-dismiss ownership
-  for agent-ui's sheet. A future snapshot refresh that adds a component puts
+  A future snapshot refresh that adds a component puts
   its id back in `web/pending.json`; port it as the others were (the `.tsx`
   beside its upstream path, export, story, jsdom tests, a look under Forge
   and Overlay, README deviations). Stories below the browser tool's 9375 px full-page screenshot cap
   are easier to see with a Playwright script that scrolls to
   `[data-story="<path>"]`.
+- Phase 4 is done (agent-ui `b76da48`; package `0a00917`, `177b950`):
+  agent-ui/web takes its tokens, fonts, themes, sheet, rows, switch and bars
+  from the package, with swipe-to-dismiss kept app-side (`PullSheet.tsx`).
+  Its before/after browser checks and the look differences are in the design
+  doc's Phase 4 entry. Still for Bart: whether agent-ui gets a Forge/Overlay
+  switch (under Overlay its desktop page is white: Overlay's `--surface-app`
+  is transparent, made for a HUD over a viewport), and the open
+  CodeEditor/keyboard-ARIA decisions in `TODO.md`.
+  **Next: Phase 5** (scale benchmarks: ListView, Tree, Table, Console and
+  DragList at 10 000 rows; LineChart, BarChart and ScatterPlot at 10 000
+  points; browser-mode vitest benches with recorded baselines).
 - For lists and charts: scale checks go in `*.browser.test.tsx` (real
   layout) and assert counts (mounted rows, elements, path commands, painted
   pixels), never durations; time things by hand in a throwaway test and
