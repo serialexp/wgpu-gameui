@@ -43,12 +43,17 @@ land; move whole phases to Done once everything inside them is checked.
   touch). `map::TokenMap::check` fails on an unmapped token, a mapped non-token
   and a disposition that doesn't fit the value it applies to. See "Token map,
   as built".
+- [x] **Phase 1 — Parity test.** `gameui_theme_css::parity` compares every
+  `rust` token with `Theme::forge()` and `Theme::overlay()`, slot by slot (±2/255,
+  ±0.01 α, lengths exact). `forge/parity-allowlist.toml` holds 11 entries, each with
+  its measured delta: Forge's accent and danger key insets (white 0.18 where the
+  DS lights them at 0.5 and 0.3), and nine in Overlay (danger hover/pressed faces,
+  `--ink-on-accent-2`, `--ink-on-accent-key`, `--kbd-face`, `--splitter`,
+  `--warn-rule`). It caught two mapping mistakes (Overlay's row and tall well
+  shades are their own, so those tokens are `preserve` there).
 
 ### Outstanding
 
-- [ ] **Phase 1 — Parity test.** For Forge and Overlay, every mapped token
-  matches the DS value (±2/255, ±0.01 α). Today's known drift lives in an allowlist
-  that only shrinks.
 - [ ] **Phase 1 — `gameui-theme-css`.** A Rust CLI (crate `crates/theme-css`) writes
   a theme's CSS from Forge, Overlay or a preset TOML. Forge and Overlay CSS are
   generated into the package and checked for staleness by a test.

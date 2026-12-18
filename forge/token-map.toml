@@ -258,8 +258,8 @@
 "--socket-rim" = "preserve"
 "--socket-rim-hover" = "preserve"
 "--well-inset" = { rust = ["inner_shadow", "edge_shadow"] }
-"--well-inset-row" = { rust = "inner_shadow" }
-"--well-inset-tall" = { rust = ["inner_shadow", "edge_shadow"] }
+"--well-inset-row" = { rust = "inner_shadow", overlay = "preserve", note = "Overlay's row and tall wells shade at 0.55, not inner_shadow's 0.5" }
+"--well-inset-tall" = { rust = ["inner_shadow", "edge_shadow"], overlay = "preserve", note = "Overlay's row and tall wells shade at 0.55, not inner_shadow's 0.5" }
 "--well-focus-ring" = { rust = ["inner_shadow", "accent_ring"], overlay = "derived" }
 "--well-invalid-ring" = { family = "danger" }
 "--row-hover-inset" = "preserve"

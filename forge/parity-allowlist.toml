@@ -1,0 +1,23 @@
+# Known differences between the Rust themes and the Forge DS, for tokens the
+# token map takes from Rust (`rust`). Read by `gameui_theme_css::parity`; see
+# docs/design/forge-web.md, "Parity test".
+#
+# Each entry records the measured delta (largest colour channel difference in
+# 1/255 steps, largest alpha difference, largest length difference) and where
+# the drift was found. The test fails when a delta grows or an entry starts
+# matching, so this list only shrinks.
+
+[forge]
+"--accent-key-inset" = { channel = 0, alpha = 0.32, source = "parity test, 2026-12-18", note = "accent_edge_highlight is white 0.18 (the neutral key's); the DS lights an accent key at 0.5" }
+"--danger-key-inset" = { channel = 0, alpha = 0.121, source = "parity test, 2026-12-18", note = "danger_edge_highlight is white 0.18; the DS has 0.3" }
+
+[overlay]
+"--danger-key-hover-top" = { channel = 5.669, source = "parity test, 2026-12-18", note = "Overlay restates the danger key's idle faces only; Rust derives the hover faces from them, the DS keeps Forge's" }
+"--danger-key-hover-bottom" = { channel = 3.312, source = "parity test, 2026-12-18", note = "as --danger-key-hover-top" }
+"--danger-key-pressed-top" = { channel = 16.751, source = "parity test, 2026-12-18", note = "as --danger-key-hover-top" }
+"--danger-key-pressed-bottom" = { channel = 31.497, source = "parity test, 2026-12-18", note = "as --danger-key-hover-top" }
+"--ink-on-accent-2" = { channel = 138, source = "parity test, 2026-12-18", note = "the DS's #4a463d secondary ink on the bone accent; Rust's Overlay keeps a light ink there" }
+"--ink-on-accent-key" = { channel = 2.122, source = "parity test, 2026-12-18", note = "Rust computes the ink from the accent (oklch 0.2, accent hue); the DS writes #16140f" }
+"--kbd-face" = { channel = 3.631, source = "parity test, 2026-12-18" }
+"--splitter" = { length = 2, source = "parity test, 2026-12-18", note = "Overlay doesn't restate --splitter (6px); Rust's Overlay widens it to 8" }
+"--warn-rule" = { channel = 18.267, source = "parity test, 2026-12-18", note = "Overlay doesn't restate --warn-rule; Rust's Overlay lifts it with the other warning colours" }

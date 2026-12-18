@@ -4,6 +4,7 @@
 //! tokens onto it and prints CSS. See `docs/design/forge-web.md`, "Themes".
 
 pub mod map;
+pub mod parity;
 pub mod sheet;
 pub mod upstream;
 pub mod value;
