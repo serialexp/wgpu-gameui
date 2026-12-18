@@ -89,3 +89,37 @@ export function storyProblems(stories: readonly StoryClaims[], manifest: Coverag
     story.claims.filter((id) => !ids.has(id)).map((id) => `${story.path} claims ${id}, which the manifest doesn't have`),
   );
 }
+
+/** Manifest ids without both a package export and a story, in manifest order. */
+export function unported(
+  exported: readonly string[],
+  stories: readonly StoryClaims[],
+  manifest: CoverageManifest,
+): string[] {
+  const claimed = new Set(stories.flatMap((story) => story.claims));
+  const names = new Set(exported);
+  return manifest.components
+    .filter((component) => !names.has(component.name) || !claimed.has(component.id))
+    .map((component) => component.id);
+}
+
+/**
+ * The completion gate: `pending` (web/pending.json's list) must be exactly the
+ * unported ids, in manifest order. A port removes its id; nothing else may
+ * add one, short of a snapshot refresh bringing a new component.
+ */
+export function pendingProblems(pending: readonly string[], unportedIds: readonly string[]): string[] {
+  const problems: string[] = [];
+  const want = new Set(unportedIds);
+  const have = new Set(pending);
+  for (const id of pending) {
+    if (!want.has(id)) problems.push(`${id} has an export and a story: remove it from web/pending.json`);
+  }
+  for (const id of unportedIds) {
+    if (!have.has(id)) problems.push(`${id} has no export or no story, and web/pending.json doesn't list it`);
+  }
+  if (problems.length === 0 && pending.join("\n") !== unportedIds.join("\n")) {
+    problems.push("web/pending.json must list its ids once each, in manifest order");
+  }
+  return problems;
+}

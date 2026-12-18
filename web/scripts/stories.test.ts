@@ -2,8 +2,16 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { join } from "node:path";
 import type { Manifest } from "./manifest-lib.ts";
-import { MANIFEST_PATH, PACKAGE_SRC_DIR } from "./paths.ts";
-import { exportedNames, exportsWithoutStories, readStories, storyClaims, storyProblems } from "./stories-lib.ts";
+import { MANIFEST_PATH, PACKAGE_SRC_DIR, PENDING_PATH } from "./paths.ts";
+import {
+  exportedNames,
+  exportsWithoutStories,
+  pendingProblems,
+  readStories,
+  storyClaims,
+  storyProblems,
+  unported,
+} from "./stories-lib.ts";
 
 const manifest: Manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8"));
 
@@ -19,6 +27,40 @@ describe("stories", () => {
     const exported = exportedNames(index, readFileSync(index, "utf8"));
     expect(exported).toContain("ThemeRoot");
     expect(exportsWithoutStories(exported, readStories(), manifest)).toEqual([]);
+  });
+
+  // The completion gate: every manifest id has an export and a story, apart
+  // from the ids web/pending.json lists, and it lists exactly those.
+  test("pending.json lists exactly the unported ids", () => {
+    const index = join(PACKAGE_SRC_DIR, "index.ts");
+    const exported = exportedNames(index, readFileSync(index, "utf8"));
+    const pending: string[] = JSON.parse(readFileSync(PENDING_PATH, "utf8")).pending;
+    expect(pendingProblems(pending, unported(exported, readStories(), manifest))).toEqual([]);
+  });
+
+  test("an id is ported only with both an export and a story", () => {
+    const component = (name: string) => ({ id: `keys/${name}`, name, category: "keys", source: `keys/${name}.jsx` });
+    const small = {
+      digest: "x",
+      categories: [{ id: "keys", name: "Keys" }],
+      components: [component("Key"), component("Icon"), component("Keycap")],
+    };
+    const stories = [{ path: "keys/Key.story.tsx", claims: ["keys/Key", "keys/Keycap"] }];
+    expect(unported(["Key", "Icon"], stories, small)).toEqual(["keys/Icon", "keys/Keycap"]);
+  });
+
+  test("pending problems: a ported id listed, an unported id missing, the wrong order", () => {
+    expect(pendingProblems(["a", "b"], ["a", "b"])).toEqual([]);
+    expect(pendingProblems(["a", "b"], ["b"])).toEqual(["a has an export and a story: remove it from web/pending.json"]);
+    expect(pendingProblems(["b"], ["a", "b"])).toEqual([
+      "a has no export or no story, and web/pending.json doesn't list it",
+    ]);
+    expect(pendingProblems(["b", "a"], ["a", "b"])).toEqual([
+      "web/pending.json must list its ids once each, in manifest order",
+    ]);
+    expect(pendingProblems(["a", "a", "b"], ["a", "b"])).toEqual([
+      "web/pending.json must list its ids once each, in manifest order",
+    ]);
   });
 
   test("exports are read from every export form, types left out", () => {

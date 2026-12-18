@@ -138,11 +138,28 @@ land; move whole phases to Done once everything inside them is checked.
   98/131, web 0/131), and the gallery's Coverage view shows the same table.
   The gates are tests: every story claims manifest ids, and every package
   export that is a manifest component has a story.
+- [x] **Phase 3 — Keys** (Key, Button, IconKey, Icon, Keycap, FilterChip,
+  SplitButton, Toolbar), with **chrome/MenuSheet** brought forward because
+  SplitButton opens one. `src/keys/*.tsx` and `src/chrome/MenuSheet.tsx`, a
+  story each under `gallery/src/stories/`, and jsdom tests of the keyboard and
+  ARIA contract (Enter clicks; Space presses on keydown and clicks on keyup;
+  focusable only with `onClick` unless asked; `aria-pressed` on held keys and
+  chips; SplitButton's menu closing on pick, Escape and an outside press;
+  MenuSheet's disabled rows never firing) and of props staying reactive.
+  Checked in the gallery under Forge and Overlay. The package README lists the
+  shared conventions and deviations (one so far: MenuSheet stops mousedown
+  with a native listener, since Solid delegates `onMouseDown` to the document).
+  `lint:ports` now also fails on a `var(--token)` no package sheet defines.
+  The Overlay check found a token-map mistake (`--ink-on-accent-2`, see the
+  parity test entry).
+- [x] **Phase 3 — Completion gate.** `web/pending.json` lists the manifest ids
+  without both a package export and a story, in manifest order, and
+  `scripts/stories.test.ts` holds it to exactly that set: a port must remove
+  its id, and an id can only come back by dropping an export or a story (or a
+  snapshot refresh adding a component). 122 pending after Keys.
 
 ### Outstanding
 
-- [ ] **Phase 3 — Keys** (Key, Button, IconKey, Icon, Keycap, FilterChip,
-  SplitButton, Toolbar).
 - [ ] **Phase 3 — Forms** (Checkbox, ComboBox, Dropdown, FieldLabel, NumberField,
   ProgressBar, Radio, SearchField, Slider, Switch, TagInput, TextArea, TextField,
   VectorField).
@@ -154,11 +171,8 @@ land; move whole phases to Done once everything inside them is checked.
   LineChart, ListView, MiniMeter, ScatterPlot, Table, Thumb, Tree, Waffle). List
   virtualisation and chart rendering at scale are designed in this phase (see
   "Performance").
-- [ ] **Phase 3 — Completion gate.** A test requires every manifest id to have a
-  package export and a gallery story. Until Phase 3 ends, ids not yet ported are
-  listed in `web/pending.json`, which may only shrink.
-- [ ] **Phase 3 — Chrome** (Console, ContextMenu, DockPanel, MenuBar, MenuSheet,
-  StatusBar, StatusDetail, ToolRail, UndoHistory) and **Windows** (FloatingWindow).
+- [ ] **Phase 3 — Chrome** (Console, ContextMenu, DockPanel, MenuBar, StatusBar,
+  StatusDetail, ToolRail, UndoHistory) and **Windows** (FloatingWindow).
 - [ ] **Phase 3 — Dialogs** (AlertDialog, ConfirmDialog, PromptDialog,
   ProgressDialog, FileDialog).
 - [ ] **Phase 3 — Mobile** (AppBar, TabBar, ListRow, ListSection, TouchSheet,
@@ -595,7 +609,12 @@ a switch is one attribute write with no rerender. Overlay's per-title `--accent`
   becomes context or explicit data props; refs are read in `onMount`, not in the
   component body; and state seeded from a prop (`useState(props.x)`) keeps upstream's
   controlled-or-uncontrolled split explicitly. A lint script flags `onChange` on
-  inputs and `className` in the package.
+  inputs and `className` in the package, and any `var(--token)` that no package
+  sheet defines (a misspelt token draws nothing, and jsdom can't tell).
+- **A JSX prop is read once.** An element passed as a prop (`icon={<b/>}`) is
+  built anew on every read, so a port that both tests and renders it (`Show
+  when={props.icon}`) reads it through `children()`. Handlers read props when
+  they run, since Solid binds a handler once.
 - **No transitions, no extra motion** (DS motion rules): only the three loops and
   the scroll settle, honouring `prefers-reduced-motion`.
 - **Behaviour is tested.** Each component gets vitest + `@solidjs/testing-library`

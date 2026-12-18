@@ -10,8 +10,8 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   components, the Rust gallery on the manifest writing `coverage.json`: 98 of
   131 covered).
 - Done: Phase 1 (`5d5cc75`..`9e724e9`): `crates/theme-css` with the token map
-  (all 438 tokens), the Rust-vs-DS parity test with a 10-entry shrink-only
-  allowlist, `gameui-theme-css` (themes and presets as CSS), the layered
+  (all 438 tokens), the Rust-vs-DS parity test with a shrink-only
+  allowlist (9 entries since `9cc0eba`), `gameui-theme-css` (themes and presets as CSS), the layered
   static sheets, and the browser cascade fixture. One Rust fix came out of
   it: Overlay's keycap (`4cdc9e9`).
 - Regenerate the package's CSS with
@@ -23,10 +23,18 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   `@aeolun/forge-solid/css`) are done, and the consumer smoke fixtures
   (`1a712d7`, `web/fixtures/`, which brought `dedupeSolid()` for esbuild
   consumers), the web gallery and the coverage index (`ce77493`, and the
-  commit after it): `pnpm gallery`, `pnpm coverage`. Phase 2 is done. Next:
-  Phase 3, the ports, starting with Keys; each port adds a story under
-  `web/gallery/src/stories/` and its export in `src/index.ts` (the gates
-  hold both). The completion gate's `web/pending.json` comes with Phase 3.
+  commit after it): `pnpm gallery`, `pnpm coverage`. Phase 2 is done.
+- Phase 3: Keys (all eight) and chrome/MenuSheet (SplitButton needs it) are
+  ported, with the completion gate (`web/pending.json`, held by
+  `scripts/stories.test.ts` to exactly the unported ids; 122 left) and a
+  token check in `lint:ports`. Web 9/131. Next: Forms. Each port: the
+  `.tsx` beside its upstream path, its export in `src/index.ts`, a story
+  under `web/gallery/src/stories/<category>/`, jsdom tests of its
+  keyboard/ARIA contract, its id out of `web/pending.json`, a look in
+  `pnpm gallery` under Forge and Overlay, and any deviation in the package
+  README. Stories below the browser tool's 9375 px full-page screenshot cap
+  are easier to see with a Playwright script that scrolls to
+  `[data-story="<path>"]`.
 - After regenerating the theme CSS, also run `pnpm css-module` (in `web/`):
   `src/generated/css.ts` embeds the sheets and its staleness test fails
   otherwise.
@@ -35,7 +43,7 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   `pnpm exec playwright install chromium`). node/pnpm are at
   `~/.local/share/node-v24.22.3/bin` and `~/.local/share/pnpm` (not on every
   agent's PATH).
-- The parity allowlist's 10 entries are Rust-vs-DS drift for Bart to rule on
+- The parity allowlist's 9 entries are Rust-vs-DS drift for Bart to rule on
   some time (design doc, Parity item); nothing blocks on them.
 - `crates/lua/src/*` changes in the tree are another agent's, not this task's.
 

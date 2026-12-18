@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { lintSource, lintTree } from "./lint-ports-lib.ts";
-import { PACKAGE_SRC_DIR } from "./paths.ts";
+import { definedTokens, lintSource, lintTree, packageTokens } from "./lint-ports-lib.ts";
+import { PACKAGE_DIR, PACKAGE_SRC_DIR } from "./paths.ts";
 
 const rules = (source: string) => lintSource("x.tsx", source).map((f) => `${f.line}:${f.rule}`);
 
@@ -27,7 +27,24 @@ describe("lint-ports", () => {
     expect(rules('<div class="a" onDblClick={go}><label for="b" /><input onInput={go} /></div>')).toEqual([]);
   });
 
-  test("the package has no traps", () => {
-    expect(lintTree(PACKAGE_SRC_DIR)).toEqual([]);
+  test("tokens: defined ones pass, misspelt ones don't, templates need a prefix match", () => {
+    const tokens = definedTokens(":root { --key-face: #222; --accent-key-hover-top:#fff; }");
+    const source = [
+      'background: "var(--key-face)"',
+      'color: "var(--key-fase)"',
+      "x: `var(--accent-key${k}-top)`",
+      "y: `var(--danger-key${k}-top)`",
+    ].join("\n");
+    expect(lintSource("x.tsx", source, tokens).map((f) => `${f.line}:${f.message}`)).toEqual([
+      "2:--key-fase is not defined by the package's sheets",
+      "4:--danger-key… is not defined by the package's sheets",
+    ]);
+  });
+
+  test("the package has no traps and reads no undefined token", () => {
+    const tokens = packageTokens(PACKAGE_DIR);
+    expect(tokens.has("--key-face")).toBe(true);
+    expect(tokens.has("--surface-glass")).toBe(true);
+    expect(lintTree(PACKAGE_SRC_DIR, tokens)).toEqual([]);
   });
 });

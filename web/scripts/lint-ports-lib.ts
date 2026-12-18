@@ -2,6 +2,9 @@
 // "Porting rules"), found in source text. Comments and strings are not
 // parsed out: a port mentions these names only to say it fixed them, and
 // then writes the comment so it doesn't match (`class Name`, not the prop).
+//
+// Also every `var(--token)` a port reads must be defined by the package's
+// sheets: a misspelt token draws nothing, silently, and jsdom can't tell.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -46,9 +49,44 @@ function tagEnd(source: string, start: number): number {
   return source.length;
 }
 
-/** Every trap in one file's `source`. */
-export function lintSource(file: string, source: string): Finding[] {
+/** The custom properties `css` (one stylesheet's text) defines. */
+export function definedTokens(css: string): Set<string> {
+  return new Set(Array.from(css.matchAll(/(--[\w-]+)\s*:/g), (match) => match[1]));
+}
+
+/** Every token the package's own sheets (styles/ and themes/) define. */
+export function packageTokens(packageDir: string): Set<string> {
+  const tokens = new Set<string>();
+  for (const dir of ["styles", "themes"]) {
+    for (const entry of readdirSync(join(packageDir, dir), { withFileTypes: true, recursive: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".css")) continue;
+      for (const token of definedTokens(readFileSync(join(entry.parentPath, entry.name), "utf8"))) tokens.add(token);
+    }
+  }
+  return tokens;
+}
+
+/**
+ * Every trap in one file's `source`; with `tokens`, also every `var(--name)`
+ * that names none of them. A name built in a template literal
+ * (`var(--accent-key${k}-top)`) must at least prefix one.
+ */
+export function lintSource(file: string, source: string, tokens?: ReadonlySet<string>): Finding[] {
   const findings: Finding[] = [];
+  if (tokens) {
+    for (const match of source.matchAll(/var\((--[\w-]+)(\$\{)?/g)) {
+      const [, name, template] = match;
+      const known = template ? Array.from(tokens).some((token) => token.startsWith(name)) : tokens.has(name);
+      if (!known) {
+        findings.push({
+          file,
+          line: lineOf(source, match.index),
+          rule: "token",
+          message: `${name}${template ? "…" : ""} is not defined by the package's sheets`,
+        });
+      }
+    }
+  }
   for (const [pattern, rule, message] of RENAMED) {
     for (const match of source.matchAll(pattern)) {
       findings.push({ file, line: lineOf(source, match.index), rule, message });
@@ -77,9 +115,11 @@ function sources(dir: string): string[] {
     .sort();
 }
 
-/** Every trap under `dir` (tests excluded), with paths relative to it. */
-export function lintTree(dir: string): Finding[] {
-  return sources(dir).flatMap((path) => lintSource(relative(dir, path), readFileSync(path, "utf8")));
+/** Every trap under `dir` (tests and generated files excluded), with paths relative to it. */
+export function lintTree(dir: string, tokens?: ReadonlySet<string>): Finding[] {
+  return sources(dir)
+    .filter((path) => !relative(dir, path).startsWith("generated"))
+    .flatMap((path) => lintSource(relative(dir, path), readFileSync(path, "utf8"), tokens));
 }
 
 export function formatFinding(finding: Finding): string {

@@ -104,6 +104,8 @@ test("the density switch sets the page's density", () => {
 });
 
 test("the coverage page lists every component, with no report until one is loaded", () => {
+  // Its own stories, so the totals don't move as ports land.
+  setGalleryStories([{ path: "keys/Keycap.story.tsx", claims: ["keys/Keycap"], Story: () => null }]);
   setRust({ state: "absent", reason: "run `pnpm coverage`" });
   showView("coverage");
   const rows = container.querySelectorAll("tbody tr");
@@ -128,6 +130,6 @@ test("the coverage page lists every component, with no report until one is loade
     "rust/forge/keys/Key.png",
   ]);
   expect(container.querySelector(".coverage-totals")?.textContent).toBe(
-    `wgpu 1/${manifest.components.length}, web 0/${manifest.components.length}`,
+    `wgpu 1/${manifest.components.length}, web 1/${manifest.components.length}`,
   );
 });

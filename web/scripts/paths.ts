@@ -26,3 +26,5 @@ export const STORIES_DIR = fileURLToPath(new URL("../gallery/src/stories/", impo
 export const GALLERY_RUST_DIR = fileURLToPath(new URL("../gallery/public/rust/", import.meta.url));
 /** `<repo>/forge/manifest.json`. */
 export const MANIFEST_PATH = fileURLToPath(new URL("../../forge/manifest.json", import.meta.url));
+/** `<repo>/web/pending.json`: manifest ids not ported yet (the completion gate). */
+export const PENDING_PATH = fileURLToPath(new URL("../pending.json", import.meta.url));

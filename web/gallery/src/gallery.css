@@ -216,3 +216,30 @@
 [data-theme-base="overlay"] .gallery-category h2 {
   text-shadow: var(--lift);
 }
+
+/* Story layout (storyKit.tsx). */
+.story-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.story-caption {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-caption);
+}
+
+.story-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.story-row-start {
+  align-items: flex-start;
+}
