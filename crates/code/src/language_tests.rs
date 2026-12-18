@@ -20,6 +20,7 @@ fn a_file_is_known_by_its_name() {
         ("ci.yml", Language::Yaml),
         ("Cargo.toml", Language::Toml),
         ("Cargo.lock", Language::Toml),
+        ("schema.SQL", Language::Sql),
         ("notes.txt", Language::Plain),
         ("Makefile", Language::Plain),
         ("/a.rs/readme", Language::Plain),

@@ -83,13 +83,13 @@ impl SyntaxTheme {
         Some(match part {
             "comment" => self.comment,
             "string" => self.string,
-            "number" | "boolean" | "escape" => self.literal,
-            "keyword" | "preproc" | "tag" => self.keyword,
+            "number" | "float" | "boolean" | "escape" => self.literal,
+            "keyword" | "preproc" | "storageclass" | "tag" => self.keyword,
             "conditional" => self.conditional,
             "repeat" => self.repeat,
             "function" | "method" | "constructor" => self.function,
             "type" | "constant" | "attribute" | "module" | "namespace" => self.type_or_constant,
-            "parameter" | "property" | "label" => self.symbol,
+            "parameter" | "property" | "field" | "label" => self.symbol,
             "operator" | "punctuation" => self.operator,
             "variable" => self.variable,
             // Markdown's names: headings, code, links.

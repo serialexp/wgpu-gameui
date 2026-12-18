@@ -24,6 +24,7 @@ pub enum Language {
     Markdown,
     Python,
     Rust,
+    Sql,
     Toml,
     TypeScript,
     Tsx,
@@ -43,7 +44,7 @@ const PROSE_PAIRS: &[(char, char)] = &[('(', ')'), ('[', ']'), ('{', '}'), ('`',
 const RUST_PAIRS: &[(char, char)] = &[('(', ')'), ('[', ']'), ('{', '}'), ('"', '"')];
 
 impl Language {
-    pub const ALL: [Language; 15] = [
+    pub const ALL: [Language; 16] = [
         Language::Plain,
         Language::Bash,
         Language::Css,
@@ -55,6 +56,7 @@ impl Language {
         Language::Markdown,
         Language::Python,
         Language::Rust,
+        Language::Sql,
         Language::Toml,
         Language::TypeScript,
         Language::Tsx,
@@ -85,6 +87,7 @@ impl Language {
             "md" | "markdown" => Language::Markdown,
             "py" | "pyi" => Language::Python,
             "rs" => Language::Rust,
+            "sql" => Language::Sql,
             "toml" => Language::Toml,
             "ts" | "mts" | "cts" => Language::TypeScript,
             "tsx" => Language::Tsx,
@@ -107,6 +110,7 @@ impl Language {
             Language::Markdown => "Markdown",
             Language::Python => "Python",
             Language::Rust => "Rust",
+            Language::Sql => "SQL",
             Language::Toml => "TOML",
             Language::TypeScript => "TypeScript",
             Language::Tsx => "TSX",
@@ -214,6 +218,11 @@ impl Language {
             Language::Rust => Some((
                 tree_sitter_rust::LANGUAGE.into(),
                 vec![tree_sitter_rust::HIGHLIGHTS_QUERY],
+            )),
+            #[cfg(feature = "sql")]
+            Language::Sql => Some((
+                tree_sitter_sequel::LANGUAGE.into(),
+                vec![tree_sitter_sequel::HIGHLIGHTS_QUERY],
             )),
             #[cfg(feature = "toml")]
             Language::Toml => Some((

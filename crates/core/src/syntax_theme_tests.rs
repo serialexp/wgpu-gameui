@@ -93,6 +93,11 @@ fn the_other_grammars_names_find_the_nearest_ink() {
         ("text.uri", Some(theme.function)),
         ("markup.link.url", Some(theme.function)),
         ("text.reference", Some(theme.symbol)),
+        // SQL's (nvim-treesitter's older names): floats, columns, and
+        // TEMPORARY / UNLOGGED.
+        ("float", Some(theme.literal)),
+        ("field", Some(theme.symbol)),
+        ("storageclass", Some(theme.keyword)),
         // Emphasis isn't a colour; it keeps the text's own.
         ("text.emphasis", None),
         ("embedded", None),

@@ -35,6 +35,21 @@ fn rust_is_coloured_by_what_each_piece_is() {
 }
 
 #[test]
+fn sql_is_coloured_by_what_each_piece_is() {
+    let theme = SyntaxTheme::default();
+    let mut document =
+        Document::new("SELECT id, count(*) FROM orders WHERE note = 'x' AND total > 1.5 -- hi\n");
+    let syntax = Syntax::new(Language::Sql, &mut document);
+    let parts = coloured(&syntax, &document, all(&document));
+    assert_eq!(ink_of(&parts, "SELECT"), Some(theme.keyword));
+    assert_eq!(ink_of(&parts, "FROM"), Some(theme.keyword));
+    assert_eq!(ink_of(&parts, "count"), Some(theme.function));
+    assert_eq!(ink_of(&parts, "'x'"), Some(theme.string));
+    assert_eq!(ink_of(&parts, "1.5"), Some(theme.literal));
+    assert_eq!(ink_of(&parts, "-- hi"), Some(theme.comment));
+}
+
+#[test]
 fn spans_are_in_order_apart_and_inside_what_was_asked() {
     let text: String = (0..200)
         .map(|n| format!("fn f{n}(a: u32) -> u32 {{ a + {n} }} // {n}\n"))
