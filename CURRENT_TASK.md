@@ -1,3 +1,22 @@
+# Current task: Forge on the web (2026-12-18)
+
+Bart wants all of Forge as a web framework (SolidJS) beside the wgpu one, with
+completion comparable between them, theme switching (Forge / Overlay / gameui
+presets) on the web, and agent-ui/web migrated onto it. Plan, decisions and
+checklist: `docs/design/forge-web.md` (keep its status current).
+
+- Done: the design (`70ec5ad`, Codex + Antigravity reviewed); Phase 0 (snapshot
+  in `forge/upstream/` at 1797569150-6948, `forge/manifest.json` with 131
+  components, the Rust gallery on the manifest writing `coverage.json`: 98 of
+  131 covered).
+- Next: Phase 1, the token map and `crates/theme-css` (`gameui-theme-css`).
+- Web tooling: `cd web && pnpm install && pnpm test`. node/pnpm are at
+  `~/.local/share/node-v24.22.3/bin` and `~/.local/share/pnpm` (not on every
+  agent's PATH).
+- `crates/lua/src/*` changes in the tree are another agent's, not this task's.
+
+---
+
 # Current task: typography roles (2026-11-20)
 
 For citybuilder's "Slab" theme (a serif display face, tracked caps labels,
