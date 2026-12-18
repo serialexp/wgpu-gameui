@@ -51,6 +51,18 @@ function tagEnd(source: string, start: number): number {
   return source.length;
 }
 
+/**
+ * Tokens upstream components read but no upstream sheet defines, always with a fallback
+ * (`var(--surface-well, #07090b)`), so they draw the fallback and no theme can reach them.
+ * The ports keep them as written; each is accepted only with a fallback, so a misspelling
+ * of a real token is still caught. Listed in TODO.md as a DS gap.
+ */
+export const UPSTREAM_FALLBACK_ONLY: ReadonlySet<string> = new Set([
+  "--surface-well", // mobile/Composer
+  "--warn-text", // mobile/ListRow
+  "--z-modal", // mobile/TouchSheet
+]);
+
 /** The custom properties `css` (one stylesheet's text) defines. */
 export function definedTokens(css: string): Set<string> {
   return new Set(Array.from(css.matchAll(/(--[\w-]+)\s*:/g), (match) => match[1]));
@@ -81,9 +93,11 @@ export function packageTokens(packageDir: string): Set<string> {
 export function lintSource(file: string, source: string, tokens?: ReadonlySet<string>): Finding[] {
   const findings: Finding[] = [];
   if (tokens) {
-    for (const match of source.matchAll(/var\((--[\w-]+)(\$\{)?/g)) {
-      const [, name, template] = match;
-      const known = template ? Array.from(tokens).some((token) => token.startsWith(name)) : tokens.has(name);
+    for (const match of source.matchAll(/var\((--[\w-]+)(\$\{)?(\s*,)?/g)) {
+      const [, name, template, fallback] = match;
+      const known = template
+        ? Array.from(tokens).some((token) => token.startsWith(name))
+        : tokens.has(name) || (!!fallback && UPSTREAM_FALLBACK_ONLY.has(name));
       if (!known) {
         findings.push({
           file,

@@ -45,6 +45,11 @@ consume it are in `docs/design/forge-web.md`.
 - **A token a port publishes inline is a token.** `ScrollArea` sets
   `--scroll-gutter` on its scroller for the rows inside to read;
   `lint:ports` counts such quoted `"--name":` style keys as defined.
+- **A token upstream only ever reads with a fallback stays that way.**
+  Composer's `--surface-well`, ListRow's `--warn-text` and TouchSheet's
+  `--z-modal` are defined by no DS sheet; upstream writes them as
+  `var(--x, fallback)`. `lint:ports` accepts exactly these
+  (`UPSTREAM_FALLBACK_ONLY`), and only with their fallback.
 - **A component's own keyframes stay with the component.** `StatusDot`
   adds its `forge-dot-breathe` keyframes and reduced-motion rule to the
   document once, on first mount, as upstream does; the token sheets carry
@@ -58,6 +63,16 @@ consume it are in `docs/design/forge-web.md`.
 - **Data passed in JSX is built outside it.** `bars={bars(n)}` is a getter
   Solid re-evaluates on every read of the prop; stories and tests build
   large data once and pass the value.
+- **A prop a handler reads is never an inline ternary over reads.** Solid
+  compiles `onClose={live() ? props.a : props.b}` (a ternary whose branches
+  are themselves reads) into a getter that builds a memo on every read. A
+  handler reads it outside any root, so each event left a memo subscribed to
+  `live` (ProgressDialog's Esc did, until 2026-12-18: 100 presses, 100 memos
+  re-run on every write). Hoist the choice into a function and pass its call
+  (`onClose={dismiss()}`), which compiles to a plain getter. A ternary
+  between arrow functions or plain identifiers (`step() ? onBack :
+  undefined`) and `props.a && f` build no memo. The same holds for an app
+  passing props to the package.
 - **Scale is part of the port** (`docs/design/forge-web.md`, "Performance").
   Long lists mount only the rows in view; charts past a size paint into a
   canvas. Tests assert counts (mounted rows, elements, path commands,
@@ -126,6 +141,22 @@ the source says why. The list:
   read through memos, since an inline `steps={…map()}` is a new array per
   read and the step lookups compare by identity.
 
+- **`mobile/Composer`: the textarea grows by its text, not its padding.**
+  Upstream sets a content-box textarea's height to its `scrollHeight`,
+  which includes the 22px of vertical padding, so one line drew 66px and
+  the six-line cap held five. The port subtracts the padding: one line is
+  44px, the cap is six 22px lines.
+- **`mobile/TouchSheet`: `layout="auto"` measures the border box.** Upstream
+  compares its ResizeObserver's `contentRect` width with 600px; the form
+  card it switches to is narrower, so between 600 and 631px the sheet
+  flipped between layouts on every frame ("ResizeObserver loop" warnings).
+  The port observes and compares the border box, which doesn't change with
+  the layout.
+- **`mobile/SplitView` keeps one tree** (not a behaviour change). Upstream
+  returns a different tree per width, and React keeps the master's state
+  across the switch because both trees start with the same `div`s. The port
+  renders one tree whose styles follow the width, so the master (and an
+  input in it) is never remounted either.
 - **`keys/FilterChip`: never shrinks** (`flex-shrink: 0`). Upstream's
   `min-width: var(--hit-min)` replaces a flex item's automatic minimum (its
   content), so in a row narrower than its chips each one squeezed to 44px
@@ -166,12 +197,16 @@ Exports upstream doesn't have, each small and used by the ports:
   which upstream's `index.d.ts` exports, and `extOf`, `baseOf`, `isHidden`,
   `samePath`, `fmtSize`, `fmtDate`, `capStyle`), `fileGridColumns`,
   `GRID_ALL`.
+- From the Mobile group: `fmtTokens` (Composer's context meter numbers,
+  `118k`), `quotaHeat(used, pace)` (QuotaRow's warn and danger rule).
 - `data-*` hooks for tests and tools: `data-vrow` (a virtualised row),
   `data-lv-scroll` (ListView's scroller), `data-bar`, `data-chart-hit`,
   `data-chart-canvas`, `data-point`, `data-drag-slot`, `data-uh` (an
   UndoHistory row's index) and `data-uh-cut` (its redo cut),
   `data-resize-grip` (FloatingWindow's corner), `data-fd-rows` and
-  `data-fd-cell` (FileDialog's listing and a cell's index in it).
+  `data-fd-cell` (FileDialog's listing and a cell's index in it),
+  `data-context-fill` (Composer's meter fill), `data-grabber`
+  (TouchSheet's bottom-layout grabber).
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
   `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,
@@ -182,5 +217,6 @@ Exports upstream doesn't have, each small and used by the ports:
   `ConsoleRow`, `DockTab`, `DockRow`, `MenuBarMenu`, `StatusZone`,
   `StatusToggle`, `StatusStackPart`, `StatusDetailRow`, `RailEdge`,
   `RailTool`, `UndoStep`, `FileEntry`, `FileListing`, `FilePlace`,
-  `FileFavourite`, `FileConfirm`, `ProgressStep`, `ProgressState`: upstream's inline prop
+  `FileFavourite`, `FileConfirm`, `ProgressStep`, `ProgressState`,
+  `AppBarAction`, `ChipRailItem`, `ListSectionFold`, `TabBarTab`: upstream's inline prop
   types, named.

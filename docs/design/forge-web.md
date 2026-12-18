@@ -272,14 +272,40 @@ land; move whole phases to Done once everything inside them is checked.
   delegated handlers, which run innermost first at the document and so stop
   where React's root listener did (README, "Stopping an event at a surface");
   `foundation/surfaces.test.tsx` holds both halves.
+- [x] **Phase 3 — Mobile** (AppBar, TabBar, ListRow, ListSection, TouchSheet,
+  Composer, SplitView, FormField, SaveBar, ChipRail, QuotaRow). None of them
+  virtualises: ListSection and ListRow are composed by the app, which
+  windows a long list itself (agent-ui's sessions list is the case to watch
+  in Phase 4), and ChipRail and TabBar hold a handful of items. Two upstream
+  bugs fixed as deviations: Composer's textarea grew by its padding (one
+  line drew 66px, the cap held five lines), and TouchSheet's `layout="auto"`
+  flipped between layouts at every frame between 600 and 631px. SplitView
+  keeps one tree, so the master is never remounted, as React's
+  reconciliation keeps it. Three tokens upstream reads only with a fallback
+  (`--surface-well`, `--warn-text`, `--z-modal`) are allowed by `lint:ports`
+  only with it. 31 jsdom tests (each component's roles, keys and callbacks:
+  AppBar cells, ChipRail's All rules, Composer's send and stop, the fold
+  row, QuotaRow's heat and meter, SaveBar, TabBar, TouchSheet's scrim,
+  Escape and back) and 5 Chromium tests (SplitView's breakpoint keeping the
+  same input and value, TouchSheet's auto layout at 562 and 400px and
+  steady at 610px over 10 frames, ChipRail's edge fades, Composer's
+  heights 44/88/154/154/44). Checked under Forge and Overlay and at a
+  390px viewport: both sheets through their steps, Composer typing and
+  sending, SplitView side by side and stacked, TabBar and ChipRail picks,
+  SaveBar docking. 46 pending after Mobile.
+- [x] **Fix — ProgressDialog's Esc leaked a memo per press** (`9db3837`):
+  its `onClose` was an inline ternary over reads, which Solid turns into a
+  getter building a memo per read, and Modal reads it in its Esc handler
+  outside any root (README, "A prop a handler reads…").
+- [x] **Fix — FilterChips shrank into each other** (`6b84f36`): upstream's
+  `min-width: var(--hit-min)` lets a chip in a too-narrow flex row squeeze
+  to 44px with its pill over the next; ChipRail at phone width showed it.
 
 ### Outstanding
 
-- [ ] **Phase 3 — Mobile** (AppBar, TabBar, ListRow, ListSection, TouchSheet,
-  Composer, SplitView, FormField, SaveBar, ChipRail, QuotaRow).
 - [ ] **Phase 3 — Inspector, Settings, Sidebar, Palette** (FileField, Inspector,
-  PropertyGroup, PropertyRow; SettingRow, SettingList, SettingsPanel; DockSection,
-  DockStack; CommandPalette, HotkeySheet).
+  PropertyGroup, PropertyRow; SettingField, SettingList, SettingRow, SettingSection,
+  SettingStatus, SettingsPanel; DockSection, DockStack; CommandPalette, HotkeySheet).
 - [ ] **Phase 3 — Editors, Media, Code** (ColorPicker, CurveEditor, GradientRamp;
   AudioPlayer, PlayButton, Scrubber, VideoPlayer; CodeView, CodeEditor).
 - [ ] **Phase 3 — Viewport, HUD, Cursor** (the viewport/ files, StatBar, ItemSlot,
@@ -863,8 +889,11 @@ Speed is never asserted in a test.
   how large is the starting allowlist? 145 Forge and 124 Overlay tokens are `rust`
   (StyleKeys, hues and fonts; no `ChromeTheme` field was needed), and the allowlist
   started at 11 entries, now 10.
-- [ ] Does upstream `TouchSheet` cover agent-ui's swipe-to-dismiss and wide mode,
-  or do they stay as an app adapter? Porting Mobile settles it.
+- [x] Does upstream `TouchSheet` cover agent-ui's swipe-to-dismiss and wide mode,
+  or do they stay as an app adapter? Wide mode, yes: `layout="auto"` (form
+  card from 600px) or `"form"`. Swipe-to-dismiss, no: upstream has a grabber
+  but no drag, so agent-ui's `sheet-drag.ts` stays an app adapter in
+  Phase 4 unless Bart wants it added to the DS.
 - [ ] Which upstream exports `index.d.ts` and the sources disagree on? The first
   manifest run settles it.
 

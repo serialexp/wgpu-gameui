@@ -19,7 +19,7 @@ still open.
 
 The web ports (`web/packages/forge-solid`, `docs/design/forge-web.md`) follow
 the Forge DS JSX, including where it has no keyboard or ARIA path. Found
-porting Forms, Layout, Feedback, Data, Chrome, Windows and Dialogs; fixing them means a DS change and a
+porting Forms, Layout, Feedback, Data, Chrome, Windows, Dialogs and Mobile; fixing them means a DS change and a
 snapshot refresh, or a port deviation, which is Bart's call.
 
 - [ ] **Dropdown's trigger can't be reached or opened from the keyboard**: a
@@ -78,6 +78,31 @@ snapshot refresh, or a port deviation, which is Bart's call.
       hears nothing as the selection moves.
 - [ ] **FileDialog traps no focus**: unlike Modal, Tab leaves the dialog for
       the page behind it.
+- [ ] **TabBar has `role="tablist"` but no arrow keys**: only the active
+      tab is a Tab stop, so the keyboard can't reach the others.
+- [ ] **No focus ring on AppBar's cells, ListRow, ListSection's fold row or
+      Composer's context meter**: upstream sets `outline: none` and draws no
+      ring, so keyboard focus is invisible on them.
+- [ ] **TouchSheet traps no focus and focuses nothing on open**: Tab leaves
+      the sheet for the page behind the scrim.
+- [ ] **TouchSheet's form card is 2px wider than `width`**: a content-box
+      card with a 1px border (562px for 560).
+- [ ] **Three tokens no theme can set**: `--surface-well` (Composer),
+      `--warn-text` (ListRow) and `--z-modal` (TouchSheet) are read with
+      fallbacks but defined by no DS sheet, so Forge and Overlay both get
+      the fallback (`lint:ports`, `UPSTREAM_FALLBACK_ONLY`).
+- [ ] **Overlay's translucent `--surface-app` shows through stacked mobile
+      panes**: SplitView's pushed detail and ListSection's sticky bars rely
+      on it being opaque, so under Overlay the list shows through them.
+- [ ] **Callback props read in handlers leak with an inline ternary over
+      reads** (README, "A prop a handler reads…"): the package's own code
+      hoists them, but an app writing `onBack={a() ? props.x : props.y}`
+      leaks a memo per event. Reading every prop in a handler through a
+      throwaway root would close it for apps too; Bart's call whether that
+      is worth a library-wide helper.
+- [ ] **The gallery scrolls sideways at phone width**: desktop stories
+      (Console, StatusBar, the charts, the dialogs, the tab strips, Splitter,
+      FloatingWindow) are wider than 390px. The mobile stories fit.
 
 ## Ignored GPU tests failing on macOS (2026-12-11)
 

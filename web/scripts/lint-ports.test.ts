@@ -41,6 +41,20 @@ describe("lint-ports", () => {
     ]);
   });
 
+  test("upstream's fallback-only tokens pass only with their fallback", () => {
+    const tokens = definedTokens(":root { --key-face: #222; }");
+    const source = [
+      'background: "var(--surface-well, #07090b)"',
+      'background: "var(--surface-well)"',
+      'z: "var(--z-modal , 50)"',
+      'c: "var(--warn-txt, red)"',
+    ].join("\n");
+    expect(lintSource("x.tsx", source, tokens).map((f) => `${f.line}:${f.message}`)).toEqual([
+      "2:--surface-well is defined by no sheet and published by no port",
+      "4:--warn-txt is defined by no sheet and published by no port",
+    ]);
+  });
+
   test("tokens a port publishes in an inline style count as defined", () => {
     const published = publishedTokens(`style={sx({ overflowY: "auto", "--scroll-gutter": "13px", '--b': 0 })}`);
     expect([...published]).toEqual(["--scroll-gutter", "--b"]);

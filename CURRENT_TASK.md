@@ -31,17 +31,22 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   Feedback (all 11), Data (all 13, virtualised lists and canvas charts to
   the scale budget; design doc "Performance" has the measured numbers),
   Chrome (all 9; Console, UndoHistory and DockPanel's rows virtualised),
-  Windows (FloatingWindow) and Dialogs (all 5; FileDialog's listing
-  virtualised, ProgressDialog's log appends) are ported too: web 74/131,
-  57 pending. Presses inside surfaces now reach the controls inside
-  (`stopAtSurface` from delegated handlers; never stop a surface with a
-  native `on:` listener, package README).
-  Next: Mobile (AppBar, TabBar, ListRow, ListSection, TouchSheet, Composer,
-  SplitView, FormField, SaveBar, ChipRail, QuotaRow). Each port: the
+  Windows (FloatingWindow), Dialogs (all 5; FileDialog's listing
+  virtualised, ProgressDialog's log appends) and Mobile (all 11) are ported
+  too: web 85/131, 46 pending. Presses inside surfaces now reach the
+  controls inside (`stopAtSurface` from delegated handlers; never stop a
+  surface with a native `on:` listener, package README). A prop a handler
+  reads is never an inline ternary over reads (README; it leaks a memo per
+  event).
+  Next: Inspector, Settings, Sidebar, Palette (FileField, Inspector,
+  PropertyGroup, PropertyRow; SettingField, SettingList, SettingRow,
+  SettingSection, SettingStatus, SettingsPanel; DockSection, DockStack;
+  CommandPalette, HotkeySheet). Each port: the
   `.tsx` beside its upstream path, its export in `src/index.ts`, a story
   under `web/gallery/src/stories/<category>/`, jsdom tests of its
   keyboard/ARIA contract, its id out of `web/pending.json`, a look in
-  `pnpm gallery` under Forge and Overlay, and any deviation in the package
+  `pnpm gallery` under Forge and Overlay (mobile pieces also at a 390px
+  viewport), and any deviation in the package
   README. Stories below the browser tool's 9375 px full-page screenshot cap
   are easier to see with a Playwright script that scrolls to
   `[data-story="<path>"]`.
