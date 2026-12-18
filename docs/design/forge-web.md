@@ -1,6 +1,6 @@
 # Forge on the web — Design
 
-Status: in progress (Phase 0 done)
+Status: in progress (Phases 0 and 1 done)
 Owner: Bart
 Last updated: 2026-12-18
 
@@ -65,12 +65,19 @@ land; move whole phases to Done once everything inside them is checked.
   tokens stripped per scope, Overlay's rules on `[data-theme-base="overlay"]`,
   every sheet in a cascade layer, and a `pointer: coarse` rule for `auto`
   density. Checked for staleness like the themes. See "Cascade, as built".
+- [x] **Phase 1 — Cascade fixture.** `web/tests/cascade.browser.test.ts` (vitest
+  browser mode, Playwright Chromium, the `browser` project of `pnpm test`) loads
+  the generated sheets in two opposite orders and checks computed values:
+  Forge at a bare root, a switch to Overlay (its `color-mix` family beating
+  Forge's generated values), the `--accent` / `--glass-a` levers, an app's
+  unlayered rule, touch beating every theme, `auto` density, a preset falling
+  back to Forge, and scoped Overlay-in-Forge and Forge-in-Overlay roots with
+  touch reaching them. A mutant with the density and Overlay layers demoted
+  fails 8 of the 20 cases. The portal case needs `ThemeRoot`'s context, so it
+  moved to the Phase 2 foundations item.
 
 ### Outstanding
 
-- [ ] **Phase 1 — Cascade fixture.** A browser test (vitest browser mode, Chromium)
-  checks computed token values after a theme switch, a density switch, an Overlay
-  `--accent` change and a `--glass-a` change, and inside a portal.
 - [ ] **Phase 2 — Package scaffold.** A pnpm workspace in `web/` with
   `@aeolun/forge-solid`. It ships source with the `solid` export condition plus explicit
   CSS and asset entry points, and has vitest (jsdom for logic, browser mode for
@@ -81,7 +88,8 @@ land; move whole phases to Done once everything inside them is checked.
   `solid` condition by default). Both check that a single `solid-js` copy loads.
 - [ ] **Phase 2 — Foundations.** The `sx` style helper (React's style semantics,
   see "Porting rules"), focus ring, placement, `useDrag`, the SSR-safe theme store
-  (`setTheme`, `setDensity`), Plex woff2 fonts, Phosphor, cursors.
+  (`setTheme`, `setDensity`), Plex woff2 fonts, Phosphor, cursors. A browser
+  test proves a portal mounted through `ThemeRoot`'s context takes its theme.
 - [ ] **Phase 2 — Web gallery.** `web/gallery` (Vite): one section per manifest
   component, filed by category, with a theme switcher (Forge / Overlay /
   presets) and a density switch.

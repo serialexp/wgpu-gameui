@@ -1,1 +1,3 @@
 node_modules/
+# Browser-mode failure screenshots and attachments.
+.vitest/
