@@ -3,6 +3,7 @@
 //! own ([`wgpu_gameui::ThemeSeeds`]); this crate only maps the Forge DS's
 //! tokens onto it and prints CSS. See `docs/design/forge-web.md`, "Themes".
 
+pub mod generate;
 pub mod map;
 pub mod parity;
 pub mod sheet;

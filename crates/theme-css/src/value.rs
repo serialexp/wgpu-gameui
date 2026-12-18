@@ -206,7 +206,8 @@ impl Value {
 
 impl fmt::Display for Value {
     /// The value as CSS. Unchanged colours and lengths print as the source
-    /// wrote them; changed colours as `#rrggbb` (opaque) or
+    /// wrote them, except a colour with a `var(--hue-*)`, which prints as the
+    /// colour it resolved to; changed colours as `#rrggbb` (opaque) or
     /// `rgb(r g b / a)`, changed lengths as `<n><unit>`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for part in &self.parts {
@@ -217,7 +218,10 @@ impl fmt::Display for Value {
                     color,
                     original,
                 } => {
-                    if color == original {
+                    // A hue variable is resolved when parsing; printing it back
+                    // would let the runtime value of the variable move the
+                    // colour a second time.
+                    if color == original && !text.contains("var(") {
                         f.write_str(text)?;
                     } else {
                         write_color(f, *color)?;
@@ -472,6 +476,11 @@ mod tests {
         assert_eq!(colors[1], [0x3e, 0xbf, 0xc6, 140]);
         assert_eq!(colors[2], colors[0]);
         assert!(Value::parse("oklch(0.5 0.1 var(--hue-nope))", &hues).is_err());
+        assert_eq!(
+            v.to_string(),
+            "oklch(0.74 0.11 200) rgb(62 191 198 / 0.55) oklch(74% 0.11 200deg)",
+            "a hue variable prints as the colour it stood for"
+        );
     }
 
     #[test]

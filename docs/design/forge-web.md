@@ -45,18 +45,24 @@ land; move whole phases to Done once everything inside them is checked.
   as built".
 - [x] **Phase 1 — Parity test.** `gameui_theme_css::parity` compares every
   `rust` token with `Theme::forge()` and `Theme::overlay()`, slot by slot (±2/255,
-  ±0.01 α, lengths exact). `forge/parity-allowlist.toml` holds 11 entries, each with
+  ±0.01 α, lengths exact). `forge/parity-allowlist.toml` holds 10 entries, each with
   its measured delta: Forge's accent and danger key insets (white 0.18 where the
-  DS lights them at 0.5 and 0.3), and nine in Overlay (danger hover/pressed faces,
-  `--ink-on-accent-2`, `--ink-on-accent-key`, `--kbd-face`, `--splitter`,
-  `--warn-rule`). It caught two mapping mistakes (Overlay's row and tall well
-  shades are their own, so those tokens are `preserve` there).
+  DS lights them at 0.5 and 0.3), and eight in Overlay (danger hover/pressed faces,
+  `--ink-on-accent-2`, `--ink-on-accent-key`, `--splitter`, `--warn-rule`). It
+  caught two mapping mistakes (Overlay's row and tall well shades are their own,
+  so those tokens are `preserve` there) and one Rust bug: Overlay's chroma-free
+  seeds greyed the keycap, which the DS keeps warm, so `Theme::overlay()` now sets
+  `kbd_face_*` and `kbd_ink` itself.
+- [x] **Phase 1 — `gameui-theme-css`.** `crates/theme-css` is also a binary:
+  `gameui-theme-css forge|overlay`, `gameui-theme-css <preset.toml> --name <slug>`
+  (CSS to stdout), and `--write-builtins`, which writes
+  `web/packages/forge-solid/themes/{forge,overlay}.css`. A test fails when the
+  checked-in files are stale. Only `rust`, `family` and `length` tokens are
+  written (`preserve` too, as the DS value); `derived` and `static` stay with the
+  hand sheets. A preset's font goes in front of the DS stack.
 
 ### Outstanding
 
-- [ ] **Phase 1 — `gameui-theme-css`.** A Rust CLI (crate `crates/theme-css`) writes
-  a theme's CSS from Forge, Overlay or a preset TOML. Forge and Overlay CSS are
-  generated into the package and checked for staleness by a test.
 - [ ] **Phase 1 — Cascade fixture.** A browser test (vitest browser mode, Chromium)
   checks computed token values after a theme switch, a density switch, an Overlay
   `--accent` change and a `--glass-a` change, and inside a portal.
@@ -174,7 +180,7 @@ wgpu-gameui/
     upstream/            snapshot of the DS project's files (see "Snapshot")
       SNAPSHOT.toml      artifact url, version, date, file list with sha256
     manifest.json        generated: [{ name, category, source }] (see "Manifest")
-    token-map.toml       DS token -> StyleKey / ChromeTheme path, or "none"
+    token-map.toml       DS token -> rust | family | length | preserve | derived | static
     parity-allowlist.toml known Rust-vs-DS drift; may only shrink
   crates/theme-css/      lib + bin `gameui-theme-css`
   web/
@@ -586,8 +592,10 @@ Speed is never asserted in a test.
 
 ## Questions only building can answer
 
-- [ ] How many DS tokens map onto an existing `StyleKey`/`ChromeTheme` field, and
-  how large is the starting allowlist? Phase 1 settles it.
+- [x] How many DS tokens map onto an existing `StyleKey`/`ChromeTheme` field, and
+  how large is the starting allowlist? 145 Forge and 124 Overlay tokens are `rust`
+  (StyleKeys, hues and fonts; no `ChromeTheme` field was needed), and the allowlist
+  started at 11 entries, now 10.
 - [ ] Does upstream `TouchSheet` cover agent-ui's swipe-to-dismiss and wide mode,
   or do they stay as an app adapter? Porting Mobile settles it.
 - [ ] Which upstream exports `index.d.ts` and the sources disagree on? The first
