@@ -23,12 +23,21 @@ consume it are in `docs/design/forge-web.md`.
   `keepControlled(el, props.value)` after `onChange`, which puts the owner's
   value back; without `value` (or with `defaultValue`, read once) the field
   is uncontrolled. Upstream's `onChange` on a text field is `onInput` here.
-- **Stopping a press uses a native listener** (`on:mousedown`). Solid
-  delegates `onMouseDown` to the document, where `stopPropagation` comes too
-  late for other document-level listeners (see MenuSheet below), so every
-  port that stops a press does it on the element, as React effectively does.
-  The same goes for a stopped key (`Modal`'s Escape) and for handlers a
-  component takes to layer on another (`Sheet`'s `onKeyDown`/`onMouseDown`).
+- **Stopping an event at a surface uses `stopAtSurface` in a delegated
+  handler.** Where upstream stops a press or key on a surface (a Modal's
+  sheet, MenuSheet, StatusBar's zones and drop-ups, SearchField's scope,
+  FloatingWindow's title keys and grip, FileDialog, Modal's Escape), the port
+  calls `stopAtSurface(e)` from the surface's delegated `onMouseDown` /
+  `onKeyDown`. Solid runs delegated handlers at the document, innermost
+  first, so every control inside (a Key's press, a Slider's drag, an input's
+  Escape) has the event first; the stop then ends Solid's walk before outer
+  delegated handlers (a backdrop, a title bar's drag) and keeps the event
+  from window listeners and later document listeners, as React's root
+  listener does. Never stop on a surface with a native `on:` listener: it
+  runs before every delegated handler inside and swallows them (a Key in a
+  Modal never pressed until 2026-12-18; `foundation/surfaces.test.tsx`). A
+  native stop is fine only on a leaf with no handlers inside it
+  (DocumentTabs' ×, FileDialog's new-folder input).
 - **What upstream redoes per render is observed instead.** Solid doesn't
   re-run a component, so `ScrollArea` re-measures on a MutationObserver over
   its content and a ResizeObserver on the scroller, where upstream's effect
@@ -59,10 +68,6 @@ consume it are in `docs/design/forge-web.md`.
 Where a port behaves differently from upstream, a `// Deviation:` comment in
 the source says why. The list:
 
-- **`chrome/MenuSheet`: the sheet stops mousedown with a native listener.**
-  Solid delegates `onMouseDown` to the document, where stopping propagation
-  comes too late to keep the press from other document-level outside-press
-  listeners; React's root listener stops it before they run.
 - **`data/ListView`, `data/Tree`, `data/Table`, `data/DragList`,
   `data/AssetGrid`: virtualised.** Only the rows (AssetGrid: grid rows) in
   view of whatever scrolls them, plus a 240px overscan, are mounted
@@ -100,11 +105,6 @@ the source says why. The list:
   keys move over every step, scrolling the current one into view (so
   `aria-activedescendant` always names a mounted row). DockPanel reads its row
   height from a mounted row.
-- **`chrome/StatusBar`, `windows/FloatingWindow`: native mousedown
-  listeners** stop a press on an open zone or its drop-up, and on a title-bar
-  key or the resize grip, as MenuSheet's does (see above): the zone's press
-  must not reach the window's outside-press listener, and a title key's must
-  start neither a drag nor the window's `onFocus`.
 - **`dialogs/FileDialog`: the listing is virtualised.** List rows are
   upstream's 22px; the grid mounts every tile up to `GRID_ALL` (300) as
   upstream lays it out, and past that reserves two label lines per tile (so
@@ -116,7 +116,7 @@ the source says why. The list:
   selection into view in both views, and the grid steps by its real column
   count (upstream: a 92px estimate). Keys typed into the new-folder name stay
   in it (upstream let Backspace go up a folder and letters jump the
-  selection). Escape and presses are stopped with native listeners.
+  selection). Escape and presses stop at the surface (`stopAtSurface`).
 - **`dialogs/ProgressDialog`: the log appends.** A log that grew past the
   lines shown appends one block holding the new lines; anything else
   rewrites it as one block. Upstream sets the whole joined text per render,
@@ -130,6 +130,9 @@ the source says why. The list:
 
 Exports upstream doesn't have, each small and used by the ports:
 
+- `stopAtSurface(e)`: end a delegated event at a surface, as React's
+  `stopPropagation` would (see Conventions); for a host's own surfaces and
+  `Sheet`'s `onMouseDown`/`onKeyDown`.
 - `isIconName(glyph)`: whether `renderGlyph` would draw `glyph` as a
   Phosphor icon.
 - `toneStyle(tone, pressed, hovered)`: `Key`'s face colours, for composites

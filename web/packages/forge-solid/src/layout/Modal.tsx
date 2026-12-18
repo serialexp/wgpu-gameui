@@ -7,6 +7,7 @@
 import { createUniqueId, type JSX, mergeProps, onCleanup, onMount } from "solid-js";
 import { sx } from "../foundation/sx.ts";
 import type { StatusTone } from "../feedback/StatusIcon.tsx";
+import { stopAtSurface } from "../foundation/surface.ts";
 import { Sheet } from "./Sheet.tsx";
 
 const FOCUSABLE = '[tabindex="0"], input:not([disabled]), textarea:not([disabled]), select:not([disabled])';
@@ -58,7 +59,7 @@ export function Modal(rawProps: ModalProps): JSX.Element {
   });
   const key = (e: KeyboardEvent) => {
     if (e.key === "Escape" && props.onClose) {
-      e.stopPropagation();
+      stopAtSurface(e);
       e.preventDefault();
       props.onClose();
       return;
@@ -110,7 +111,7 @@ export function Modal(rawProps: ModalProps): JSX.Element {
         role={props.role}
         labelId={id}
         onKeyDown={key}
-        onMouseDown={(e) => e.stopPropagation()}
+        onMouseDown={stopAtSurface}
         surfaceProps={{ "aria-modal": "true" }}
       />
     </div>

@@ -263,6 +263,15 @@ land; move whole phases to Done once everything inside them is checked.
   the listing, a new folder made with Backspace typed in its name, the
   10 000-entry list and grid states (18 and 4–5 cells mounted). 57 pending
   after Dialogs.
+- [x] **Fix — presses inside surfaces** (2026-12-18). The earlier groups
+  stopped presses on surfaces with native `on:mousedown` listeners (Sheet and
+  Modal, MenuSheet, StatusBar, SearchField, FloatingWindow, FileDialog), which
+  run before Solid's delegated handlers and swallowed every press inside: a
+  Key in a dialog never showed its press, a Slider in a Modal didn't drag, and
+  an input's Escape in a Modal never ran. They now call `stopAtSurface` from
+  delegated handlers, which run innermost first at the document and so stop
+  where React's root listener did (README, "Stopping an event at a surface");
+  `foundation/surfaces.test.tsx` holds both halves.
 
 ### Outstanding
 

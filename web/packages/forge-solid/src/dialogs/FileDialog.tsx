@@ -34,6 +34,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { stopAtSurface } from "../foundation/surface.ts";
 import { type SxStyle, sx } from "../foundation/sx.ts";
 import { createRowHeight, createVirtualWindow, uniformOffsets } from "../foundation/virtual.ts";
 import { Checkbox } from "../forms/Checkbox.tsx";
@@ -525,7 +526,7 @@ export function FileDialog(rawProps: FileDialogProps): JSX.Element {
   const surfaceKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      e.stopPropagation();
+      stopAtSurface(e);
       if (editPath() != null) {
         setEditPath(null);
         list?.focus();
@@ -888,8 +889,8 @@ export function FileDialog(rawProps: FileDialogProps): JSX.Element {
       role="dialog"
       aria-modal="true"
       aria-label={props.title}
-      on:keydown={surfaceKey}
-      on:mousedown={(e) => e.stopPropagation()}
+      onKeyDown={surfaceKey}
+      onMouseDown={stopAtSurface}
       style={sx({
         width: `${props.width}px`,
         height: `${props.height}px`,

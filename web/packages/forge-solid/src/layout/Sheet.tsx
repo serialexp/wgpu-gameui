@@ -36,9 +36,9 @@ export interface SheetProps {
   /** Defaults to "form" with onSubmit, else "region". */
   role?: JSX.HTMLAttributes<HTMLDivElement>["role"];
   labelId?: string;
-  /** Native listener on the surface, so stopping the event keeps it from every outer listener. */
+  /** Runs after every key handler inside the surface; `stopAtSurface(e)` keeps the key from outer listeners. */
   onKeyDown?: (e: KeyboardEvent) => void;
-  /** Native listener on the surface, so stopping the event keeps it from every outer listener. */
+  /** Runs after every press handler inside the surface; `stopAtSurface(e)` keeps the press from outer listeners. */
   onMouseDown?: (e: MouseEvent) => void;
   surfaceProps?: JSX.HTMLAttributes<HTMLDivElement>;
 }
@@ -71,8 +71,8 @@ export function Sheet(rawProps: SheetProps): JSX.Element {
       role={props.role || (props.onSubmit ? "form" : "region")}
       aria-labelledby={title() != null ? `${id()}-t` : undefined}
       tabIndex={-1}
-      on:keydown={key}
-      on:mousedown={(e) => props.onMouseDown?.(e)}
+      onKeyDown={key}
+      onMouseDown={(e) => props.onMouseDown?.(e)}
       {...props.surfaceProps}
       style={sx({
         width: typeof props.width === "number" ? `${props.width}px` : props.width,

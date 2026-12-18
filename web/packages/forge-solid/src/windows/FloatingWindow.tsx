@@ -15,6 +15,7 @@
 // and receives onMove(p, event) / onDragEnd(p, event) to hit-test docks.
 
 import { createEffect, createSignal, type JSX, mergeProps, on, onCleanup, Show, untrack } from "solid-js";
+import { stopAtSurface } from "../foundation/surface.ts";
 import { type SxStyle, sx } from "../foundation/sx.ts";
 import { renderGlyph } from "../keys/Icon.tsx";
 
@@ -68,8 +69,8 @@ function TitleKey(props: { glyph: string; onClick: () => void; title: string }):
   return (
     <span
       title={props.title}
-      // Native, as React's stop is: the press must reach neither the title bar's drag nor the window's onFocus.
-      on:mousedown={(e) => e.stopPropagation()}
+      // The press must reach neither the title bar's drag nor the window's onFocus.
+      onMouseDown={stopAtSurface}
       onClick={() => props.onClick()}
       onMouseEnter={() => setH(true)}
       onMouseLeave={() => setH(false)}
@@ -343,8 +344,8 @@ export function FloatingWindow(rawProps: FloatingWindowProps): JSX.Element {
         <Show when={props.resizable}>
           <span
             data-resize-grip=""
-            on:mousedown={(e) => {
-              e.stopPropagation();
+            onMouseDown={(e) => {
+              stopAtSurface(e);
               begin("size", e);
             }}
             style={sx({

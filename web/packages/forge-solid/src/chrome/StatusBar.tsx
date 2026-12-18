@@ -6,6 +6,7 @@
 // left, right zones align right). One open at a time; closes on Escape, outside click, or re-click.
 
 import { type Accessor, createEffect, createSignal, For, type JSX, mergeProps, onCleanup, type Setter, Show } from "solid-js";
+import { stopAtSurface } from "../foundation/surface.ts";
 import { sx } from "../foundation/sx.ts";
 import { renderGlyph } from "../keys/Icon.tsx";
 
@@ -108,8 +109,8 @@ function Zone(props: {
           aria-haspopup="dialog"
           aria-expanded={on()}
           title={spec()?.title}
-          // Native: the press must not reach the window listener that closes the open zone.
-          on:mousedown={(e) => e.stopPropagation()}
+          // The press must not reach the window listener that closes the open zone.
+          onMouseDown={stopAtSurface}
           onClick={() => props.setOpen(on() ? null : props.k)}
           onMouseEnter={() => setH(true)}
           onMouseLeave={() => setH(false)}
@@ -136,7 +137,7 @@ function Zone(props: {
         <Show when={on()}>
           <div
             role="dialog"
-            on:mousedown={(e) => e.stopPropagation()}
+            onMouseDown={stopAtSurface}
             style={sx({
               position: "absolute",
               bottom: "calc(100% + 5px)",

@@ -17,6 +17,7 @@ export {
   themeBase,
   usePopupMount,
 } from "./foundation/theme.tsx";
+export { stopAtSurface } from "./foundation/surface.ts";
 export { hyphenate, type SxStyle, type SxValue, sx } from "./foundation/sx.ts";
 export {
   CONSOLE_ROW,

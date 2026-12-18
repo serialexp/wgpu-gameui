@@ -33,7 +33,9 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   Chrome (all 9; Console, UndoHistory and DockPanel's rows virtualised),
   Windows (FloatingWindow) and Dialogs (all 5; FileDialog's listing
   virtualised, ProgressDialog's log appends) are ported too: web 74/131,
-  57 pending.
+  57 pending. Presses inside surfaces now reach the controls inside
+  (`stopAtSurface` from delegated handlers; never stop a surface with a
+  native `on:` listener, package README).
   Next: Mobile (AppBar, TabBar, ListRow, ListSection, TouchSheet, Composer,
   SplitView, FormField, SaveBar, ChipRail, QuotaRow). Each port: the
   `.tsx` beside its upstream path, its export in `src/index.ts`, a story

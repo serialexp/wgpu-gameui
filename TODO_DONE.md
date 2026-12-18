@@ -7,6 +7,19 @@ then the dated batches in the order they were written.
 
 ---
 
+## Forge web: port bugs (2026-12-18, `docs/design/forge-web.md`)
+
+- [x] **A Key in a Modal or Sheet never showed its pressed state.** Surfaces
+      stopped mousedown (and Modal's Escape) with native listeners, which run
+      before Solid's delegated handlers, so every press inside was swallowed:
+      no Key press travel in dialogs, menus, drop-ups or title keys, no Slider
+      drag in a Modal, no inner Escape handler. **Done 2026-12-18.**
+      `stopAtSurface(e)` (`foundation/surface.ts`) called from the surfaces'
+      delegated `onMouseDown`/`onKeyDown` stops after the inner handlers and
+      before outer and window listeners, as React's root listener does
+      (package README, "Stopping an event at a surface"). Tests:
+      `foundation/surfaces.test.tsx`.
+
 ## SDF lines, Phase 4: arcs (2026-12-14, `docs/design/sdf-lines.md`)
 
 - [x] **Arcs (sdf-lines Phase 4).** `stroked_arc` and transformed

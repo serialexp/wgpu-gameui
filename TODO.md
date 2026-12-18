@@ -79,20 +79,6 @@ snapshot refresh, or a port deviation, which is Bart's call.
 - [ ] **FileDialog traps no focus**: unlike Modal, Tab leaves the dialog for
       the page behind it.
 
-## Forge web: port bugs to fix (2026-12-18)
-
-- [ ] **A Key in a Modal or Sheet never shows its pressed state.** Sheet stops
-      mousedown with a native listener on its surface (README, "Stopping a
-      press"), and Solid delegates Key's `onMouseDown` to the document, so the
-      stop runs first and Key's handler never does. Seen in every dialog, in
-      FileDialog's surface, and wherever else a native stop wraps Keys
-      (MenuSheet, StatusBar's drop-ups, FloatingWindow's title keys). Clicks
-      still work; only the press travel is lost. Fix in one place (Key's own
-      press as a native listener, or the stops marking the event instead of
-      stopping it) rather than per component.
-
----
-
 ## Ignored GPU tests failing on macOS (2026-12-11)
 
 Found running `cargo test --workspace -- --include-ignored` on macOS (Metal);

@@ -5,6 +5,7 @@
 // Disabled rows stay visible (menus keep their shape) but never hover, open, or fire.
 
 import { createSignal, Index, type JSX, mergeProps, Show } from "solid-js";
+import { stopAtSurface } from "../foundation/surface.ts";
 import { type SxStyle, sx } from "../foundation/sx.ts";
 import { useSheetPlacement } from "../layout/placement.ts";
 
@@ -45,11 +46,9 @@ export function MenuSheet(rawProps: MenuSheetProps): JSX.Element {
   return (
     <div
       ref={(el) => props.sheetRef?.(el)}
-      // Deviation: a native listener, not Solid's delegated `onMouseDown`. The
-      // delegated one runs at the document, where stopping propagation can no
-      // longer keep the press from document-level outside-press listeners
-      // (ContextMenu's, a host app's); React's root listener stops it first.
-      on:mousedown={(e) => e.stopPropagation()}
+      // A press stops at the sheet, after every control inside it, so no
+      // outside-press listener (ContextMenu's, a host app's) sees it.
+      onMouseDown={stopAtSurface}
       style={sx(
         {
           minWidth: `${props.minWidth}px`,

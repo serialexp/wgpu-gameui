@@ -4,6 +4,7 @@
 // left and opens a small sheet — the search target is always visible where you type.
 
 import { createEffect, createSignal, For, type JSX, mergeProps, onCleanup, Show } from "solid-js";
+import { stopAtSurface } from "../foundation/surface.ts";
 import { sx } from "../foundation/sx.ts";
 import { Icon } from "../keys/Icon.tsx";
 import { Key } from "../keys/Key.tsx";
@@ -30,7 +31,6 @@ export interface SearchFieldProps {
 }
 
 // A press on the scope key or its sheet must not reach the window listener that closes the sheet.
-const stop = (e: MouseEvent) => e.stopPropagation();
 
 export function SearchField(rawProps: SearchFieldProps): JSX.Element {
   const props = mergeProps({ value: "" }, rawProps);
@@ -80,7 +80,7 @@ export function SearchField(rawProps: SearchFieldProps): JSX.Element {
       >
         {(c) => (
           <span
-            on:mousedown={stop}
+            onMouseDown={stopAtSurface}
             style={sx({
               display: "flex",
               borderRadius: "var(--radius-search) 3px 3px var(--radius-search)",
@@ -133,7 +133,7 @@ export function SearchField(rawProps: SearchFieldProps): JSX.Element {
         {(c) => (
           <div
             ref={sheet}
-            on:mousedown={stop}
+            onMouseDown={stopAtSurface}
             style={sx(
               {
                 left: "1px",
