@@ -1,0 +1,17 @@
+{
+  "name": "forge-consumer-vite",
+  "private": true,
+  "type": "module",
+  "description": "Smoke fixture: @aeolun/forge-solid under agent-ui/web's Vite config. See ../README.md.",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@aeolun/forge-solid": "link:../../packages/forge-solid",
+    "solid-js": "^1.9.14"
+  },
+  "devDependencies": {
+    "vite": "^8.2.0",
+    "vite-plugin-solid": "^2.11.14"
+  }
+}

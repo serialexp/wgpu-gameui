@@ -22,10 +22,12 @@
     "./styles/tokens.css": "./styles/tokens.css",
     "./base.css": "./styles/base.css",
     "./css": "./src/generated/css.ts",
+    "./esbuild": "./esbuild.js",
     "./assets/*": "./assets/*",
     "./package.json": "./package.json"
   },
   "files": [
+    "esbuild.js",
     "src",
     "themes",
     "styles",

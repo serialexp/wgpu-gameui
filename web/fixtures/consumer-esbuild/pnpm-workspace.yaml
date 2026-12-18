@@ -1,0 +1,3 @@
+# Its own install root, apart from web/'s workspace: a clean consumer.
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,17 @@
+{
+  "name": "forge-consumer-esbuild",
+  "private": true,
+  "type": "module",
+  "description": "Smoke fixture: @aeolun/forge-solid under Modeller Studio's esbuild config. See ../README.md.",
+  "scripts": {
+    "build": "node esbuild.config.mjs"
+  },
+  "dependencies": {
+    "@aeolun/forge-solid": "link:../../packages/forge-solid",
+    "solid-js": "^1.9.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "esbuild-plugin-solid": "^0.6.0"
+  }
+}

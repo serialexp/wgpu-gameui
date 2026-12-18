@@ -1,3 +1,5 @@
 node_modules/
+# The consumer fixtures' builds.
+fixtures/*/dist/
 # Browser-mode failure screenshots and attachments.
 .vitest/

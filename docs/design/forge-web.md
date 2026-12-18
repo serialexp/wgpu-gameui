@@ -108,13 +108,22 @@ land; move whole phases to Done once everything inside them is checked.
   `@aeolun/forge-solid/css`. A node test fails when it is stale and covers
   import inlining, data URIs and the outside-`assets/` error, and a browser test
   injects `forgeCss(base)` as one `<style>` and checks the fonts and themes.
+- [x] **Phase 2 — Consumer smoke fixtures.** `web/fixtures/consumer-vite`
+  (agent-ui's Vite 8 config) and `web/fixtures/consumer-esbuild` (Studio's
+  esbuild config, `.css` as text), each linking the package with `link:` and
+  installing as its own root from a committed lockfile. The `consumers`
+  project of `pnpm test` (`fixtures/consumers.test.ts`, about 3 s) wipes,
+  installs, builds, serves and renders each in Chromium (Vite also on its dev
+  server). It checks one `solid-js` in the bundle (Vite's module ids,
+  esbuild's metafile) and on the page: the portal in its `ThemeRoot`, an app
+  signal switching a package `ThemeRoot` to Overlay, Plex and Phosphor
+  loaded, a token cursor, and no console warning or failed request. It found
+  that esbuild bundled two `solid-js` copies (the linked package resolves the
+  one in `web/node_modules`), so the package ships `dedupeSolid()` (see
+  Consumers); without it both esbuild checks fail.
 
 ### Outstanding
 
-- [ ] **Phase 2 — Consumer smoke fixtures.** Clean installs and builds that render a
-  page of package components with its fonts, cursors and styles loaded. One uses
-  agent-ui's Vite 8 config, one uses Studio's esbuild config (`.css` as text, no
-  `solid` condition by default). Both check that a single `solid-js` copy loads.
 - [ ] **Phase 2 — Web gallery.** `web/gallery` (Vite): one section per manifest
   component, filed by category, with a theme switcher (Forge / Overlay /
   presets) and a density switch.
@@ -595,7 +604,16 @@ a switch is one attribute write with no rerender. Overlay's per-title `--accent`
   (`forgeCss(assetBase)` and the rest), each returning the sheet with its
   `@import`s inlined and its font URLs under `assetBase`, the URL the consumer
   serves the package's `assets/` directory at. Cursors are data URIs and need
-  no base.
+  no base. esbuild resolves a linked file's imports from its real path, which
+  finds `web/node_modules/solid-js` and bundles a second copy, so an esbuild
+  consumer lists `dedupeSolid()` from `@aeolun/forge-solid/esbuild` (plain
+  JS, since Node won't strip types under `node_modules`) before the Solid
+  plugin; it resolves `solid-js` from the app's directory, as
+  vite-plugin-solid's `resolve.dedupe` does for Vite. The Studio fixture's
+  `esbuild.config.mjs` shows the whole setup, including copying `assets/`.
+  Under pnpm 11, esbuild's install script needs `allowBuilds` in a
+  `pnpm-workspace.yaml`; Studio's `package.json` still uses pnpm 10's
+  `onlyBuiltDependencies`.
 - **Phase 4 acceptance** (agent-ui): its vitest suite runs in Node and renders no
   components, so it doesn't prove the UI. The migration therefore keeps the sheet
   behaviour listed in its checklist bullet, keeps the swipe-to-dismiss drag model

@@ -35,6 +35,17 @@ export default defineConfig({
         },
       },
       {
+        // Clean consumers of the package, installed, built and rendered in
+        // Chromium through Playwright. See fixtures/README.md.
+        test: {
+          name: "consumers",
+          include: ["fixtures/*.test.ts"],
+          environment: "node",
+          testTimeout: 300_000,
+          hookTimeout: 300_000,
+        },
+      },
+      {
         // Real Chromium: the cascade, computed styles and layout can't be faked
         // in jsdom. See docs/design/forge-web.md, "Cascade".
         plugins: [solid()],
