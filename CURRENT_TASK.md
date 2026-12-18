@@ -28,12 +28,12 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   ported, with the completion gate (`web/pending.json`, held by
   `scripts/stories.test.ts` to exactly the unported ids) and a token check
   in `lint:ports`. Forms (all 14), Layout (all 13),
-  Feedback (all 11) and Data (all 13, virtualised lists and canvas charts to
-  the scale budget; design doc "Performance" has the measured numbers) are
-  ported too: web 60/131, 71 pending.
-  Next: Chrome (all but MenuSheet, which is done) and Windows
-  (FloatingWindow); Console is a list, so it gets the Data group's
-  virtualisation (`foundation/virtual.ts`). Each port: the
+  Feedback (all 11), Data (all 13, virtualised lists and canvas charts to
+  the scale budget; design doc "Performance" has the measured numbers),
+  Chrome (all 9; Console, UndoHistory and DockPanel's rows virtualised) and
+  Windows (FloatingWindow) are ported too: web 69/131, 62 pending.
+  Next: Dialogs (AlertDialog, ConfirmDialog, PromptDialog, ProgressDialog,
+  FileDialog). Each port: the
   `.tsx` beside its upstream path, its export in `src/index.ts`, a story
   under `web/gallery/src/stories/<category>/`, jsdom tests of its
   keyboard/ARIA contract, its id out of `web/pending.json`, a look in

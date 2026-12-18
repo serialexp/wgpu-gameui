@@ -19,7 +19,7 @@ still open.
 
 The web ports (`web/packages/forge-solid`, `docs/design/forge-web.md`) follow
 the Forge DS JSX, including where it has no keyboard or ARIA path. Found
-porting Forms, Layout, Feedback and Data; fixing them means a DS change and a
+porting Forms, Layout, Feedback, Data, Chrome and Windows; fixing them means a DS change and a
 snapshot refresh, or a port deviation, which is Bart's call.
 
 - [ ] **Dropdown's trigger can't be reached or opened from the keyboard**: a
@@ -53,6 +53,24 @@ snapshot refresh, or a port deviation, which is Bart's call.
       upstream sizes the gutter at 6px a character, which Overlay's larger
       meta text overruns. BarChart and LineChart share the estimate; a
       measured gutter would be a port deviation.
+- [ ] **MenuBar is mouse-only**: its titles aren't focusable, there are no
+      arrow keys across the bar, and no `menubar`/`menuitem` roles. Escape
+      closes an open menu.
+- [ ] **MenuSheet (so ContextMenu and MenuBar's menus) has no arrow keys,
+      Enter or `menu` roles**: a keyboard user can open neither a context
+      menu nor a submenu, and can only close one with Escape.
+- [ ] **StatusBar's dock toggles and detail zones are mouse-only**: the zone
+      is a `role="button"` span with no `tabIndex`, so its drop-up never opens
+      from the keyboard; the toggles are plain spans.
+- [ ] **DockPanel's tabs and header keys (maximize, close) are mouse-only**,
+      with no `tablist`/`tab` roles, and its rows have no focus or keys.
+- [ ] **FloatingWindow's title keys (shade, dock, close) are mouse-only
+      spans**, so a keyboard user can't close or shade a window; moving and
+      resizing are mouse-only too.
+- [ ] **Console's rows can't be expanded from the keyboard**: a row's detail
+      opens on click only.
+- [ ] **ToolRail's drag-to-dock is pointer-only** (its tools are focusable
+      Keys).
 
 ---
 

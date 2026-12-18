@@ -214,11 +214,32 @@ land; move whole phases to Done once everything inside them is checked.
   path rebuilds over 19 LineChart hovers, element counts and painted pixels
   for the canvas modes). Checked under Forge and Overlay with every story's
   hover and the drag. 71 pending after Data.
+- [x] **Phase 3 — Chrome** (Console, ContextMenu, DockPanel, MenuBar, StatusBar,
+  StatusDetail, ToolRail, UndoHistory; MenuSheet came with Keys) and
+  **Windows** (FloatingWindow). Console, UndoHistory and DockPanel's rows are
+  virtualised over `foundation/virtual.ts`: Console filters and collapses in
+  one pass per change (`consoleRows`), sizes the open row's detail from its
+  layout, and follows the tail by scrolling its scroller to the end;
+  UndoHistory's keys move over every step and scroll the current one into
+  view. StatusDetail's frame-time bars are bounded by the sheet's width and
+  stay plain elements. ContextMenu, MenuBar's menus and StatusBar's drop-ups
+  render in place, as upstream's do (see "Portals"). 28 jsdom tests (the
+  collapse rule, chips, search, detail rows, empty states, the undo keys and
+  ARIA, menu tracking and outside-press closing, drop-ups one at a time,
+  StatusDetail's sections and rules, `nearestEdge`, the grip's live re-dock,
+  dock tabs, slots and overlays, window shading and focus, row windows at
+  10 000 by count) and 6 Chromium tests (Console at 10 000 lines keeps at
+  most 44 rows mounted from the tail to the top and back, counting new lines
+  while scrolled away; End over 10 000 undo steps lands on a mounted row in
+  view; ContextMenu flips at a corner; a FloatingWindow drag clamps to its
+  parent and its grip resizes to the minimum; the ToolRail grip re-docks).
+  Checked under Forge and Overlay: menus opened and hovered across, a
+  drop-up, a corner context menu, the rail dragged to the top, a window
+  dragged and shaded, End on the 10 000-step history (21 rows mounted) and
+  the 10 000-line log (23). 62 pending after Chrome and Windows.
 
 ### Outstanding
 
-- [ ] **Phase 3 — Chrome** (Console, ContextMenu, DockPanel, MenuBar, StatusBar,
-  StatusDetail, ToolRail, UndoHistory) and **Windows** (FloatingWindow).
 - [ ] **Phase 3 — Dialogs** (AlertDialog, ConfirmDialog, PromptDialog,
   ProgressDialog, FileDialog).
 - [ ] **Phase 3 — Mobile** (AppBar, TabBar, ListRow, ListSection, TouchSheet,
@@ -586,12 +607,14 @@ browser cascade fixture covers that.
 - Upstream `base.css` (html and body resets, `a` colours, `* { transition: none }`)
   is an opt-in entry point (`@aeolun/forge-solid/base.css`), not imported by the
   token sheet, so a consumer that is migrating keeps its own globals.
-- Portals: components that portal (Modal, Popover, ContextMenu, Dropdown) mount
-  inside the nearest theme root (a context the store provides) rather than
-  `document.body`, so a scoped `[data-theme]` subtree themes its popups too.
-  Tooltip and Toast don't portal: upstream's Tooltip is absolutely placed on
-  its host and a Toast renders where its owner puts it, so both inherit the
-  theme where they stand.
+- Portals: a popup that portals mounts inside the nearest theme root (a context
+  the store provides, `ForgePortal` / `usePopupMount`) rather than
+  `document.body`, so a scoped `[data-theme]` subtree themes it too. As built,
+  no port portals: upstream renders every popup in place (Modal, Popover,
+  Dropdown, Tooltip, Toast, ContextMenu, which places itself in its
+  `offsetParent`, MenuBar's menus, StatusBar's drop-ups), and the ports
+  follow it, so each inherits the theme where it stands. `ForgePortal` is
+  for hosts that need to lift a popup out of a clipping container.
 
 **As built (2026-12-18).** Two things the bullets above leave open:
 

@@ -18,7 +18,42 @@ export {
   usePopupMount,
 } from "./foundation/theme.tsx";
 export { hyphenate, type SxStyle, type SxValue, sx } from "./foundation/sx.ts";
+export {
+  CONSOLE_ROW,
+  Console,
+  type ConsoleLevel,
+  type ConsoleLine,
+  type ConsoleProps,
+  type ConsoleRow,
+  consoleRows,
+} from "./chrome/Console.tsx";
+export { ContextMenu, type ContextMenuProps } from "./chrome/ContextMenu.tsx";
+export { DockPanel, type DockPanelProps, type DockRow, type DockTab } from "./chrome/DockPanel.tsx";
+export { MenuBar, type MenuBarMenu, type MenuBarProps } from "./chrome/MenuBar.tsx";
 export { type MenuItem, MenuSheet, type MenuSheetProps } from "./chrome/MenuSheet.tsx";
+export {
+  isStatusZone,
+  StatusBar,
+  type StatusBarProps,
+  type StatusToggle,
+  type StatusZone,
+} from "./chrome/StatusBar.tsx";
+export {
+  StatusDetail,
+  type StatusDetailProps,
+  type StatusDetailRow,
+  type StatusStackPart,
+} from "./chrome/StatusDetail.tsx";
+export {
+  dockFlow,
+  nearestEdge,
+  type RailEdge,
+  type RailTool,
+  ToolRail,
+  type ToolRailProps,
+} from "./chrome/ToolRail.tsx";
+export { UNDO_ROW, UndoHistory, type UndoHistoryProps, type UndoStep } from "./chrome/UndoHistory.tsx";
+export { FloatingWindow, type FloatingWindowProps } from "./windows/FloatingWindow.tsx";
 export { type AssetGridProps, type AssetItem, AssetGrid, gridColumns } from "./data/AssetGrid.tsx";
 export {
   BAR_CANVAS_AT,
