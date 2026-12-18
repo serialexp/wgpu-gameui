@@ -17,10 +17,14 @@ checklist: `docs/design/forge-web.md` (keep its status current).
 - Regenerate the package's CSS with
   `cargo run -p gameui-theme-css -- --write-builtins`; staleness tests fail
   otherwise.
-- Phase 2: the package scaffold and theme store are done (`9f8bb3f`). Next:
-  Foundations (`sx`, focus ring, placement, `useDrag`, fonts, Phosphor,
-  cursors, CSS entry points), then the consumer smoke fixtures, the web
-  gallery and the coverage index.
+- Phase 2: the package scaffold and theme store (`9f8bb3f`) and Foundations
+  (`8cb85e3`..`c729767`: `sx`, focus ring, placement, `useDrag`, fonts,
+  Phosphor, CSS entry points, the CSS as strings at
+  `@aeolun/forge-solid/css`) are done. Next: the consumer smoke fixtures,
+  then the web gallery and the coverage index.
+- After regenerating the theme CSS, also run `pnpm css-module` (in `web/`):
+  `src/generated/css.ts` embeds the sheets and its staleness test fails
+  otherwise.
 - Web tooling: `cd web && pnpm install && pnpm test` (a `node` project and a
   `browser` project on Playwright Chromium 1259, installed with
   `pnpm exec playwright install chromium`). node/pnpm are at
