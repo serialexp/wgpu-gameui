@@ -193,6 +193,24 @@ describe("ProgressDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  test("Esc builds no ownerless computations (each press used to leak a memo)", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const [state, setState] = createSignal<"running" | "done">("running");
+      const r = render(() => (
+        <ProgressDialog title="Bake" state={state()} onBackground={() => {}} onClose={() => {}} onCancel={() => {}} />
+      ));
+      const dlg = r.getByRole("dialog");
+      for (let i = 0; i < 5; i++) key(dlg, "Escape");
+      setState("done");
+      for (let i = 0; i < 5; i++) key(dlg, "Escape");
+      const leaks = warn.mock.calls.filter((c) => String(c[0]).includes("outside a `createRoot`"));
+      expect(leaks).toHaveLength(0);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test("Esc while running without onBackground is not swallowed", () => {
     const outer = vi.fn();
     const r = render(() => (

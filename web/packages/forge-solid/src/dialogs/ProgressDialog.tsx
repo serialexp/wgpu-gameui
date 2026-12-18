@@ -266,6 +266,11 @@ export function ProgressDialog(rawProps: ProgressDialogProps): JSX.Element {
   const mono: SxStyle = { fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)" };
   const ellipsis: SxStyle = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
   const retrying = () => !!props.onRetry && props.state !== "done";
+  // Hoisted, not written inline as `onClose={live() ? … : …}`: Solid compiles an inline ternary
+  // with dynamic branches into a getter that builds a memo on every read, and Modal reads onClose
+  // from its Esc handler, outside any root — each press leaked a memo subscribed to the state.
+  const dismiss = () =>
+    live() ? props.onBackground && (() => props.onBackground?.()) : props.onClose && (() => props.onClose?.());
 
   const actions = (
     <Show
@@ -319,11 +324,7 @@ export function ProgressDialog(rawProps: ProgressDialogProps): JSX.Element {
         width={props.width}
         inline={props.inline}
         autoFocus={props.autoFocus}
-        onClose={
-          live()
-            ? props.onBackground && (() => props.onBackground?.())
-            : props.onClose && (() => props.onClose?.())
-        }
+        onClose={dismiss()}
         actions={actions}
       >
         <div style={sx({ display: "flex", flexDirection: "column", gap: "10px" })}>
