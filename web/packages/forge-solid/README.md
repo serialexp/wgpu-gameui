@@ -207,6 +207,32 @@ the source says why. The list:
   Upstream's fires every 100 ms, writing nothing, for the player's life.
   The clock is a store, so a `timeupdate` repaints only what reads `time`
   (not a behaviour change).
+- **`code/*`: a `CodeDoc` holds the text** (not a behaviour change). Upstream
+  tokenizes and splits the whole source on every render; a `CodeDoc` keeps
+  the lines, their offsets and per-line tokens with the scanner state each
+  line ends in, and an edit re-splits and re-tokenizes only what it touched
+  (until a line starts in the state it started in before, at most
+  `EAGER_LINES`). Lines it didn't change keep their token arrays, so their
+  rows aren't repainted. Completion's word index is built on first use and
+  kept up to date the same way; it gives upstream's first-occurrence order.
+- **`code/CodeView` chunks past 512 lines**: chunks of 64 lines, and only
+  the chunks near the view (600px either way, an IntersectionObserver on
+  whatever scrolls the listing), those holding the selection's ends, and
+  those holding a marked or the current line render highlighted rows. The
+  others are one plain block of numbers and text in the variable ink under
+  `content-visibility: auto` (a row per line with `wrap`), so the whole text
+  is still in the document for selection, copy and find-in-page. Up to 512
+  lines every row is highlighted, as upstream. A chunked listing takes its
+  width from the longest line (`ch`).
+- **`code/CodeEditor` mounts only the rows the box shows** (plus 12 either
+  way), absolutely placed over a wrapper as tall as every line and as wide
+  as the longest one (`ch`); the textarea still holds the whole text, as
+  upstream. A row's diagnostics are compared by value, so a keystroke
+  repaints only the rows it changed.
+- **`code/CodeEditor` re-measures the character width** when the probe
+  resizes (a theme or density switch changes `--text-body`). Upstream
+  measured it once, so after switching from Forge to Overlay the hover
+  missed the squiggles and the completion popup sat at the wrong column.
 
 ## Additions
 
@@ -253,6 +279,12 @@ Exports upstream doesn't have, each small and used by the ports:
 - From the Media group: `useMedia` and `fmtTime` (upstream's `useMedia.js`
   exports them; its `index.d.ts` does not), `MediaClock`, `MediaApi`,
   `MediaOptions`, `MediaState`.
+- From the Code group: `codeGutter` and `paintTokens` (upstream's
+  `CodeView.jsx` exports them; its `index.d.ts` does not), `synColor` and
+  `tokenize` (upstream's `syntax.js`), and the document model: `CodeDoc`,
+  `DocChange`, `EAGER_LINES`, `tokenizeLine` (one line from a `LineState`),
+  `LINE_START`, `sameState`; types `CodeMarkStyle`, `CodeSquiggle`,
+  `SyntaxCategory`, `SyntaxToken`, `LineState`.
 - `data-*` hooks for tests and tools: `data-vrow` (a virtualised row),
   `data-lv-scroll` (ListView's scroller), `data-bar`, `data-chart-hit`,
   `data-chart-canvas`, `data-point`, `data-drag-slot`, `data-uh` (an
@@ -266,7 +298,10 @@ Exports upstream doesn't have, each small and used by the ports:
   `data-hotkey-group`, `data-curve-key`, `data-curve-fill`, `data-ramp-bar`,
   `data-ramp-stop`, `data-scrub-played`, `-buffered`, `-knob` and `-tip`
   (Scrubber's parts), `data-play-progress`, `data-audio-title`,
-  `data-video-frame`, `data-video-time`.
+  `data-video-frame`, `data-video-time`, `data-code-row` (a line's index),
+  `data-code-chunk` and `data-code-plain` (CodeView's chunks and their plain
+  text), `data-code-completion` (an item's label), `data-code-tip`,
+  `data-code-caret` (the Ln/Col readout).
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
   `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,

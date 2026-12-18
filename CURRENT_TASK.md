@@ -34,15 +34,19 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   Windows (FloatingWindow), Dialogs (all 5; FileDialog's listing
   virtualised, ProgressDialog's log appends), Mobile (all 11), and
   Inspector (4), Settings (6), Sidebar (2) and Palette (2) with
-  ColorPicker are ported too: web 100/131, 31 pending. SettingsPanel's
-  broad search at 2 000 settings (~430 ms) waits on Bart's pick in
-  `TODO.md`. Presses inside surfaces now reach the
+  ColorPicker are ported too, and so are Editors (CurveEditor,
+  GradientRamp), Media (all 4, on `useMedia`) and Code (CodeView,
+  CodeEditor, on `CodeDoc`): web 108/131, 23 pending. SettingsPanel's
+  broad search at 2 000 settings (~430 ms) and CodeEditor's full-text
+  textarea past ~10 000 lines wait on Bart's picks in `TODO.md`. Presses inside surfaces now reach the
   controls inside (`stopAtSurface` from delegated handlers; never stop a
   surface with a native `on:` listener, package README). A prop a handler
   reads is never an inline ternary over reads (README; it leaks a memo per
   event).
-  Next: Editors, Media, Code (CurveEditor, GradientRamp; AudioPlayer,
-  PlayButton, Scrubber, VideoPlayer; CodeView, CodeEditor). Each port: the
+  Next: Viewport, HUD, Cursor (the viewport/ files: HudBar, HudKey,
+  HudSelect, HudSep, MeasureLine, SelectionMarquee, TransformGizmo,
+  TransformReadout, ViewGizmo, ViewportStats; StatBar, ItemSlot,
+  WorldMarker, HoverRef; Cursor), then Graph, Profiler, Timeline. Each port: the
   `.tsx` beside its upstream path, its export in `src/index.ts`, a story
   under `web/gallery/src/stories/<category>/`, jsdom tests of its
   keyboard/ARIA contract, its id out of `web/pending.json`, a look in

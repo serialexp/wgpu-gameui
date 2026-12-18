@@ -322,10 +322,40 @@ land; move whole phases to Done once everything inside them is checked.
   clearing then closing and reopening, HotkeySheet's filter and held Ctrl,
   a DockSection collapsing. 31 pending after these groups.
 
+- [x] **Phase 3 — Editors, Media, Code** (CurveEditor, GradientRamp —
+  `f12c4d5`; AudioPlayer, PlayButton, Scrubber, VideoPlayer — `483aa45`;
+  CodeView, CodeEditor). CurveEditor and GradientRamp are pointer-only, as
+  upstream (`TODO.md`). The media players share `useMedia`, whose clock is a
+  store, so a real element's `timeupdate` repaints only the time, the seek
+  bar and its ARIA (a Chromium test watches the mutations); the gallery's
+  clips are 6 s ffmpeg test files (`gallery/public/media/`, 50 KB and
+  12 KB). The code components share a `CodeDoc` (lines, offsets, per-line
+  tokens with the scanner's end state, a lazy word index): an edit re-splits
+  and re-tokenizes only what it touched, and unchanged lines keep their
+  token arrays, so their rows aren't repainted. CodeView highlights every
+  row up to 512 lines and past that only the 64-line chunks near the view,
+  the rest plain text under `content-visibility: auto`; CodeEditor mounts
+  only the rows its box shows over the full-text textarea. Fixed on the
+  way: CodeEditor's character width now follows a theme switch (upstream
+  measured it once, so hover missed squiggles under Overlay). 36 jsdom tests
+  (the line scanner against upstream's whole-source tokenizer, fuzzed per
+  language; CodeDoc against a fresh scan through random edits, with counted
+  work at 100 000 lines; the components' rows, marks, chunks, diagnostics and
+  status strip), 14 for media and 11 Chromium tests for code (the editing
+  keys on a real textarea, completion, hover after a font change, and the
+  100 000-line counts below) plus 5 for media and 3 for the editors.
+  Checked under Forge and Overlay: curve and ramp drags, both players on
+  real clips, completion, the diagnostic tip, and the 20 000- and
+  100 000-line documents scrolled and typed into. 23 pending after these
+  groups.
+
 ### Outstanding
 
-- [ ] **Phase 3 — Editors, Media, Code** (CurveEditor, GradientRamp;
-  AudioPlayer, PlayButton, Scrubber, VideoPlayer; CodeView, CodeEditor).
+- [ ] **Open — CodeEditor's text input past ~10 000 lines** (`TODO.md`).
+  The editor's own work per keystroke is a few lines, but the full-text
+  textarea upstream draws over costs Chromium itself time in proportion to
+  the document (see Performance). Which scalable input to build is Bart's
+  call.
 - [ ] **Phase 3 — Viewport, HUD, Cursor** (the viewport/ files, StatBar, ItemSlot,
   WorldMarker, HoverRef, Cursor).
 - [ ] **Phase 3 — Graph, Profiler, Timeline** (GraphPort, GraphWire, GraphNode,
@@ -872,6 +902,23 @@ broad search in about 430 ms (widening back to all of them: 340 ms);
 narrowing takes 76 ms, a 400-row result 54 ms, typing into a result row 3 ms
 and clearing the search 61 ms. The broad search is over budget and open
 (`TODO.md`).
+
+As built in the Code group (dev build, same conditions, a machine under load,
+so ranges): at 100 000 lines CodeView mounts 1 563 chunks with at most two or
+three highlighted (64–192 rows), and CodeEditor mounts about 40 rows. A
+keystroke at line 50 000 re-tokenizes one or two lines and repaints only its
+own row (counted in Chromium by a MutationObserver); a CodeDoc keystroke test
+counts at most 100 lines tokenized for 50 keystrokes and one line split each.
+CodeEditor's scripting per keystroke at 100 000 lines is about 10–15 ms
+(offsets and widths are copied arrays, O(lines) but cheap; building the word
+index on the first completion costs about 40 ms once, and a completion
+afterwards looks only at words sharing the prefix's first letter). The floor
+is the textarea: Chromium alone takes about 15 ms per keystroke at 1 000
+lines, 28 ms at 10 000, 90 ms at 30 000 and 85–330 ms at 100 000 to edit and
+repaint a bare `<textarea>` holding the text, so upstream's design doesn't
+scale past roughly 10 000 lines whatever the component does. Scrolling
+straight to the middle of a 100 000-line document tokenizes the 50 000 lines
+above it once (the scanner's state comes from the line before).
 
 Correctness tests assert countable behaviour, such as mounted rows after a scroll,
 path rebuilds per hover, and effect runs per theme switch. Phase 5 adds browser-mode

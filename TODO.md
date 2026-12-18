@@ -97,6 +97,13 @@ snapshot refresh, or a port deviation, which is Bart's call.
       on it being opaque, so under Overlay the list shows through them.
 - [ ] **ColorPicker's plane and hue strip are pointer-only**: no focus, no
       arrow keys, no `slider` role (the hex field is the keyboard path).
+- [ ] **CurveEditor and GradientRamp are pointer-only**: a key or stop
+      can't be focused, moved, added or deleted from the keyboard, and
+      neither has a role.
+- [ ] **CodeEditor keeps Tab**: Tab and Shift-Tab indent, and nothing
+      (not even Escape with no popup open) lets focus leave by keyboard.
+      Its completion popup has no `listbox`/`option` roles or
+      `aria-activedescendant`, and the diagnostic tip is hover-only.
 - [ ] **PropertyRow's scrub label and PropertyGroup's header are
       mouse-only** (the field and its step keys are focusable).
 - [ ] **FileField's well opens the browser on click only**; its clear and
@@ -115,6 +122,23 @@ snapshot refresh, or a port deviation, which is Bart's call.
 - [ ] **The gallery scrolls sideways at phone width**: desktop stories
       (Console, StatusBar, the charts, the dialogs, the tab strips, Splitter,
       FloatingWindow) are wider than 390px. The mobile stories fit.
+
+## Forge web: CodeEditor's text input past ~10 000 lines (2026-12-18)
+
+- [ ] **The full-text textarea is the floor**: CodeEditor's own work per
+      keystroke is bounded (a line or two re-split and re-tokenized, only
+      that row repainted, 10–15 ms of scripting at 100 000 lines), but
+      Chromium takes time in proportion to the document to edit and repaint
+      the `<textarea>` holding all of it, as upstream draws it: about 15 ms
+      per keystroke at 1 000 lines, 28 ms at 10 000, 90 ms at 30 000 and
+      85–330 ms at 100 000 (bare textarea, headless, design doc
+      "Performance"). Bart's call between: (a) accept it and document a
+      ~10 000-line budget; (b) a windowed textarea holding only the lines
+      near the view, with select-all, cross-window selection, undo, find and
+      IME at the window's edges built in-house; (c) a `contenteditable`
+      line-per-row surface with an in-house selection and input model (the
+      CodeMirror-6 shape, built ourselves per the DS README's "build it
+      in-house" rule). (b) and (c) are each a project of their own.
 
 ## Forge web: SettingsPanel's broad search at 2 000 settings (2026-12-18)
 

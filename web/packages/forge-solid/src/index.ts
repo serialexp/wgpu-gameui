@@ -198,6 +198,37 @@ export {
   useMedia,
 } from "./media/useMedia.ts";
 export { VideoPlayer, type VideoPlayerProps } from "./media/VideoPlayer.tsx";
+export {
+  type CodeCompletion,
+  type CodeDiagnostic,
+  CodeEditor,
+  type CodeEditorProps,
+} from "./code/CodeEditor.tsx";
+export {
+  type CodeLanguage,
+  type CodeMark,
+  type CodeMarkStyle,
+  type CodeSquiggle,
+  CodeView,
+  type CodeViewProps,
+  codeGutter,
+  GUT,
+  MARKS,
+  paintTokens,
+} from "./code/CodeView.tsx";
+export { CodeDoc, type DocChange, EAGER_LINES } from "./code/codeDoc.ts";
+export {
+  KEYWORDS,
+  LANG_LABEL,
+  LINE_START,
+  type LineState,
+  type SyntaxCategory,
+  type SyntaxToken,
+  sameState,
+  synColor,
+  tokenize,
+  tokenizeLine,
+} from "./code/syntax.ts";
 export { FileField, type FileFieldProps } from "./inspector/FileField.tsx";
 export { Inspector, type InspectorProps } from "./inspector/Inspector.tsx";
 export { PropertyGroup, type PropertyGroupProps } from "./inspector/PropertyGroup.tsx";
