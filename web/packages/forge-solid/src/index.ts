@@ -55,6 +55,41 @@ export {
 export { UNDO_ROW, UndoHistory, type UndoHistoryProps, type UndoStep } from "./chrome/UndoHistory.tsx";
 export { FloatingWindow, type FloatingWindowProps } from "./windows/FloatingWindow.tsx";
 export { type AssetGridProps, type AssetItem, AssetGrid, gridColumns } from "./data/AssetGrid.tsx";
+export { AlertDialog, type AlertDialogProps } from "./dialogs/AlertDialog.tsx";
+export { ConfirmDialog, type ConfirmDialogProps } from "./dialogs/ConfirmDialog.tsx";
+export {
+  FileDialog,
+  type FileConfirm,
+  type FileDialogProps,
+  type FileFavourite,
+  type FileListing,
+  type FilePlace,
+  fileGridColumns,
+  GRID_ALL,
+} from "./dialogs/FileDialog.tsx";
+export {
+  baseOf,
+  capStyle,
+  EntryIcon,
+  type EntryIconProps,
+  extOf,
+  type FileEntry,
+  FileGlyph,
+  type FileGlyphProps,
+  FolderGlyph,
+  type FolderGlyphProps,
+  fmtDate,
+  fmtSize,
+  isHidden,
+  samePath,
+} from "./dialogs/fileKit.tsx";
+export {
+  ProgressDialog,
+  type ProgressDialogProps,
+  type ProgressState,
+  type ProgressStep,
+} from "./dialogs/ProgressDialog.tsx";
+export { PromptDialog, type PromptDialogProps } from "./dialogs/PromptDialog.tsx";
 export {
   BAR_CANVAS_AT,
   type Bar,

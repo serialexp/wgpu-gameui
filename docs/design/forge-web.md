@@ -237,11 +237,35 @@ land; move whole phases to Done once everything inside them is checked.
   drop-up, a corner context menu, the rail dragged to the top, a window
   dragged and shaded, End on the 10 000-step history (21 rows mounted) and
   the 10 000-line log (23). 62 pending after Chrome and Windows.
+- [x] **Phase 3 — Dialogs** (AlertDialog, ConfirmDialog, PromptDialog,
+  ProgressDialog, FileDialog, and fileKit's glyphs and formatters).
+  FileDialog's listing is virtualised over `foundation/virtual.ts`: list rows
+  are upstream's fixed 22px; the grid mounts every tile up to `GRID_ALL` (300)
+  and past that reserves two label lines per tile and mounts by grid row, with
+  its column count measured (`fileGridColumns`). The listing is filtered and
+  sorted once per change of folder, filter, types or sort (one shared
+  `Intl.Collator`), `fs` is called in a tracking scope (so a store-backed fs
+  shows a new folder), and the arrow keys and type-ahead bring the selection
+  into view in both views. ProgressDialog's log appends a block per growth
+  instead of rewriting the `<pre>`, and reads its `steps`/`log` props through
+  memos (an inline `steps={…map()}` is a new array per read). Two upstream
+  FileDialog bugs fixed: keys typed into the new-folder name reached the
+  listing (Backspace went up a folder), and the grid stepped by a 92px column
+  estimate. 32 jsdom tests (each dialog's focus, Esc and callbacks, the
+  Progress status lines and layouts, a 10 000-line log growing by 100 with no
+  node removed, FileDialog navigation, history, sort, chips, filter, hidden,
+  path typing, new folder, Esc cascade, save/replace, folder mode, places,
+  pins, recent, `fs` read once per folder, windows at 10 000 by count) and 5
+  Chromium tests (the 10 000-entry list and grid mount their windows,
+  type-ahead and arrows keep the selection in view, ↓ in the grid lands on the
+  tile below, a hand scroll moves the window, 300 grid tiles all mount, a view
+  switch re-windows). Checked under Forge and Overlay: every story, keys over
+  the listing, a new folder made with Backspace typed in its name, the
+  10 000-entry list and grid states (18 and 4–5 cells mounted). 57 pending
+  after Dialogs.
 
 ### Outstanding
 
-- [ ] **Phase 3 — Dialogs** (AlertDialog, ConfirmDialog, PromptDialog,
-  ProgressDialog, FileDialog).
 - [ ] **Phase 3 — Mobile** (AppBar, TabBar, ListRow, ListSection, TouchSheet,
   Composer, SplitView, FormField, SaveBar, ChipRail, QuotaRow).
 - [ ] **Phase 3 — Inspector, Settings, Sidebar, Palette** (FileField, Inspector,
@@ -779,6 +803,13 @@ pixels; a `drawImage` per point is mostly call overhead, so ScatterPlot
 composites its dot sprites into one buffer and writes it with one
 `putImageData`; and per-item helpers (`cx`) must read memos, not recompute
 the frame.
+
+As built in the Dialogs group (same conditions): FileDialog over a 10 000-entry
+folder mounts in 40–180 ms in a 900×560 box (28 cells), filters in 10–16 ms
+and re-sorts in about 24 ms. ProgressDialog opens a 10 000-line log in about
+90 ms and takes 100 appended lines in 21 ms in all; appending to the one
+`<pre>` text took 3.2 s for the same 100 lines, because each append re-laid
+out the whole log, which is why each growth is a block of its own.
 
 Correctness tests assert countable behaviour, such as mounted rows after a scroll,
 path rebuilds per hover, and effect runs per theme switch. Phase 5 adds browser-mode

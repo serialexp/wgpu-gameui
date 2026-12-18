@@ -30,10 +30,12 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   in `lint:ports`. Forms (all 14), Layout (all 13),
   Feedback (all 11), Data (all 13, virtualised lists and canvas charts to
   the scale budget; design doc "Performance" has the measured numbers),
-  Chrome (all 9; Console, UndoHistory and DockPanel's rows virtualised) and
-  Windows (FloatingWindow) are ported too: web 69/131, 62 pending.
-  Next: Dialogs (AlertDialog, ConfirmDialog, PromptDialog, ProgressDialog,
-  FileDialog). Each port: the
+  Chrome (all 9; Console, UndoHistory and DockPanel's rows virtualised),
+  Windows (FloatingWindow) and Dialogs (all 5; FileDialog's listing
+  virtualised, ProgressDialog's log appends) are ported too: web 74/131,
+  57 pending.
+  Next: Mobile (AppBar, TabBar, ListRow, ListSection, TouchSheet, Composer,
+  SplitView, FormField, SaveBar, ChipRail, QuotaRow). Each port: the
   `.tsx` beside its upstream path, its export in `src/index.ts`, a story
   under `web/gallery/src/stories/<category>/`, jsdom tests of its
   keyboard/ARIA contract, its id out of `web/pending.json`, a look in

@@ -19,7 +19,7 @@ still open.
 
 The web ports (`web/packages/forge-solid`, `docs/design/forge-web.md`) follow
 the Forge DS JSX, including where it has no keyboard or ARIA path. Found
-porting Forms, Layout, Feedback, Data, Chrome and Windows; fixing them means a DS change and a
+porting Forms, Layout, Feedback, Data, Chrome, Windows and Dialogs; fixing them means a DS change and a
 snapshot refresh, or a port deviation, which is Bart's call.
 
 - [ ] **Dropdown's trigger can't be reached or opened from the keyboard**: a
@@ -71,6 +71,25 @@ snapshot refresh, or a port deviation, which is Bart's call.
       opens on click only.
 - [ ] **ToolRail's drag-to-dock is pointer-only** (its tools are focusable
       Keys).
+- [ ] **FileDialog's places, breadcrumbs and column headers are mouse-only**
+      spans (sorting, a place, or a crumb can't be reached by Tab), a
+      favourite's unpin × shows only on hover, and the listing has no
+      `listbox`/`option` roles or `aria-activedescendant`, so a screen reader
+      hears nothing as the selection moves.
+- [ ] **FileDialog traps no focus**: unlike Modal, Tab leaves the dialog for
+      the page behind it.
+
+## Forge web: port bugs to fix (2026-12-18)
+
+- [ ] **A Key in a Modal or Sheet never shows its pressed state.** Sheet stops
+      mousedown with a native listener on its surface (README, "Stopping a
+      press"), and Solid delegates Key's `onMouseDown` to the document, so the
+      stop runs first and Key's handler never does. Seen in every dialog, in
+      FileDialog's surface, and wherever else a native stop wraps Keys
+      (MenuSheet, StatusBar's drop-ups, FloatingWindow's title keys). Clicks
+      still work; only the press travel is lost. Fix in one place (Key's own
+      press as a native listener, or the stops marking the event instead of
+      stopping it) rather than per component.
 
 ---
 

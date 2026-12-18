@@ -105,6 +105,26 @@ the source says why. The list:
   key or the resize grip, as MenuSheet's does (see above): the zone's press
   must not reach the window's outside-press listener, and a title key's must
   start neither a drag nor the window's `onFocus`.
+- **`dialogs/FileDialog`: the listing is virtualised.** List rows are
+  upstream's 22px; the grid mounts every tile up to `GRID_ALL` (300) as
+  upstream lays it out, and past that reserves two label lines per tile (so
+  the rows are one height) and mounts by grid row, its columns measured
+  (`fileGridColumns`). Filtering and sorting run once per change of folder,
+  filter, types or sort, with one shared collator. `fs` is called in a
+  tracking scope (upstream calls it per render): back it with a signal or
+  store and the listing follows it. The arrows and type-ahead bring the
+  selection into view in both views, and the grid steps by its real column
+  count (upstream: a 92px estimate). Keys typed into the new-folder name stay
+  in it (upstream let Backspace go up a folder and letters jump the
+  selection). Escape and presses are stopped with native listeners.
+- **`dialogs/ProgressDialog`: the log appends.** A log that grew past the
+  lines shown appends one block holding the new lines; anything else
+  rewrites it as one block. Upstream sets the whole joined text per render,
+  and even appending text to the one `<pre>` re-lays out the whole history
+  (3.2 s for 100 lines onto 10 000; 21 ms as blocks). The log follows its tail
+  when it was at the tail before the new lines arrived. `steps` and `log` are
+  read through memos, since an inline `steps={…map()}` is a new array per
+  read and the step lookups compare by identity.
 
 ## Additions
 
@@ -133,11 +153,16 @@ Exports upstream doesn't have, each small and used by the ports:
   data), `CONSOLE_ROW`, `UNDO_ROW`, `isStatusZone` (StatusBar's zone-object
   test), `nearestEdge` (ToolRail's drag-to-dock rule: the parent's edge
   whose diagonal zone holds the pointer).
+- From the Dialogs group: fileKit (`FolderGlyph`, `FileGlyph`, `EntryIcon`,
+  which upstream's `index.d.ts` exports, and `extOf`, `baseOf`, `isHidden`,
+  `samePath`, `fmtSize`, `fmtDate`, `capStyle`), `fileGridColumns`,
+  `GRID_ALL`.
 - `data-*` hooks for tests and tools: `data-vrow` (a virtualised row),
   `data-lv-scroll` (ListView's scroller), `data-bar`, `data-chart-hit`,
   `data-chart-canvas`, `data-point`, `data-drag-slot`, `data-uh` (an
   UndoHistory row's index) and `data-uh-cut` (its redo cut),
-  `data-resize-grip` (FloatingWindow's corner).
+  `data-resize-grip` (FloatingWindow's corner), `data-fd-rows` and
+  `data-fd-cell` (FileDialog's listing and a cell's index in it).
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
   `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,
@@ -147,5 +172,6 @@ Exports upstream doesn't have, each small and used by the ports:
   `ScatterPoint`, `WaffleSegment`, `PointGrid`, `ConsoleLevel`, `ConsoleLine`,
   `ConsoleRow`, `DockTab`, `DockRow`, `MenuBarMenu`, `StatusZone`,
   `StatusToggle`, `StatusStackPart`, `StatusDetailRow`, `RailEdge`,
-  `RailTool`, `UndoStep`: upstream's inline prop
+  `RailTool`, `UndoStep`, `FileEntry`, `FileListing`, `FilePlace`,
+  `FileFavourite`, `FileConfirm`, `ProgressStep`, `ProgressState`: upstream's inline prop
   types, named.
