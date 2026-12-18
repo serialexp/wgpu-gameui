@@ -19,8 +19,8 @@ still open.
 
 The web ports (`web/packages/forge-solid`, `docs/design/forge-web.md`) follow
 the Forge DS JSX, including where it has no keyboard or ARIA path. Found
-porting Forms, Layout and Feedback; fixing them means a DS change and a snapshot
-refresh, or a port deviation, which is Bart's call.
+porting Forms, Layout, Feedback and Data; fixing them means a DS change and a
+snapshot refresh, or a port deviation, which is Bart's call.
 
 - [ ] **Dropdown's trigger can't be reached or opened from the keyboard**: a
       plain `div` with `onClick`, no `tabIndex`, no arrow keys over the rows,
@@ -41,6 +41,18 @@ refresh, or a port deviation, which is Bart's call.
       host, and it has no `role="tooltip"` or `aria-describedby`, so its label
       never reaches a keyboard or screen-reader user.
 - [ ] **Toast isn't announced**: no `role="status"` or live region.
+- [ ] **Tree, Table, DragList and AssetGrid have no keyboard path**: no
+      focus, no arrow keys, no Enter/Space (the port gave them positional
+      ARIA for virtualisation, but only ListView moves by key). Tree can't be
+      opened or closed, DragList can't be reordered, without a mouse.
+- [ ] **Table's header sort is mouse-only**, and has no `aria-sort`.
+- [ ] **Chart hover is mouse-only** (LineChart, BarChart, ScatterPlot,
+      Waffle's legend): the tooltip's values never reach a keyboard or
+      screen-reader user, and the charts have no text alternative.
+- [ ] **Chart y-axis labels wrap under Overlay** (LineChart's "90 ms"):
+      upstream sizes the gutter at 6px a character, which Overlay's larger
+      meta text overruns. BarChart and LineChart share the estimate; a
+      measured gutter would be a port deviation.
 
 ---
 

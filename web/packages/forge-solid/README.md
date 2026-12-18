@@ -40,6 +40,19 @@ consume it are in `docs/design/forge-web.md`.
   adds its `forge-dot-breathe` keyframes and reduced-motion rule to the
   document once, on first mount, as upstream does; the token sheets carry
   only the system's shared loops (`--motion-spin`, `-shimmer`, `-pulse`).
+- **An element ref inside a `Show` is a signal.** A ref kept in a `let` isn't
+  reactive, so an effect that runs before the `Show` mounts never sees it;
+  `setCanvas`/`canvasEl()` in BarChart and ScatterPlot is the pattern.
+- **What runs once per item reads memos.** `cx(i)` runs per bar, so the
+  gutter and slot it reads are `createMemo`s rather than functions that
+  re-spread the ticks on each call.
+- **Data passed in JSX is built outside it.** `bars={bars(n)}` is a getter
+  Solid re-evaluates on every read of the prop; stories and tests build
+  large data once and pass the value.
+- **Scale is part of the port** (`docs/design/forge-web.md`, "Performance").
+  Long lists mount only the rows in view; charts past a size paint into a
+  canvas. Tests assert counts (mounted rows, elements, path commands,
+  painted pixels), never durations.
 
 ## Deviations
 
@@ -50,6 +63,32 @@ the source says why. The list:
   Solid delegates `onMouseDown` to the document, where stopping propagation
   comes too late to keep the press from other document-level outside-press
   listeners; React's root listener stops it before they run.
+- **`data/ListView`, `data/Tree`, `data/Table`, `data/DragList`,
+  `data/AssetGrid`: virtualised.** Only the rows (AssetGrid: grid rows) in
+  view of whatever scrolls them, plus a 240px overscan, are mounted
+  (`foundation/virtual.ts`). Because most rows aren't in the DOM, rows carry
+  positional ARIA: `listbox`/`option` and `tree`/`treeitem` with
+  `aria-setsize`/`-posinset` (the tree also `aria-level`, `-expanded`),
+  `table` rows with `aria-rowcount`/`-rowindex`, `list`/`listitem` for
+  DragList and AssetGrid. ListView's arrow keys move over every row and
+  scroll the selection into view. Each takes a `ref` that receives a
+  `VirtualHandle` (`scrollToIndex`). Tree, Table, DragList and AssetGrid
+  read their row height from a mounted row; ListView keeps upstream's
+  22/34px rows.
+- **`data/DragList`: dragging near an edge auto-scrolls** whatever scrolls
+  the list (faster nearer the edge), since a virtualised list can't show
+  every drop slot at once. Upstream's slot maths hard-codes a 23px row; the
+  port measures it (`--h-drag-row`).
+- **`data/BarChart`: canvas past `BAR_CANVAS_AT` (300) bars.** The bars and
+  the overlay line paint into one canvas, edges on whole device pixels, in
+  colours resolved from the same CSS and repainted on theme changes. With
+  more bars than pixel columns, each column draws its tallest bar plus every
+  running or clipped bar (`layerBars`; overlay points keep each column's
+  lowest and highest, `layerPoints`). Hover copies a pre-painted dimmed
+  layer and repaints one column. Up to 300 bars it is upstream's DOM.
+- **`data/ScatterPlot`: canvas past `SCATTER_CANVAS_AT` (400) points,** and
+  hover looks up a 10px grid (`createPointGrid`) instead of scanning every
+  point. The hovered point is an element over the canvas.
 
 ## Additions
 
@@ -66,8 +105,22 @@ Exports upstream doesn't have, each small and used by the ports:
 - `pagerCells(page, count)`: the Pager's strip as data (upstream computes it
   inline), so the window is testable on its own.
 - `data-scroll-thumb` on ScrollArea's thumb, for tests and tools to find it.
+- From the Data group: the virtualisation helpers (`createVirtualWindow`,
+  `VirtualWindow`, `VirtualHandle`, `createRowHeight`, `scrollParent`,
+  `rowAt`, `uniformOffsets`); `chartKit` (upstream's shared chart bits plus
+  `resolveColour` and `watchTheme` for canvas colours); `createPointGrid`,
+  `BAR_CANVAS_AT`, `SCATTER_CANVAS_AT`, `layerBars`, `layerPoints`, `Geo`;
+  `gridColumns` (AssetGrid's auto-fill column count); `hueOf`, `initials`
+  (Thumb); `allot` (Waffle's cell split); DragList's `moveTo`, `dropSlot`,
+  `edgeStep`, `DRAG_EDGE`, `DRAG_SPEED`.
+- `data-*` hooks for tests and tools: `data-vrow` (a virtualised row),
+  `data-lv-scroll` (ListView's scroller), `data-bar`, `data-chart-hit`,
+  `data-chart-canvas`, `data-point`, `data-drag-slot`.
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
   `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,
   `DocumentTab`, `BadgeTone`, `BannerTone`, `StatusDotTone`, `ToastTone`,
-  `TooltipSide`: upstream's inline prop types, named.
+  `TooltipSide`, `ListItem`, `TreeNode`, `TableColumn`, `TableRow`,
+  `DragItem`, `AssetItem`, `LineSeries`, `Bar`, `BarSeries`, `BarOverlay`,
+  `ScatterPoint`, `WaffleSegment`, `PointGrid`: upstream's inline prop
+  types, named.

@@ -27,9 +27,13 @@ checklist: `docs/design/forge-web.md` (keep its status current).
 - Phase 3: Keys (all eight) and chrome/MenuSheet (SplitButton needs it) are
   ported, with the completion gate (`web/pending.json`, held by
   `scripts/stories.test.ts` to exactly the unported ids) and a token check
-  in `lint:ports`. Forms (all 14), Layout (all 13) and
-  Feedback (all 11) are ported too: web 47/131, 84 pending.
-  Next: Data (virtualised, to the scale budget). Each port: the
+  in `lint:ports`. Forms (all 14), Layout (all 13),
+  Feedback (all 11) and Data (all 13, virtualised lists and canvas charts to
+  the scale budget; design doc "Performance" has the measured numbers) are
+  ported too: web 60/131, 71 pending.
+  Next: Chrome (all but MenuSheet, which is done) and Windows
+  (FloatingWindow); Console is a list, so it gets the Data group's
+  virtualisation (`foundation/virtual.ts`). Each port: the
   `.tsx` beside its upstream path, its export in `src/index.ts`, a story
   under `web/gallery/src/stories/<category>/`, jsdom tests of its
   keyboard/ARIA contract, its id out of `web/pending.json`, a look in
@@ -37,6 +41,10 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   README. Stories below the browser tool's 9375 px full-page screenshot cap
   are easier to see with a Playwright script that scrolls to
   `[data-story="<path>"]`.
+- For lists and charts: scale checks go in `*.browser.test.tsx` (real
+  layout) and assert counts (mounted rows, elements, path commands, painted
+  pixels), never durations; time things by hand in a throwaway test and
+  record the numbers in the design doc.
 - After regenerating the theme CSS, also run `pnpm css-module` (in `web/`):
   `src/generated/css.ts` embeds the sheets and its staleness test fails
   otherwise.

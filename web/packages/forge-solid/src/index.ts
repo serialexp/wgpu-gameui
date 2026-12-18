@@ -19,6 +19,53 @@ export {
 } from "./foundation/theme.tsx";
 export { hyphenate, type SxStyle, type SxValue, sx } from "./foundation/sx.ts";
 export { type MenuItem, MenuSheet, type MenuSheetProps } from "./chrome/MenuSheet.tsx";
+export { type AssetGridProps, type AssetItem, AssetGrid, gridColumns } from "./data/AssetGrid.tsx";
+export {
+  BAR_CANVAS_AT,
+  type Bar,
+  BarChart,
+  type BarChartProps,
+  type BarOverlay,
+  type BarSeries,
+  type Geo,
+  layerBars,
+  layerPoints,
+} from "./data/BarChart.tsx";
+export {
+  DASH,
+  HATCH,
+  LINE,
+  lineRuns,
+  niceMax,
+  reduceColumns,
+  resolveColour,
+  type SeriesLike,
+  seriesColour,
+  seriesFill,
+  timeLong,
+  timeTicks,
+  useWidth,
+  watchTheme,
+} from "./data/chartKit.ts";
+export { CountBubble, type CountBubbleProps } from "./data/CountBubble.tsx";
+export { DRAG_EDGE, DRAG_SPEED, type DragItem, DragList, type DragListProps, dropSlot, edgeStep, moveTo } from "./data/DragList.tsx";
+export { DropZone, type DropZoneProps } from "./data/DropZone.tsx";
+export { LineChart, type LineChartProps, type LineSeries, LineSwatch } from "./data/LineChart.tsx";
+export { type ListItem, ListView, type ListViewProps } from "./data/ListView.tsx";
+export { MiniMeter, type MiniMeterProps } from "./data/MiniMeter.tsx";
+export {
+  createPointGrid,
+  type PointGrid,
+  SCATTER_CANVAS_AT,
+  ScatterPlot,
+  type ScatterPlotProps,
+  type ScatterPoint,
+} from "./data/ScatterPlot.tsx";
+export { Table, type TableColumn, type TableProps, type TableRow } from "./data/Table.tsx";
+export { hueOf, initials, Thumb, type ThumbProps } from "./data/Thumb.tsx";
+export { Tree, type TreeNode, type TreeProps } from "./data/Tree.tsx";
+export { allot, Waffle, type WaffleProps, type WaffleSegment } from "./data/Waffle.tsx";
+export { createVirtualWindow, type VirtualHandle, type VirtualWindow, createRowHeight, scrollParent, rowAt, uniformOffsets } from "./foundation/virtual.ts";
 export { Badge, type BadgeProps, type BadgeTone } from "./feedback/Badge.tsx";
 export { Banner, type BannerProps, type BannerTone } from "./feedback/Banner.tsx";
 export { BusyDots, type BusyDotsProps } from "./feedback/BusyDots.tsx";

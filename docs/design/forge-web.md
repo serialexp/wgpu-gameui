@@ -195,13 +195,28 @@ land; move whole phases to Done once everything inside them is checked.
   not to the token sheets). Tooltip and Toast render in place, as upstream's
   do (see "Portals"). Checked under Forge and Overlay, every Tooltip side
   hovered. 84 pending after Feedback.
+- [x] **Phase 3 — Data** (AssetGrid, BarChart, CountBubble, DragList, DropZone,
+  LineChart, ListView, MiniMeter, ScatterPlot, Table, Thumb, Tree, Waffle),
+  built to the "Performance" budget. ListView, Tree, Table, DragList and
+  AssetGrid are virtualised over `foundation/virtual.ts` (prefix-sum row
+  offsets, binary-searched window, 240px overscan, the scroll parent or the
+  window as the view), carry positional ARIA, and take a `VirtualHandle` ref
+  with `scrollToIndex`; ListView's keys move over unmounted rows, and DragList
+  auto-scrolls its scroller near an edge mid-drag. LineChart keeps its
+  per-column reduction and path strings in one memo, so a hover rebuilds no
+  path. BarChart past 300 bars and ScatterPlot past 400 points paint into a
+  canvas in colours resolved from the theme (repainted on a theme switch);
+  BarChart keeps a full and a dimmed layer and repaints only the hovered
+  column, ScatterPlot hovers through a 10px point grid. 42 jsdom tests (row
+  windows by count, keyboard, ARIA, sort, select, Waffle's split, chartKit,
+  the point grid against brute force, BarChart's layer reduction) and 8
+  Chromium tests (scrolling to row 9 000, edge auto-scroll mid-drag, zero
+  path rebuilds over 19 LineChart hovers, element counts and painted pixels
+  for the canvas modes). Checked under Forge and Overlay with every story's
+  hover and the drag. 71 pending after Data.
 
 ### Outstanding
 
-- [ ] **Phase 3 — Data** (AssetGrid, BarChart, CountBubble, DragList, DropZone,
-  LineChart, ListView, MiniMeter, ScatterPlot, Table, Thumb, Tree, Waffle). List
-  virtualisation and chart rendering at scale are designed in this phase (see
-  "Performance").
 - [ ] **Phase 3 — Chrome** (Console, ContextMenu, DockPanel, MenuBar, StatusBar,
   StatusDetail, ToolRail, UndoHistory) and **Windows** (FloatingWindow).
 - [ ] **Phase 3 — Dialogs** (AlertDialog, ConfirmDialog, PromptDialog,
@@ -727,6 +742,20 @@ The DS components are written for specimens. Some of them get real data:
   search on sorted x (a grid for scatter), not by a scan. ScatterPlot and BarChart
   switch to one `<canvas>` layer above a threshold rather than 10 000 SVG nodes.
 - **Theme switch:** one attribute write, no component rerender.
+
+As built in the Data group (headless Chromium, software raster, measured by
+hand, not asserted): at 10 000 rows ListView mounts in 2–13 ms, selects in
+0.3 ms and scrolls to an index in 1–2 ms; Tree mounts in 3–11 ms and collapses
+in about 1 ms; Table and DragList mount in 2–5 ms. At 10 000 points LineChart
+mounts in 6–10 ms and hovers in 0.2 ms; BarChart mounts in 9–13 ms, hovers in
+about 1.3 ms and repaints a legend fade in about 5 ms (100 000 bars: mount
+about 50 ms, fade 6–8 ms); ScatterPlot mounts in 6–10 ms (100 000 points:
+about 46 ms) and hovers in 0.06 ms. Three things the measuring found: canvas
+bars at fractional x rasterise several times slower than bars on whole device
+pixels; a `drawImage` per point is mostly call overhead, so ScatterPlot
+composites its dot sprites into one buffer and writes it with one
+`putImageData`; and per-item helpers (`cx`) must read memos, not recompute
+the frame.
 
 Correctness tests assert countable behaviour, such as mounted rows after a scroll,
 path rebuilds per hover, and effect runs per theme switch. Phase 5 adds browser-mode
