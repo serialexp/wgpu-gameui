@@ -3,8 +3,10 @@
 // Touch list group. "bar": 44pt opaque header that sticks while its rows scroll under it — it must be
 // opaque. "caption": the 28px mono caps header (10px above) used in Settings and sheets. Both take an
 // action slot on the right. Optional fold row at the end ("▸ 4 older").
+//
+// Addition to upstream (docs/design/forge-web.md, Phase 4): the group is labelled by its title.
 
-import { children, type JSX, mergeProps, Show } from "solid-js";
+import { children, createUniqueId, type JSX, mergeProps, Show } from "solid-js";
 import { sx } from "../foundation/sx.ts";
 
 export interface ListSectionFold {
@@ -38,6 +40,7 @@ const MONO_CAPS = { fontFamily: "var(--font-mono)", letterSpacing: "var(--track-
 
 export function ListSection(rawProps: ListSectionProps): JSX.Element {
   const props = mergeProps({ variant: "bar" as const, sticky: true }, rawProps);
+  const titleId = createUniqueId();
   const caption = children(() => props.caption);
   const leading = children(() => props.leading);
   const count = children(() => props.count);
@@ -71,6 +74,7 @@ export function ListSection(rawProps: ListSectionProps): JSX.Element {
           color: "var(--ink-glyph)",
           textShadow: "var(--carve)",
         })}
+        id={titleId}
       >
         {props.title}
       </span>
@@ -113,7 +117,7 @@ export function ListSection(rawProps: ListSectionProps): JSX.Element {
       })}
     >
       {lead()}
-      <span style={sx({ ...MONO_CAPS, fontSize: "11px", color: "var(--ink-caption)", whiteSpace: "nowrap" })}>
+      <span id={titleId} style={sx({ ...MONO_CAPS, fontSize: "11px", color: "var(--ink-caption)", whiteSpace: "nowrap" })}>
         {props.title}
       </span>
       <span
@@ -133,7 +137,7 @@ export function ListSection(rawProps: ListSectionProps): JSX.Element {
     </div>
   );
   return (
-    <div role="group" style={sx({ display: "flex", flexDirection: "column" })}>
+    <div role="group" aria-labelledby={titleId} style={sx({ display: "flex", flexDirection: "column" })}>
       <Show when={props.variant === "bar"} fallback={cap()}>
         {bar()}
       </Show>

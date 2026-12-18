@@ -2,10 +2,15 @@
 //
 // Touch list row. 44pt single-line, 60pt with a subtitle. Rows are flat on the list floor — they
 // darken while pressed, never raise. Leading slot is 22px (Thumb, StatusDot, swatch, glyph); meta is mono.
+//
+// Additions to upstream (docs/design/forge-web.md, Phase 4): `checked` makes the row a switch (the
+// row is the control; draw its Switch with `mark`, so there is one switch role, not two), `pressed`
+// a toggle, `hint` a tooltip, and a keyboard focus ring.
 
 import { children, createSignal, type JSX } from "solid-js";
 import { sx } from "../foundation/sx.ts";
 import { renderGlyph } from "../keys/Icon.tsx";
+import { ringStyle, useFocusRing } from "../layout/focus.ts";
 
 const TRAIL: Record<string, string> = { chevron: "caret-right", check: "check" };
 
@@ -27,6 +32,13 @@ export interface ListRowProps {
   trailing?: "chevron" | "check" | JSX.Element;
   selected?: boolean;
   disabled?: boolean;
+  /** Set, the row is a switch (role="switch", aria-checked): a tap anywhere flips it. Pair it with
+   *  trailing={<Switch on={…} mark />}, which draws the switch without a role of its own. */
+  checked?: boolean;
+  /** Set, the row is a toggle button (aria-pressed). */
+  pressed?: boolean;
+  /** Tooltip, e.g. why a row is disabled. */
+  hint?: string;
   onClick?: () => void;
   /** Override min height in pt. */
   height?: number;
@@ -34,7 +46,9 @@ export interface ListRowProps {
 
 export function ListRow(props: ListRowProps): JSX.Element {
   const [p, setP] = createSignal(false);
+  const [ring, focus] = useFocusRing();
   const live = () => !!props.onClick && !props.disabled;
+  const role = () => (live() ? (props.checked !== undefined ? "switch" : "button") : undefined);
   const subtitle = children(() => props.subtitle);
   const leading = children(() => props.leading);
   const status = children(() => props.status);
@@ -54,10 +68,15 @@ export function ListRow(props: ListRowProps): JSX.Element {
   };
   return (
     <div
-      role={live() ? "button" : undefined}
+      role={role()}
       aria-selected={props.selected || undefined}
       aria-disabled={props.disabled || undefined}
+      aria-checked={role() === "switch" ? !!props.checked : undefined}
+      aria-pressed={live() && props.pressed !== undefined ? props.pressed : undefined}
+      title={props.hint}
       tabIndex={live() ? 0 : undefined}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       onClick={() => live() && props.onClick?.()}
       onKeyDown={(e) => {
         if (live() && (e.key === "Enter" || e.key === " ")) {
@@ -68,22 +87,24 @@ export function ListRow(props: ListRowProps): JSX.Element {
       onPointerDown={() => live() && setP(true)}
       onPointerUp={() => setP(false)}
       onPointerLeave={() => setP(false)}
-      style={sx({
-        minHeight: `${props.height || (subtitle() ? 60 : 44)}px`,
-        display: "flex",
-        alignItems: "center",
-        gap: "12px",
-        padding: "8px 16px",
-        boxSizing: "border-box",
-        cursor: live() ? "pointer" : "default",
-        userSelect: "none",
-        WebkitTapHighlightColor: "transparent",
-        outline: "none",
-        opacity: props.disabled ? 0.45 : 1,
-        background: p() ? "rgba(0,0,0,0.28)" : props.selected ? "rgba(70,194,209,0.07)" : "transparent",
-        borderBottom: "1px solid rgba(0,0,0,0.6)",
-        boxShadow: "0 1px 0 rgba(255,255,255,0.03)",
-      })}
+      style={sx(
+        {
+          minHeight: `${props.height || (subtitle() ? 60 : 44)}px`,
+          display: "flex",
+          alignItems: "center",
+          gap: "12px",
+          padding: "8px 16px",
+          boxSizing: "border-box",
+          cursor: live() ? "pointer" : "default",
+          userSelect: "none",
+          WebkitTapHighlightColor: "transparent",
+          opacity: props.disabled ? 0.45 : 1,
+          background: p() ? "rgba(0,0,0,0.28)" : props.selected ? "rgba(70,194,209,0.07)" : "transparent",
+          borderBottom: "1px solid rgba(0,0,0,0.6)",
+          boxShadow: "0 1px 0 rgba(255,255,255,0.03)",
+        },
+        ringStyle(ring(), "inset"),
+      )}
     >
       {status() !== undefined ? (
         <span style={sx({ width: "10px", flex: "none", display: "flex", justifyContent: "center" })}>{status()}</span>

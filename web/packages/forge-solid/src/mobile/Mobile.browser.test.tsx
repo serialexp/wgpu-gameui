@@ -74,6 +74,39 @@ describe("TouchSheet", () => {
     expect(result.getByRole("dialog").getBoundingClientRect().width).toBe(400);
   });
 
+  test("a change of `view` scrolls the body back to the top; content changes within a view don't", async () => {
+    const [view, setView] = createSignal("project");
+    const [rows, setRows] = createSignal(40);
+    const result = render(() => (
+      <div style={{ position: "relative", width: "800px", height: "400px" }}>
+        <TouchSheet title="t" contained view={view()}>
+          {Array.from({ length: rows() }, (_, i) => (
+            <div style={{ height: "44px" }}>row {i}</div>
+          ))}
+        </TouchSheet>
+      </div>
+    ));
+    cleanup = result.unmount;
+    const body = result.getByRole("dialog").lastElementChild as HTMLElement;
+    body.scrollTop = 500;
+    expect(body.scrollTop).toBe(500);
+    setRows(41);
+    expect(body.scrollTop).toBe(500);
+    setView("browse");
+    expect(body.scrollTop).toBe(0);
+  });
+
+  test("fill: the surface takes the height the scrim leaves", async () => {
+    const result = render(() => (
+      <div style={{ position: "relative", width: "800px", height: "500px" }}>
+        <TouchSheet title="t" contained layout="form" fill />
+      </div>
+    ));
+    cleanup = result.unmount;
+    // 500 less the form card's 72px top and 24px bottom padding.
+    expect(result.getByRole("dialog").getBoundingClientRect().height).toBe(404);
+  });
+
   test("a container just over 600px stays a form card (upstream flipped between layouts here)", async () => {
     const result = render(() => (
       <div style={{ position: "relative", width: "610px", height: "500px" }}>

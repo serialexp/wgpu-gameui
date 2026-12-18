@@ -3,8 +3,15 @@
 // Touch modal sheet: scrim + raised surface headed by an AppBar. "form" is a centred, top-aligned card
 // (tablet); "bottom" rises from the bottom edge with a grabber (phone); "auto" picks by width (≥ 600).
 // Multi-step flows swap title/children and pass onBack — the leading cell becomes ‹ instead of ✕.
+//
+// Additions to upstream (agent-ui's sheet needed them; docs/design/forge-web.md, Phase 4): `view`
+// scrolls the body back to the top on a step change; `fill` lets the surface take the height (a
+// file viewer); the sheet takes focus when it opens; safe insets take a CSS length as well as a
+// number, for env(safe-area-inset-*); the head is one element (grabber + bar, never panned by the
+// browser in the bottom layout), and `ref`, `headRef` and `scrimRef` hand the app the parts a
+// gesture of its own needs (agent-ui pulls the head down to dismiss).
 
-import { createEffect, createMemo, createSignal, type JSX, mergeProps, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, type JSX, mergeProps, on, onCleanup, onMount, Show } from "solid-js";
 import { stopAtSurface } from "../foundation/surface.ts";
 import { sx } from "../foundation/sx.ts";
 import { AppBar, type AppBarAction } from "./AppBar.tsx";
@@ -26,10 +33,32 @@ export interface TouchSheetProps {
   width?: number | string;
   /** Position absolute in the nearest positioned parent instead of fixed to the viewport (specimens, split views). */
   contained?: boolean;
-  safeTop?: number;
-  safeBottom?: number;
+  /** OS status-bar inset: pt, or a CSS length such as "env(safe-area-inset-top, 0px)". */
+  safeTop?: number | string;
+  /** Home-indicator inset under the body: pt, or a CSS length. */
+  safeBottom?: number | string;
+  /** Names the step shown in a multi-step flow: when it changes, the body scrolls back to the top. */
+  view?: unknown;
+  /** The surface takes all the height the scrim leaves — for content that fills it (a file, a frame). */
+  fill?: boolean;
+  /** The surface (role="dialog"), for a gesture the app adds (e.g. swipe-to-dismiss). */
+  ref?: (el: HTMLDivElement) => void;
+  /** The head: the grabber and the AppBar, where a sheet is pulled from. */
+  headRef?: (el: HTMLDivElement) => void;
+  /** The scrim behind the surface. */
+  scrimRef?: (el: HTMLDivElement) => void;
   /** ListSection / ListRow content. Scrolls. */
   children?: JSX.Element;
+}
+
+/** A pt count as px, or a CSS length as it is. */
+function length(v: number | string): string {
+  return typeof v === "number" ? `${v}px` : v;
+}
+
+/** `v` plus `px` pixels: plain arithmetic for a number, calc() for a CSS length. */
+function plus(v: number | string, px: number): string {
+  return typeof v === "number" ? `${v + px}px` : `calc(${length(v)} + ${px}px)`;
 }
 
 /** An observed element's border-box width. */
@@ -43,6 +72,8 @@ type Merged = Required<Pick<TouchSheetProps, "layout" | "width" | "contained" | 
 
 function SheetBody(props: Merged): JSX.Element {
   let el: HTMLDivElement | undefined;
+  let surface: HTMLDivElement | undefined;
+  let body: HTMLDivElement | undefined;
   const [wide, setWide] = createSignal(true);
   // Measure only for layout="auto", re-subscribing when the layout changes (upstream's [layout, open]).
   // Deviation: upstream reads the scrim's contentRect, which leaves out the scrim's padding — and
@@ -57,11 +88,24 @@ function SheetBody(props: Merged): JSX.Element {
   });
   onMount(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key === "Escape") (props.onBack || props.onClose || (() => {}))();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      (props.onBack || props.onClose || (() => {}))();
     };
     window.addEventListener("keydown", k);
     onCleanup(() => window.removeEventListener("keydown", k));
+    // A modal dialog takes focus when it opens, so the keyboard starts inside it.
+    surface?.focus({ preventScroll: true });
   });
+  createEffect(
+    on(
+      () => props.view,
+      () => {
+        if (body) body.scrollTop = 0;
+      },
+      { defer: true },
+    ),
+  );
   const form = () => props.layout === "form" || (props.layout === "auto" && wide());
   const lead = createMemo<AppBarAction>(() =>
     props.onBack
@@ -72,7 +116,10 @@ function SheetBody(props: Merged): JSX.Element {
   const trailing = createMemo(() => props.trailing ?? []);
   return (
     <div
-      ref={el}
+      ref={(e) => {
+        el = e;
+        props.scrimRef?.(e);
+      }}
       onClick={() => props.onClose?.()}
       style={sx({
         position: props.contained ? "absolute" : "fixed",
@@ -82,19 +129,28 @@ function SheetBody(props: Merged): JSX.Element {
         display: "flex",
         justifyContent: "center",
         alignItems: form() ? "flex-start" : "flex-end",
-        padding: form() ? `${props.safeTop + 72}px 16px 24px` : `${props.safeTop + 24}px 0 0`,
+        padding: form() ? `${plus(props.safeTop, 72)} 16px 24px` : `${plus(props.safeTop, 24)} 0 0`,
         boxSizing: "border-box",
       })}
     >
       <div
+        ref={(e) => {
+          surface = e;
+          props.ref?.(e);
+        }}
         role="dialog"
         aria-modal="true"
+        aria-label={typeof props.title === "string" ? props.title : undefined}
+        tabIndex={-1}
         onClick={stopAtSurface}
         style={sx({
           width: form()
             ? `min(100%, ${typeof props.width === "number" ? `${props.width}px` : props.width})`
             : "100%",
+          // Content-box, like upstream's card: the height leaves room for its borders (none at the bottom of a bottom sheet).
+          height: props.fill ? (form() ? "calc(100% - 2px)" : "calc(100% - 1px)") : undefined,
           maxHeight: "100%",
+          outline: "none",
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
@@ -105,36 +161,44 @@ function SheetBody(props: Merged): JSX.Element {
           boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06), 0 24px 60px rgba(0,0,0,0.6)",
         })}
       >
-        {form() ? null : (
-          <div
-            data-grabber=""
-            style={sx({
-              height: "14px",
-              flex: "none",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background: "var(--surface-menubar)",
-            })}
-          >
-            <span
-              style={sx({
-                width: "36px",
-                height: "4px",
-                borderRadius: "2px",
-                background: "rgba(255,255,255,0.22)",
-                boxShadow: "0 1px 0 rgba(0,0,0,0.6)",
-              })}
-            />
-          </div>
-        )}
-        <AppBar title={props.title} subtitle={props.subtitle} leading={leading()} trailing={trailing()} />
         <div
+          ref={(e) => props.headRef?.(e)}
+          data-sheet-head=""
+          style={sx({ flex: "none", touchAction: form() ? undefined : "none" })}
+        >
+          {form() ? null : (
+            <div
+              data-grabber=""
+              style={sx({
+                height: "14px",
+                flex: "none",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: "var(--surface-menubar)",
+              })}
+            >
+              <span
+                style={sx({
+                  width: "36px",
+                  height: "4px",
+                  borderRadius: "2px",
+                  background: "rgba(255,255,255,0.22)",
+                  boxShadow: "0 1px 0 rgba(0,0,0,0.6)",
+                })}
+              />
+            </div>
+          )}
+          <AppBar title={props.title} subtitle={props.subtitle} leading={leading()} trailing={trailing()} />
+        </div>
+        <div
+          ref={body}
           style={sx({
             flex: 1,
             minHeight: 0,
             overflow: "auto",
-            paddingBottom: form() ? "8px" : `${props.safeBottom + 8}px`,
+            overscrollBehavior: "contain",
+            paddingBottom: form() ? "8px" : plus(props.safeBottom, 8),
           })}
         >
           {props.children}
@@ -151,8 +215,8 @@ export function TouchSheet(rawProps: TouchSheetProps): JSX.Element {
       layout: "auto" as const,
       width: 560 as number | string,
       contained: false,
-      safeTop: 0,
-      safeBottom: 0,
+      safeTop: 0 as number | string,
+      safeBottom: 0 as number | string,
     },
     rawProps,
   );

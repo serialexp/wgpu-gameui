@@ -121,4 +121,17 @@ describe("Switch", () => {
     fireEvent.keyDown(sw, { key: " " });
     expect(on()).toBe(false);
   });
+
+  test("mark draws the switch alone: no role, no Tab stop, hidden, still showing on or off", () => {
+    const [on, setOn] = createSignal(false);
+    const { container, queryByRole } = render(() => <Switch on={on()} mark />);
+    expect(queryByRole("switch")).toBeNull();
+    const mark = container.firstElementChild as HTMLElement;
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
+    expect(container.querySelector("[tabindex]")).toBeNull();
+    const track = mark.firstElementChild as HTMLElement;
+    expect(track.style.justifyContent).toBe("flex-start");
+    setOn(true);
+    expect(track.style.justifyContent).toBe("flex-end");
+  });
 });

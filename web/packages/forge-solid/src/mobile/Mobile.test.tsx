@@ -1,6 +1,7 @@
 import { fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
+import { Switch } from "../forms/Switch.tsx";
 import { AppBar } from "./AppBar.tsx";
 import { ChipRail } from "./ChipRail.tsx";
 import { Composer, fmtTokens } from "./Composer.tsx";
@@ -460,5 +461,185 @@ describe("TouchSheet", () => {
     getByRole("button", { name: "Reload" });
     setLayout("form");
     expect(container.querySelector("[data-grabber]")).toBeNull();
+  });
+});
+
+// What agent-ui's sheet, rows and bars needed beyond upstream (docs/design/forge-web.md, Phase 4).
+describe("additions for agent-ui", () => {
+  test("AppBar: a cell that opens something says whether it is open; safeTop takes a CSS length", () => {
+    const [open, setOpen] = createSignal(false);
+    const { getByRole, container } = render(() => (
+      <AppBar
+        title="t"
+        safeTop="env(safe-area-inset-top, 0px)"
+        trailing={[{ id: "m", glyph: "dots-three", label: "More", expanded: open(), held: open() }]}
+      />
+    ));
+    const cell = getByRole("button", { name: "More" });
+    expect(cell.getAttribute("aria-expanded")).toBe("false");
+    setOpen(true);
+    expect(cell.getAttribute("aria-expanded")).toBe("true");
+    const strip = (container.firstElementChild as HTMLElement).firstElementChild as HTMLElement;
+    expect(strip.style.height).toBe("env(safe-area-inset-top, 0px)");
+  });
+
+  test("AppBar: a cell without `expanded` has no aria-expanded", () => {
+    const { getByRole } = render(() => <AppBar title="t" trailing={[{ id: "n", glyph: "plus", label: "New" }]} />);
+    expect(getByRole("button", { name: "New" }).hasAttribute("aria-expanded")).toBe(false);
+  });
+
+  test("TabBar: arrows, Home and End move the focus along the tabs and wrap", () => {
+    const tabs = [
+      { id: "a", label: "A", glyph: "rows" },
+      { id: "b", label: "B", glyph: "folder" },
+      { id: "c", label: "C", glyph: "gauge" },
+    ];
+    const { getByRole } = render(() => <TabBar tabs={tabs} value="a" />);
+    const tab = (name: string) => getByRole("tab", { name });
+    tab("A").focus();
+    fireEvent.keyDown(tab("A"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tab("B"));
+    fireEvent.keyDown(tab("B"), { key: "End" });
+    expect(document.activeElement).toBe(tab("C"));
+    fireEvent.keyDown(tab("C"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tab("A"));
+    fireEvent.keyDown(tab("A"), { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(tab("C"));
+    fireEvent.keyDown(tab("C"), { key: "Home" });
+    expect(document.activeElement).toBe(tab("A"));
+    // Up and Down belong to the rail, not the bar.
+    fireEvent.keyDown(tab("A"), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(tab("A"));
+  });
+
+  test("TabBar: safeBottom takes a CSS length, less the seam above it", () => {
+    const { getByRole } = render(() => (
+      <TabBar tabs={[{ id: "a", label: "A", glyph: "rows" }]} value="a" safeBottom="env(safe-area-inset-bottom, 0px)" />
+    ));
+    const strip = getByRole("tablist").nextElementSibling as HTMLElement;
+    expect(strip.getAttribute("style")).toContain("calc(env(safe-area-inset-bottom, 0px) - 1px)");
+  });
+
+  test("ListRow: `checked` makes a switch row whose drawn Switch has no role of its own", () => {
+    const [on, setOn] = createSignal(false);
+    const { getAllByRole, getByRole } = render(() => (
+      <ListRow
+        title="Steering session"
+        checked={on()}
+        trailing={<Switch on={on()} mark />}
+        onClick={() => setOn(!on())}
+      />
+    ));
+    const row = getByRole("switch", { name: /Steering session/ });
+    expect(getAllByRole("switch")).toHaveLength(1);
+    expect(row.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(row);
+    expect(row.getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(row, { key: " " });
+    expect(row.getAttribute("aria-checked")).toBe("false");
+    const mark = row.querySelector("[data-switch-mark]") as HTMLElement;
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
+    expect(mark.querySelector("[tabindex]")).toBeNull();
+  });
+
+  test("ListRow: `pressed` is a toggle, `hint` a tooltip; a disabled row keeps its hint", () => {
+    const [full, setFull] = createSignal(false);
+    const { getByText, queryByRole } = render(() => (
+      <ListRow title="a session" pressed={false} disabled={full()} hint="At most 8" onClick={() => {}} />
+    ));
+    const row = () => getByText("a session").closest("[title]") as HTMLElement;
+    expect(row().getAttribute("role")).toBe("button");
+    expect(row().getAttribute("aria-pressed")).toBe("false");
+    expect(row().title).toBe("At most 8");
+    setFull(true);
+    expect(queryByRole("button")).toBeNull();
+    expect(row().hasAttribute("aria-pressed")).toBe(false);
+    expect(row().title).toBe("At most 8");
+  });
+
+  test("ListSection: the group is labelled by its title, in both variants", () => {
+    const { getByRole } = render(() => (
+      <>
+        <ListSection title="Mode" variant="caption">
+          <ListRow title="row" />
+        </ListSection>
+        <ListSection title="gothab">
+          <ListRow title="row" />
+        </ListSection>
+      </>
+    ));
+    getByRole("group", { name: "Mode" });
+    getByRole("group", { name: "gothab" });
+  });
+
+  test("TouchSheet: takes focus on open, is labelled by a string title, and hands out its parts", () => {
+    const parts: Record<string, HTMLElement> = {};
+    const { getByRole } = render(() => (
+      <TouchSheet
+        title="New conversation"
+        layout="bottom"
+        ref={(e) => {
+          parts.surface = e;
+        }}
+        headRef={(e) => {
+          parts.head = e;
+        }}
+        scrimRef={(e) => {
+          parts.scrim = e;
+        }}
+      >
+        <span>body</span>
+      </TouchSheet>
+    ));
+    const dialog = getByRole("dialog", { name: "New conversation" });
+    expect(document.activeElement).toBe(dialog);
+    expect(parts.surface).toBe(dialog);
+    expect(parts.scrim).toBe(dialog.parentElement);
+    expect(parts.head.querySelector("[data-grabber]")).not.toBeNull();
+    expect(parts.head.contains(getByRole("button", { name: "Close" }))).toBe(true);
+    // The bottom sheet's head is pulled, never panned by the browser.
+    expect(parts.head.style.touchAction).toBe("none");
+  });
+
+  test("TouchSheet: Escape is consumed; fill takes the height; CSS-length insets go into calc()", () => {
+    const { getByRole } = render(() => (
+      <TouchSheet
+        title="t"
+        layout="bottom"
+        fill
+        safeTop="env(safe-area-inset-top, 0px)"
+        safeBottom="env(safe-area-inset-bottom, 0px)"
+        onClose={() => {}}
+      >
+        <span>body</span>
+      </TouchSheet>
+    ));
+    const event = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    const dialog = getByRole("dialog");
+    expect(dialog.style.height).toBe("calc(100% - 1px)");
+    expect((dialog.parentElement as HTMLElement).getAttribute("style")).toContain(
+      "calc(env(safe-area-inset-top, 0px) + 24px)",
+    );
+    expect((dialog.lastElementChild as HTMLElement).getAttribute("style")).toContain(
+      "calc(env(safe-area-inset-bottom, 0px) + 8px)",
+    );
+  });
+});
+describe("kept in place", () => {
+  test("TabBar: a tab list rebuilt with a new badge keeps its keys (and their focus)", () => {
+    const [waiting, setWaiting] = createSignal(0);
+    const tabs = () => [
+      { id: "s", label: "Sessions", glyph: "rows", badge: waiting() || undefined },
+      { id: "u", label: "Usage", glyph: "gauge" },
+    ];
+    const { getByRole, getByText } = render(() => <TabBar tabs={tabs()} value="s" />);
+    const tab = getByRole("tab", { name: "Sessions" });
+    tab.focus();
+    setWaiting(3);
+    expect(getByRole("tab", { name: "Sessions" })).toBe(tab);
+    expect(document.activeElement).toBe(tab);
+    getByText("3");
   });
 });
