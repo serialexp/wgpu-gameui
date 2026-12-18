@@ -1,0 +1,12 @@
+[package]
+name = "gameui-theme-css"
+version.workspace = true
+edition.workspace = true
+description = "Writes wgpu-gameui themes (Forge, Overlay, presets) as CSS custom properties for the web Forge package"
+license.workspace = true
+repository.workspace = true
+# A build tool for this repository's web package, not a library others use.
+publish = false
+
+[dependencies]
+wgpu-gameui = { path = "../core", default-features = false, features = ["preset"] }

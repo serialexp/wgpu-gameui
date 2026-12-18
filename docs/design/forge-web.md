@@ -30,16 +30,18 @@ land; move whole phases to Done once everything inside them is checked.
 - [x] **Phase 1 — Pure seed helpers.** `ThemeSeeds::{scale_density, scale_text,
   scale_radius, seed_family, seed_color}` in `preset.rs`; `ThemeSeeds::apply` is
   built on them, and the existing preset tests pass unchanged.
+- [x] **Phase 1 — CSS value rewriter.** `gameui_theme_css::value::Value` parses a
+  custom-property value into verbatim text plus its colour literals (hex, `rgb()`/
+  `rgba()` comma and space forms, `oklch()` with alpha and `var(--hue-*)` hue) and
+  px lengths, wherever they sit (gradients, shadow lists, `color-mix()`). Its
+  `map_colors`/`map_lengths` rewrite them, and printing keeps every unchanged part
+  as the source wrote it. Unit tests cover each syntax.
 
 ### Outstanding
 
 - [ ] **Phase 1 — Token map.** Every custom property in the effective upstream CSS
   has a typed disposition in `token-map.toml` (see "Token map"). A test fails on a
   token without one.
-- [ ] **Phase 1 — CSS value rewriter.** It tokenises custom-property values (colour
-  functions in every syntax the DS uses, gradients, shadow lists, shorthands,
-  `var(--hue-*)` inside colour functions), rewrites the parts the disposition names,
-  and prints the value back. It has unit tests per syntax.
 - [ ] **Phase 1 — Parity test.** For Forge and Overlay, every mapped token
   matches the DS value (±2/255, ±0.01 α). Today's known drift lives in an allowlist
   that only shrinks.
