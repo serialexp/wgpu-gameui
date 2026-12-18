@@ -9,10 +9,23 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   in `forge/upstream/` at 1797569150-6948, `forge/manifest.json` with 131
   components, the Rust gallery on the manifest writing `coverage.json`: 98 of
   131 covered).
-- Next: Phase 1, the token map and `crates/theme-css` (`gameui-theme-css`).
-- Web tooling: `cd web && pnpm install && pnpm test`. node/pnpm are at
+- Done: Phase 1 (`5d5cc75`..`9e724e9`): `crates/theme-css` with the token map
+  (all 438 tokens), the Rust-vs-DS parity test with a 10-entry shrink-only
+  allowlist, `gameui-theme-css` (themes and presets as CSS), the layered
+  static sheets, and the browser cascade fixture. One Rust fix came out of
+  it: Overlay's keycap (`4cdc9e9`).
+- Regenerate the package's CSS with
+  `cargo run -p gameui-theme-css -- --write-builtins`; staleness tests fail
+  otherwise.
+- Next: Phase 2, starting with the package scaffold (`packages/forge-solid`
+  package.json, exports, the theme store with `ThemeRoot` and its portal test).
+- Web tooling: `cd web && pnpm install && pnpm test` (a `node` project and a
+  `browser` project on Playwright Chromium 1259, installed with
+  `pnpm exec playwright install chromium`). node/pnpm are at
   `~/.local/share/node-v24.22.3/bin` and `~/.local/share/pnpm` (not on every
   agent's PATH).
+- The parity allowlist's 10 entries are Rust-vs-DS drift for Bart to rule on
+  some time (design doc, Parity item); nothing blocks on them.
 - `crates/lua/src/*` changes in the tree are another agent's, not this task's.
 
 ---
