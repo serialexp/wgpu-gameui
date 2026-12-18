@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 (2026-12-18)
+
+### Features
+
+- thin line rows on a rail, and a chip on headers
+- run a family's rail through the lines between its items
+- add an aligned horizontal_gradient quad
+- analytic arcs (sdf-lines Phase 4)
+
+### Build
+
+- move to Rust 1.99.1
+
 ## 0.8.1 (2026-12-11)
 
 ### Tests
