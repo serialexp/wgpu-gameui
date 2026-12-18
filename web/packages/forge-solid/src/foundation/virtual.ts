@@ -145,12 +145,17 @@ export function createVirtualWindow(opts: {
 /**
  * A row height read from the rows themselves: the DS's fixed rows are CSS lengths
  * (`--h-list-row`, `--h-drag-row`) that density changes, and Table's rows are as tall as their
- * text. Watches `el` and re-reads the first `[data-vrow]` row; `fallback` until one has layout.
+ * text. Watches `el` and re-reads the first `[data-vrow]` row (or the first match of `selector`, for
+ * a second kind of row such as CommandPalette's group headers); `fallback` until one has layout.
  */
-export function createRowHeight(el: () => HTMLElement | undefined, fallback: number): Accessor<number> {
+export function createRowHeight(
+  el: () => HTMLElement | undefined,
+  fallback: number,
+  selector = "[data-vrow]",
+): Accessor<number> {
   const [h, setH] = createSignal(fallback);
   const read = () => {
-    const row = el()?.querySelector("[data-vrow]");
+    const row = el()?.querySelector(selector);
     const hh = row ? row.getBoundingClientRect().height : 0;
     if (hh > 0 && Math.abs(hh - h()) > 0.01) setH(hh);
   };

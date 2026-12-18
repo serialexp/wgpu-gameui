@@ -183,6 +183,52 @@ export { TextField, type TextFieldProps } from "./forms/TextField.tsx";
 export { useDrag } from "./forms/useDrag.ts";
 export { VectorField, type VectorFieldProps } from "./forms/VectorField.tsx";
 export { FIELD_H, keepControlled, type WellOptions, wellStyle } from "./forms/wellStyle.ts";
+export { ColorPicker, type ColorPickerProps, type Hsv, hsvHex } from "./editors/ColorPicker.tsx";
+export { FileField, type FileFieldProps } from "./inspector/FileField.tsx";
+export { Inspector, type InspectorProps } from "./inspector/Inspector.tsx";
+export { PropertyGroup, type PropertyGroupProps } from "./inspector/PropertyGroup.tsx";
+export { PropertyRow, type PropertyRowProps } from "./inspector/PropertyRow.tsx";
+export {
+  CommandPalette,
+  type CommandPaletteProps,
+  type PaletteCommand,
+  paletteMatch,
+} from "./palette/CommandPalette.tsx";
+export { type HotkeyGroup, type HotkeyItem, HotkeySheet, type HotkeySheetProps } from "./palette/HotkeySheet.tsx";
+export {
+  SettingField,
+  type SettingFieldProps,
+  SettingList,
+  type SettingListItem,
+  type SettingListProps,
+  SettingSection,
+  type SettingSectionProps,
+  SettingStatus,
+  type SettingStatusProps,
+} from "./settings/SettingList.tsx";
+export {
+  browseOpts,
+  pathSegs,
+  renderControl,
+  type Setting,
+  type SettingFsOptions,
+  SettingRow,
+  type SettingRowProps,
+  SettingsHost,
+  type SettingsHostValue,
+  type SettingType,
+  segsPath,
+} from "./settings/SettingRow.tsx";
+export {
+  type SettingsPage,
+  type SettingsPageContext,
+  SettingsPanel,
+  type SettingsPanelProps,
+  type SettingsSection,
+  type SettingsTab,
+} from "./settings/SettingsPanel.tsx";
+export { DockSection, type DockSectionProps } from "./sidebar/DockSection.tsx";
+export { DockStack, type DockStackProps } from "./sidebar/DockStack.tsx";
 export { Breadcrumb, type BreadcrumbProps } from "./layout/Breadcrumb.tsx";
 export { type DocumentTab, DocumentTabs, type DocumentTabsProps } from "./layout/DocumentTabs.tsx";
 export { type FocusRingHandlers, isActivate, type RingFit, ringStyle, useFocusRing } from "./layout/focus.ts";

@@ -16,7 +16,8 @@ export type DockTab =
   | string
   | {
       id: string;
-      label: string;
+      /** Text, or an element (SettingsPanel adds a changed dot after the label). */
+      label: JSX.Element;
       /** How many items the tab holds — small mono figure after the label. */
       count?: number | string;
     };

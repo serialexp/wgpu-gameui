@@ -162,6 +162,41 @@ the source says why. The list:
   content), so in a row narrower than its chips each one squeezed to 44px
   with its label spilling over the next; a `ChipRail` showed it at phone
   width.
+- **`settings/SettingRow`: `renderControl(s, value, set, fsOpts)` takes
+  `value` as an accessor.** React re-renders the control with each value;
+  Solid would rebuild it and a text setting would lose focus on every
+  keystroke. The control is built once per setting and reads the accessor.
+- **`settings/SettingList` keys rows by `id`** and calls `renderRow` /
+  `renderEditor` once per entry (again only when its index changes), with a
+  live view of the item: a property read on it tracks the current item with
+  that id. Apps replace an item per keystroke; React edits the editor in
+  place, and Solid would otherwise remount it and drop the field's focus.
+- **`settings/SettingsPanel`: a custom page's `content` runs once each time
+  the page is shown**, not per render; its context has live getters
+  (`values`, `query`, `onChange`) to read reactively. Search results are
+  keyed by tab/page and rows by their setting, so typing into a result row or
+  narrowing the query keeps the rows that stay.
+- **`sidebar/DockStack` and `DockSection`: sections register through
+  `DockStackContext`** instead of being cloned with `collapsed`, `first` and
+  `onToggle` (Solid components can't be cloned). Inside a stack a section
+  renders its own flex wrapper (by weight) and keeps its weight and collapsed
+  state there; the stack orders the registered wrappers and puts a Splitter
+  between each growing pair. Outside a stack a section renders as upstream,
+  driven by its own props.
+- **`palette/CommandPalette`: the list is windowed**, headers and commands
+  flattened into one row list (header height measured from a mounted header,
+  rows `--h-menu-row`); every header has upstream's first-header padding and
+  the later ones a 4px top margin, which looks like upstream's 9px. Options
+  carry `aria-setsize`/`-posinset` over the commands (headers excluded). Keys
+  scroll the active row in with `scrollToIndex`, and moving onto a group's
+  first item also reveals its header (upstream scrolls 22px above any row).
+  Hovering doesn't scroll.
+- **`palette/HotkeySheet` is bounded, not windowed**: every row is mounted in
+  CSS columns, which a windowed list can't flow into; the budget is 2 000
+  rows. Filtering toggles each row's and group's visibility rather than
+  rebuilding them (not a behaviour change).
+- **`chrome/DockPanel`: a `DockTab`'s `label` is any element**, not only a
+  string, so SettingsPanel's tabs can carry the dirty dot.
 
 ## Additions
 
@@ -199,6 +234,10 @@ Exports upstream doesn't have, each small and used by the ports:
   `GRID_ALL`.
 - From the Mobile group: `fmtTokens` (Composer's context meter numbers,
   `118k`), `quotaHeat(used, pace)` (QuotaRow's warn and danger rule).
+- From the Inspector, Settings, Sidebar and Palette groups: `paletteMatch`
+  (CommandPalette's matcher), `hsvHex` and `Hsv` (ColorPicker's maths);
+  `createRowHeight` takes an optional row selector (CommandPalette measures
+  its headers with `[data-vhead]`).
 - `data-*` hooks for tests and tools: `data-vrow` (a virtualised row),
   `data-lv-scroll` (ListView's scroller), `data-bar`, `data-chart-hit`,
   `data-chart-canvas`, `data-point`, `data-drag-slot`, `data-uh` (an
@@ -206,7 +245,10 @@ Exports upstream doesn't have, each small and used by the ports:
   `data-resize-grip` (FloatingWindow's corner), `data-fd-rows` and
   `data-fd-cell` (FileDialog's listing and a cell's index in it),
   `data-context-fill` (Composer's meter fill), `data-grabber`
-  (TouchSheet's bottom-layout grabber).
+  (TouchSheet's bottom-layout grabber), `data-cp-sv` and `data-cp-hue`
+  (ColorPicker's knobs), `data-dock-entry` and `data-dock-section-header`,
+  `data-vhead` (a CommandPalette header), `data-hotkey-row` and
+  `data-hotkey-group`.
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
   `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,

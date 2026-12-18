@@ -19,7 +19,8 @@ still open.
 
 The web ports (`web/packages/forge-solid`, `docs/design/forge-web.md`) follow
 the Forge DS JSX, including where it has no keyboard or ARIA path. Found
-porting Forms, Layout, Feedback, Data, Chrome, Windows, Dialogs and Mobile; fixing them means a DS change and a
+porting Forms, Layout, Feedback, Data, Chrome, Windows, Dialogs, Mobile,
+Inspector, Settings, Sidebar and Palette; fixing them means a DS change and a
 snapshot refresh, or a port deviation, which is Bart's call.
 
 - [ ] **Dropdown's trigger can't be reached or opened from the keyboard**: a
@@ -94,6 +95,17 @@ snapshot refresh, or a port deviation, which is Bart's call.
 - [ ] **Overlay's translucent `--surface-app` shows through stacked mobile
       panes**: SplitView's pushed detail and ListSection's sticky bars rely
       on it being opaque, so under Overlay the list shows through them.
+- [ ] **ColorPicker's plane and hue strip are pointer-only**: no focus, no
+      arrow keys, no `slider` role (the hex field is the keyboard path).
+- [ ] **PropertyRow's scrub label and PropertyGroup's header are
+      mouse-only** (the field and its step keys are focusable).
+- [ ] **FileField's well opens the browser on click only**; its clear and
+      browse Keys are focusable.
+- [ ] **DockSection's header is mouse-only**: no `tabIndex`, no
+      `aria-expanded`, so a section can't be collapsed from the keyboard.
+- [ ] **HotkeySheet's rows are mouse-only** (a click edits that binding),
+      and neither it nor CommandPalette traps focus: Tab leaves for the page
+      behind.
 - [ ] **Callback props read in handlers leak with an inline ternary over
       reads** (README, "A prop a handler reads…"): the package's own code
       hoists them, but an app writing `onBack={a() ? props.x : props.y}`
@@ -103,6 +115,20 @@ snapshot refresh, or a port deviation, which is Bart's call.
 - [ ] **The gallery scrolls sideways at phone width**: desktop stories
       (Console, StatusBar, the charts, the dialogs, the tab strips, Splitter,
       FloatingWindow) are wider than 390px. The mobile stories fit.
+
+## Forge web: SettingsPanel's broad search at 2 000 settings (2026-12-18)
+
+- [ ] **A search matching every setting takes about 430 ms** at 2 000
+      settings (5 tabs × 8 pages × 5 sections × 10; dev build, headless
+      Chromium): every result row is mounted, with its control. Narrowing,
+      400-row results, typing and clearing are 3–76 ms (design doc,
+      "Performance"). Bart's call between: (a) windowing the results over
+      variable-height rows (sections, descriptions, the row heights differ);
+      (b) `content-visibility: auto` with an intrinsic size, which saves
+      layout and paint but not building the rows; (c) mounting the results
+      in chunks over a few frames; (d) capping the shown results with a
+      "refine your search" line. A 400-row result, nearer a real
+      schema's size, mounts in 54 ms.
 
 ## Ignored GPU tests failing on macOS (2026-12-11)
 

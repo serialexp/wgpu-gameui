@@ -301,12 +301,30 @@ land; move whole phases to Done once everything inside them is checked.
   `min-width: var(--hit-min)` lets a chip in a too-narrow flex row squeeze
   to 44px with its pill over the next; ChipRail at phone width showed it.
 
+- [x] **Phase 3 — Inspector, Settings, Sidebar, Palette** (FileField,
+  Inspector, PropertyGroup, PropertyRow; SettingField, SettingList,
+  SettingRow, SettingSection, SettingStatus, SettingsPanel; DockSection,
+  DockStack; CommandPalette, HotkeySheet), plus ColorPicker from Editors,
+  which SettingRow's colour control needs. Solid can't do three things
+  upstream leans on React for, each a README deviation: re-rendering a
+  control per value (`renderControl` takes an accessor, so a text setting
+  keeps focus), reconciling a replaced item in place (SettingList's live
+  item), and cloning children (DockStack's sections register through
+  context). CommandPalette is windowed over its headers and commands;
+  HotkeySheet keeps every row mounted in CSS columns to a 2 000-row budget;
+  SettingsPanel mounts its search results (the open question in
+  `TODO.md`). 62 jsdom tests (Inspector 12, Settings 29, Sidebar 6, Palette
+  15: each component's roles, keys and callbacks)
+  and 5 Chromium tests (DockStack's splitter drag, ColorPicker's plane and
+  hue drags, CommandPalette's 10 000-command keyboard walk keeping the
+  active row and its header in view with under 60 rows mounted). Checked
+  under Forge and Overlay: settings search, the palette's filter, Escape
+  clearing then closing and reopening, HotkeySheet's filter and held Ctrl,
+  a DockSection collapsing. 31 pending after these groups.
+
 ### Outstanding
 
-- [ ] **Phase 3 — Inspector, Settings, Sidebar, Palette** (FileField, Inspector,
-  PropertyGroup, PropertyRow; SettingField, SettingList, SettingRow, SettingSection,
-  SettingStatus, SettingsPanel; DockSection, DockStack; CommandPalette, HotkeySheet).
-- [ ] **Phase 3 — Editors, Media, Code** (ColorPicker, CurveEditor, GradientRamp;
+- [ ] **Phase 3 — Editors, Media, Code** (CurveEditor, GradientRamp;
   AudioPlayer, PlayButton, Scrubber, VideoPlayer; CodeView, CodeEditor).
 - [ ] **Phase 3 — Viewport, HUD, Cursor** (the viewport/ files, StatBar, ItemSlot,
   WorldMarker, HoverRef, Cursor).
@@ -845,6 +863,15 @@ and re-sorts in about 24 ms. ProgressDialog opens a 10 000-line log in about
 90 ms and takes 100 appended lines in 21 ms in all; appending to the one
 `<pre>` text took 3.2 s for the same 100 lines, because each append re-laid
 out the whole log, which is why each growth is a block of its own.
+
+As built in the Settings and Palette groups (dev build, same conditions):
+CommandPalette over 10 000 commands keeps under 80 rows mounted. HotkeySheet
+mounts 2 000 rows in about 140 ms and filters in 38–95 ms. SettingsPanel at
+2 000 settings (5 tabs × 8 pages × 5 sections × 10) mounts every match of a
+broad search in about 430 ms (widening back to all of them: 340 ms);
+narrowing takes 76 ms, a 400-row result 54 ms, typing into a result row 3 ms
+and clearing the search 61 ms. The broad search is over budget and open
+(`TODO.md`).
 
 Correctness tests assert countable behaviour, such as mounted rows after a scroll,
 path rebuilds per hover, and effect runs per theme switch. Phase 5 adds browser-mode

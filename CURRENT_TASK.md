@@ -32,16 +32,17 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   the scale budget; design doc "Performance" has the measured numbers),
   Chrome (all 9; Console, UndoHistory and DockPanel's rows virtualised),
   Windows (FloatingWindow), Dialogs (all 5; FileDialog's listing
-  virtualised, ProgressDialog's log appends) and Mobile (all 11) are ported
-  too: web 85/131, 46 pending. Presses inside surfaces now reach the
+  virtualised, ProgressDialog's log appends), Mobile (all 11), and
+  Inspector (4), Settings (6), Sidebar (2) and Palette (2) with
+  ColorPicker are ported too: web 100/131, 31 pending. SettingsPanel's
+  broad search at 2 000 settings (~430 ms) waits on Bart's pick in
+  `TODO.md`. Presses inside surfaces now reach the
   controls inside (`stopAtSurface` from delegated handlers; never stop a
   surface with a native `on:` listener, package README). A prop a handler
   reads is never an inline ternary over reads (README; it leaks a memo per
   event).
-  Next: Inspector, Settings, Sidebar, Palette (FileField, Inspector,
-  PropertyGroup, PropertyRow; SettingField, SettingList, SettingRow,
-  SettingSection, SettingStatus, SettingsPanel; DockSection, DockStack;
-  CommandPalette, HotkeySheet). Each port: the
+  Next: Editors, Media, Code (CurveEditor, GradientRamp; AudioPlayer,
+  PlayButton, Scrubber, VideoPlayer; CodeView, CodeEditor). Each port: the
   `.tsx` beside its upstream path, its export in `src/index.ts`, a story
   under `web/gallery/src/stories/<category>/`, jsdom tests of its
   keyboard/ARIA contract, its id out of `web/pending.json`, a look in
