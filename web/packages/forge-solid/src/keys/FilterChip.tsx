@@ -37,6 +37,10 @@ export function FilterChip(props: FilterChipProps): JSX.Element {
         justifyContent: "center",
         minHeight: "var(--hit-min)",
         minWidth: "var(--hit-min)",
+        // Deviation: upstream lets the chip shrink. Its minWidth replaces a flex item's automatic
+        // min-width (its content), so in a row narrower than its chips (a ChipRail) each one
+        // squeezed to --hit-min with its nowrap label spilling over the next chip.
+        flexShrink: 0,
         outline: "none",
       })}
     >

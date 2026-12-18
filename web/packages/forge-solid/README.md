@@ -126,6 +126,12 @@ the source says why. The list:
   read through memos, since an inline `steps={…map()}` is a new array per
   read and the step lookups compare by identity.
 
+- **`keys/FilterChip`: never shrinks** (`flex-shrink: 0`). Upstream's
+  `min-width: var(--hit-min)` replaces a flex item's automatic minimum (its
+  content), so in a row narrower than its chips each one squeezed to 44px
+  with its label spilling over the next; a `ChipRail` showed it at phone
+  width.
+
 ## Additions
 
 Exports upstream doesn't have, each small and used by the ports:
