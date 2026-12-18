@@ -258,7 +258,7 @@ mod tests {
             let on_disk = std::fs::read_to_string(path).unwrap_or_default();
             assert!(
                 *css == on_disk,
-                "{} is stale: run `cargo run -p gameui-theme-css -- --write-builtins`",
+                "{} is stale: run `cargo run -p gameui-theme-css -- --write-checked-in`",
                 path.display()
             );
         }

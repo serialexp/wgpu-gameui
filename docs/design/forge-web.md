@@ -55,12 +55,12 @@ land; move whole phases to Done once everything inside them is checked.
   `kbd_face_*` and `kbd_ink` itself.
 - [x] **Phase 1 — `gameui-theme-css`.** `crates/theme-css` is also a binary:
   `gameui-theme-css forge|overlay`, `gameui-theme-css <preset.toml> --name <slug>`
-  (CSS to stdout), and `--write-builtins`, which writes
-  `web/packages/forge-solid/themes/{forge,overlay}.css`. A test fails when the
+  (CSS to stdout), and `--write-checked-in` (first `--write-builtins`), which
+  writes `web/packages/forge-solid/themes/{forge,overlay}.css`. A test fails when the
   checked-in files are stale. Only `rust`, `family` and `length` tokens are
   written (`preserve` too, as the DS value); `derived` and `static` stay with the
   hand sheets. A preset's font goes in front of the DS stack.
-- [x] **Phase 1 — Static sheets.** `--write-builtins` also writes
+- [x] **Phase 1 — Static sheets.** `--write-checked-in` also writes
   `styles/tokens.css` and `styles/base.css` from the hand sheets: generated
   tokens stripped per scope, Overlay's rules on `[data-theme-base="overlay"]`,
   every sheet in a cascade layer, and a `pointer: coarse` rule for `auto`

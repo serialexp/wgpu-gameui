@@ -15,7 +15,7 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   static sheets, and the browser cascade fixture. One Rust fix came out of
   it: Overlay's keycap (`4cdc9e9`).
 - Regenerate the package's CSS with
-  `cargo run -p gameui-theme-css -- --write-builtins`; staleness tests fail
+  `cargo run -p gameui-theme-css -- --write-checked-in`; staleness tests fail
   otherwise.
 - Phase 2: the package scaffold and theme store (`9f8bb3f`) and Foundations
   (`8cb85e3`..`c729767`: `sx`, focus ring, placement, `useDrag`, fonts,

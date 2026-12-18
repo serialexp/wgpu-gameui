@@ -57,6 +57,60 @@ pub fn builtin_dir() -> PathBuf {
     package_dir().join("themes")
 }
 
+/// The repository's theme presets (`presets/*.toml`), which the web gallery
+/// offers beside Forge and Overlay.
+pub fn presets_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../presets")
+}
+
+/// Where the web gallery keeps the generated sheets of those presets.
+pub fn gallery_themes_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/gallery/src/themes")
+}
+
+/// Every repository preset's sheet for the web gallery, `(path, css)` in
+/// file order. Each binds `[data-theme="<file stem>"]` and is written as
+/// `<file stem>.css`.
+pub fn gallery_presets(
+    map: &TokenMap,
+    upstream: &Upstream,
+) -> Result<Vec<(PathBuf, String)>, GenerateError> {
+    let dir = presets_dir();
+    let entries = std::fs::read_dir(&dir).map_err(|e| error(format!("{}: {e}", dir.display())))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry
+            .map_err(|e| error(format!("{}: {e}", dir.display())))?
+            .path();
+        if path.extension().is_some_and(|ext| ext == "toml") {
+            files.push(path);
+        }
+    }
+    files.sort();
+    let mut sheets = Vec::with_capacity(files.len());
+    for path in files {
+        let slug = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .ok_or_else(|| error(format!("{}: no file name", path.display())))?
+            .to_owned();
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| error(format!("{}: {e}", path.display())))?;
+        let preset =
+            ThemePreset::from_toml(&text).map_err(|e| error(format!("{}: {e}", path.display())))?;
+        let css = generate(
+            map,
+            upstream,
+            &ThemeInput::Preset {
+                slug: slug.clone(),
+                preset: Box::new(preset),
+            },
+        )?;
+        sheets.push((gallery_themes_dir().join(format!("{slug}.css")), css));
+    }
+    Ok(sheets)
+}
+
 /// Whether `slug` can name a preset theme: lowercase letters, digits and
 /// hyphens, starting with a letter, and not a built-in theme's name.
 pub fn valid_slug(slug: &str) -> bool {
@@ -274,10 +328,40 @@ mod tests {
             let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
             assert!(
                 css == on_disk,
-                "{} is stale: run `cargo run -p gameui-theme-css -- --write-builtins`",
+                "{} is stale: run `cargo run -p gameui-theme-css -- --write-checked-in`",
                 path.display()
             );
         }
+    }
+
+    #[test]
+    fn the_gallery_preset_themes_are_current() {
+        let (map, upstream) = repository();
+        let sheets = gallery_presets(&map, &upstream).unwrap();
+        assert!(
+            !sheets.is_empty(),
+            "presets/ holds at least aldermoor-hearth"
+        );
+        for (path, css) in &sheets {
+            let on_disk = std::fs::read_to_string(path).unwrap_or_default();
+            assert!(
+                *css == on_disk,
+                "{} is stale: run `cargo run -p gameui-theme-css -- --write-checked-in`",
+                path.display()
+            );
+        }
+        // No sheet outlives its preset.
+        let mut expected: Vec<_> = sheets.iter().map(|(path, _)| path.clone()).collect();
+        expected.sort();
+        let mut found: Vec<_> = std::fs::read_dir(gallery_themes_dir())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        found.sort();
+        assert_eq!(
+            found, expected,
+            "web/gallery/src/themes/ holds a sheet per preset, no more"
+        );
     }
 
     #[test]
