@@ -18,3 +18,10 @@ export {
   usePopupMount,
 } from "./foundation/theme.tsx";
 export { hyphenate, type SxStyle, type SxValue, sx } from "./foundation/sx.ts";
+export { useDrag } from "./forms/useDrag.ts";
+export { type FocusRingHandlers, isActivate, type RingFit, ringStyle, useFocusRing } from "./layout/focus.ts";
+export {
+  type PlacementOptions,
+  type PlacementSide,
+  useSheetPlacement,
+} from "./layout/placement.ts";
