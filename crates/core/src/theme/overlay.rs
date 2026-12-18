@@ -263,6 +263,9 @@ impl Theme {
         t.accent_glyph = accent.glyph;
         t.accent_ring = accent.ring;
         t.accent_glow = accent.glow;
+        // `--accent-sweep` sits a little above the accent, as `--accent-tick`
+        // does.
+        t.accent_sweep = accent.tick;
 
         // Semantic colours: Forge's hues, the design's lightness and chroma.
         let danger = oklch(0.7, 0.17, HUE_DANGER, 1.0);
@@ -282,6 +285,7 @@ impl Theme {
         t.warning = warn;
         t.warn_meta = warn;
         t.warn_rule = warn;
+        t.danger_rule = danger_top;
         t.success = ok;
         t.status_ok = ok;
 

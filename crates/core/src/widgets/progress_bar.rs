@@ -70,7 +70,13 @@ pub struct ProgressBar {
     /// `Some(step)` draws Forge's indeterminate sweep at that step of its
     /// clock instead of a fill (see [`ProgressBar::indeterminate`]).
     pub sweep: Option<u64>,
+    /// Forge `ProgressBar slim`: no track at all, only the fill or the sweep,
+    /// for a 2 px bar laid along an edge (see [`ProgressBar::slim`]).
+    pub slim: bool,
 }
+
+/// The height Forge gives a slim bar.
+pub const SLIM_HEIGHT: f32 = 2.0;
 
 /// How often an indeterminate bar's sweep moves (Forge steps it from a
 /// 120 ms clock rather than animating it every frame).
@@ -106,7 +112,17 @@ impl ProgressBar {
             show_text: false,
             fill: ProgressFill::default(),
             sweep: None,
+            slim: false,
         }
+    }
+
+    /// Forge's slim bar: drawn with no trough, border or shadow, only the
+    /// fill or the indeterminate sweep, at full opacity. Meant for a
+    /// [`SLIM_HEIGHT`] strip along a header's or panel's edge, where it says
+    /// something is busy without taking room.
+    pub fn slim(mut self) -> Self {
+        self.slim = true;
+        self
     }
 
     /// An indeterminate bar (Forge `ProgressBar indeterminate`): a 34% wide
@@ -150,31 +166,36 @@ impl ProgressBar {
     pub fn draw(&self, rect: Rect, list: &mut DrawList, style: &StyleResolver) {
         list.push_debug_scope_rect("ProgressBar", rect);
         let border_radius = style.scalar(StyleKey::BorderRadius).min(rect.height * 0.5);
-        // Track: the sunken well (dark trough + inset shadow + under line).
         let track = Rect::new(rect.x, rect.y, rect.width, rect.height);
-        list.chrome_rect(
-            track,
-            border_radius,
-            1.0,
-            style.color(StyleKey::ProgressBackground),
-            [0.0, 0.0, 0.0, 0.6],
-        );
-        draw_inset_shadow(
-            list,
-            style,
-            track,
-            style.scalar(StyleKey::InnerShadowDepth),
-            1.0,
-        );
+        if !self.slim {
+            // Track: the sunken well (dark trough + inset shadow + under line).
+            list.chrome_rect(
+                track,
+                border_radius,
+                1.0,
+                style.color(StyleKey::ProgressBackground),
+                [0.0, 0.0, 0.0, 0.6],
+            );
+            draw_inset_shadow(
+                list,
+                style,
+                track,
+                style.scalar(StyleKey::InnerShadowDepth),
+                1.0,
+            );
+        }
+        // A slim bar has no border to keep clear of.
+        let inner = if self.slim { track } else { track.inset(1.0) };
 
         if let Some(step) = self.sweep {
             // `linear-gradient(90deg, transparent, --accent-sweep,
-            // transparent)` at 0.85 opacity, clipped by the track. The
-            // sweep is the accent face's lit top.
-            let inner = track.inset(1.0);
+            // transparent)`, clipped by the track: at 0.85 opacity in a
+            // track, at full opacity when slim.
             if inner.width > 0.0 && inner.height > 0.0 {
-                let mut sweep = style.color(StyleKey::AccentFaceTop);
-                sweep[3] *= 0.85;
+                let mut sweep = style.color(StyleKey::AccentSweep);
+                if !self.slim {
+                    sweep[3] *= 0.85;
+                }
                 let clear = [sweep[0], sweep[1], sweep[2], 0.0];
                 let w = inner.width * SWEEP_W;
                 let x = inner.x + inner.width * sweep_left(step);
@@ -199,14 +220,9 @@ impl ProgressBar {
         // gradient (brighter at the top) with a 1px top highlight.
         let fill_color = self.fill.color(self.value, style);
 
-        let fill_width = (rect.width * self.value).min((rect.width - 2.0).max(0.0));
+        let fill_width = (rect.width * self.value).min(inner.width.max(0.0));
         if fill_width > 0.0 {
-            let fill_rect = Rect::new(
-                rect.x + 1.0,
-                rect.y + 1.0,
-                fill_width,
-                (rect.height - 2.0).max(0.0),
-            );
+            let fill_rect = Rect::new(inner.x, inner.y, fill_width, inner.height.max(0.0));
             list.chrome_rect_gradient(
                 fill_rect,
                 border_radius,
@@ -363,6 +379,58 @@ mod tests {
         );
         assert!(!list.vertices.is_empty(), "the sweep's gradient quads");
         assert_eq!(list.clip_len(), 0, "its clip is popped");
+    }
+
+    /// The brightest colour among the sweep's gradient vertices.
+    fn sweep_peak(list: &DrawList) -> [f32; 4] {
+        list.vertices
+            .iter()
+            .map(|v| v.color)
+            .fold([0.0; 4], |a, c| if c[3] > a[3] { c } else { a })
+    }
+
+    #[test]
+    fn the_sweep_is_the_accent_sweep_colour() {
+        let theme = theme();
+        let style = StyleResolver::new(&theme);
+        let rect = Rect::new(0.0, 0.0, 200.0, 7.0);
+        let mut list = DrawList::new();
+        ProgressBar::indeterminate(20).draw(rect, &mut list, &style);
+        let mut tracked = theme.accent_sweep;
+        tracked[3] *= 0.85;
+        assert_eq!(sweep_peak(&list), tracked, "0.85 opacity in a track");
+
+        let mut list = DrawList::new();
+        ProgressBar::indeterminate(20).slim().draw(
+            Rect::new(0.0, 0.0, 200.0, SLIM_HEIGHT),
+            &mut list,
+            &style,
+        );
+        assert_eq!(sweep_peak(&list), theme.accent_sweep, "full opacity slim");
+    }
+
+    #[test]
+    fn a_slim_bar_has_no_track_and_sweeps_its_full_height() {
+        let theme = theme();
+        let style = StyleResolver::new(&theme);
+        let rect = Rect::new(10.0, 20.0, 200.0, SLIM_HEIGHT);
+        let mut list = DrawList::new();
+        ProgressBar::indeterminate(20)
+            .slim()
+            .draw(rect, &mut list, &style);
+        assert_eq!(list.chrome_instance_count(), 0, "no trough or border");
+        let ys: Vec<f32> = list.vertices.iter().map(|v| v.position[1]).collect();
+        assert!(ys.contains(&20.0) && ys.contains(&22.0), "{ys:?}");
+
+        // A slim determinate bar is only its fill and the fill's top highlight
+        // (Forge keeps `inset 0 1px 0` on the fill at any size).
+        let mut list = DrawList::new();
+        ProgressBar::new(0.5).slim().draw(rect, &mut list, &style);
+        assert_eq!(
+            list.chrome_instance_count(),
+            2,
+            "the fill and its highlight"
+        );
     }
 
     #[test]

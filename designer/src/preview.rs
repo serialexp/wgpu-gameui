@@ -362,7 +362,7 @@ impl PreviewState {
             Card::Feedback => {
                 for banner in banners() {
                     let h = banner.measure_height(ctx.draw_list, &s, width);
-                    banner.draw(Rect::new(x, y, width, h), ctx.draw_list, &s);
+                    banner.draw(Rect::new(x, y, width, h), ctx);
                     y += h + GAP;
                 }
                 let mut bx = x;

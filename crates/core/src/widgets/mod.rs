@@ -81,6 +81,7 @@ mod search_field;
 mod separator;
 mod settings;
 mod sheet;
+mod skeleton;
 mod slider;
 mod span_tabs;
 mod splitter;
@@ -244,7 +245,8 @@ pub use popover::{
 };
 pub use pressable::{PressState, Pressable};
 pub use progress_bar::{
-    INDETERMINATE_STEP, ProgressBar, ProgressFill, indeterminate_next_step, indeterminate_step,
+    INDETERMINATE_STEP, ProgressBar, ProgressFill, SLIM_HEIGHT, indeterminate_next_step,
+    indeterminate_step,
 };
 pub use prompt_dialog::{PROMPT_DIALOG_WIDTH, PromptDialog, PromptDialogState, PromptOutcome};
 pub use property_group::{
@@ -267,6 +269,7 @@ pub use settings::{
     SettingsValues, SettingsView, SettingsWindow, SettingsWindowState, StopArrows,
 };
 pub use sheet::{SHEET_BLUR, SHEET_WIDTH, Sheet, SheetAction, SheetAlign, SheetOutput, SheetSlot};
+pub use skeleton::{SKELETON_LINE_H, Skeleton};
 pub use slider::{Slider, SliderOutput};
 pub use span_tabs::{SpanTab, SpanTabs};
 pub use splitter::{SplitAxis, Splitter, SplitterOutput};

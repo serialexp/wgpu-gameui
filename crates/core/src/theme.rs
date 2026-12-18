@@ -365,6 +365,17 @@ pub struct Theme {
     /// Text that says what is wrong: a validation error, a failed status
     /// (`--danger-hint`).
     pub danger_hint: [f32; 4],
+    /// The light band an indeterminate progress bar sweeps along its track
+    /// (`--accent-sweep`).
+    pub accent_sweep: [f32; 4],
+    /// The amber wash behind a warning banner (`--warn-banner-bg`).
+    pub warn_banner_bg: [f32; 4],
+    /// The red wash behind an error banner (`--danger-banner-bg`).
+    pub danger_banner_bg: [f32; 4],
+    /// Light ink on a red wash (`--danger-banner-ink`).
+    pub danger_banner_ink: [f32; 4],
+    /// A red mark: an error banner's leading rule (`--danger-rule`).
+    pub danger_rule: [f32; 4],
     /// The top of the open page's row in a page list.
     pub nav_active_top: [f32; 4],
     /// The bottom of the open page's row in a page list.
@@ -648,6 +659,11 @@ impl Theme {
             section_rule: [0.0, 0.0, 0.0, 0.45],
             section_highlight: [1.0, 1.0, 1.0, 0.03],
             danger_hint: oklch(0.7, 0.15, 25.0, 1.0),
+            accent_sweep: oklch(0.78, 0.1, 200.0, 1.0),
+            warn_banner_bg: rgba8([60, 40, 10], 0.28),
+            danger_banner_bg: rgba8([70, 15, 15], 0.3),
+            danger_banner_ink: hex(0xf0d2d2),
+            danger_rule: oklch(0.62, 0.18, 25.0, 1.0),
             nav_active_top: [1.0, 1.0, 1.0, 0.13],
             nav_active_bottom: [1.0, 1.0, 1.0, 0.05],
             nav_active_edge: [0.0, 0.0, 0.0, 0.5],
@@ -1013,6 +1029,11 @@ impl Theme {
             SectionRule => StyleValue::Color(self.section_rule),
             SectionHighlight => StyleValue::Color(self.section_highlight),
             DangerHint => StyleValue::Color(self.danger_hint),
+            AccentSweep => StyleValue::Color(self.accent_sweep),
+            WarnBannerBg => StyleValue::Color(self.warn_banner_bg),
+            DangerBannerBg => StyleValue::Color(self.danger_banner_bg),
+            DangerBannerInk => StyleValue::Color(self.danger_banner_ink),
+            DangerRule => StyleValue::Color(self.danger_rule),
             NavActiveTop => StyleValue::Color(self.nav_active_top),
             NavActiveBottom => StyleValue::Color(self.nav_active_bottom),
             NavActiveEdge => StyleValue::Color(self.nav_active_edge),
@@ -1186,6 +1207,11 @@ impl Theme {
             (SectionRule, StyleValue::Color(c)) => self.section_rule = c,
             (SectionHighlight, StyleValue::Color(c)) => self.section_highlight = c,
             (DangerHint, StyleValue::Color(c)) => self.danger_hint = c,
+            (AccentSweep, StyleValue::Color(c)) => self.accent_sweep = c,
+            (WarnBannerBg, StyleValue::Color(c)) => self.warn_banner_bg = c,
+            (DangerBannerBg, StyleValue::Color(c)) => self.danger_banner_bg = c,
+            (DangerBannerInk, StyleValue::Color(c)) => self.danger_banner_ink = c,
+            (DangerRule, StyleValue::Color(c)) => self.danger_rule = c,
             (NavActiveTop, StyleValue::Color(c)) => self.nav_active_top = c,
             (NavActiveBottom, StyleValue::Color(c)) => self.nav_active_bottom = c,
             (NavActiveEdge, StyleValue::Color(c)) => self.nav_active_edge = c,

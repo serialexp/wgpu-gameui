@@ -454,6 +454,17 @@ style_keys! {
     /// The faint light line just outside a side column's
     /// [`PanelBorder`](Self::PanelBorder), which with it makes a carved edge.
     PanelHighlight("panel_highlight", Color),
+    /// The light band an indeterminate progress bar sweeps along its track
+    /// (`--accent-sweep`).
+    AccentSweep("accent_sweep", Color),
+    /// The amber wash behind a warning banner (`--warn-banner-bg`).
+    WarnBannerBg("warn_banner_bg", Color),
+    /// The red wash behind an error banner (`--danger-banner-bg`).
+    DangerBannerBg("danger_banner_bg", Color),
+    /// Light ink on a red wash (`--danger-banner-ink`).
+    DangerBannerInk("danger_banner_ink", Color),
+    /// A red mark: an error banner's leading rule (`--danger-rule`).
+    DangerRule("danger_rule", Color),
     // --- Forge roles (scalars) ---
     /// Height of one list, tree or dock-section header row, in pixels
     /// (`--h-list-row`).

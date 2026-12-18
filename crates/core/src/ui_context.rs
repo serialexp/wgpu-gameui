@@ -25,9 +25,9 @@ use crate::widgets::{
     Dropdown, DropdownId, DropdownState, EmptyState, FilterChip, FocusId, FocusState, GradientStop,
     Group, HitZone, HitZoneOutput, List, ListItem, ListOutput, ListState, NumberInput, Pager,
     PagerOutput, Panel, PressState, Pressable, ProgressBar, RadioGroup, RampOutput, ScrollBegin,
-    ScrollState, ScrollView, Separator, Severity, Slider, Table, TableCell, TableOutput, Tabs,
-    TagInput, TagOutput, TextInput, ToastStack, Toggle, TooltipLayer, TreeId, TreeNode,
-    TreeNodeOutput, TreeState, VectorField, VectorFieldOutput, VectorScrub,
+    ScrollState, ScrollView, Separator, Slider, Table, TableCell, TableOutput, Tabs, TagInput,
+    TagOutput, TextInput, ToastStack, Toggle, TooltipLayer, TreeId, TreeNode, TreeNodeOutput,
+    TreeState, VectorField, VectorFieldOutput, VectorScrub,
 };
 use crate::widgets::{dots, draw_combo_trigger, draw_gradient_ramp, keycap, skeleton, spinner};
 #[cfg(feature = "phosphor-icons")]
@@ -1643,26 +1643,52 @@ impl<'a> UiContext<'a> {
         self.advance(height);
     }
 
-    /// Draw an inline banner (info/success/warning/error) with a required
-    /// message. Auto-advances by the banner's measured height at the placed
-    /// width. Non-interactive.
-    pub fn banner(&mut self, severity: Severity, message: &str, w: Option<f32>) {
-        let theme = self.theme;
-        let overlay = self.style_stack.last().cloned();
-        let (theme, overlay) = match (theme, overlay) {
-            (Some(t), o) => (t, o),
-            _ => return,
+    /// Draw a [`Banner`] `w` wide (default: the field width) and as tall as
+    /// it measures there. Its action key, if any, joins the Tab ring. Returns
+    /// whether the action was pressed. Auto-advances by the banner's height.
+    pub fn banner(&mut self, banner: &Banner<'_>, w: Option<f32>) -> bool {
+        let (input, theme) = match self.interactive_refs() {
+            Some(v) => v,
+            None => return false,
         };
-        let style = StyleResolver::with_overlay_opt(theme, overlay.as_ref());
         let width = w.unwrap_or_else(|| self.default_field_width());
-        let b = Banner::new(severity, message);
         let h = {
-            let list = self.backend.list_mut();
-            b.measure_height(list, &style, width)
+            let style = StyleResolver::with_overlay_opt(theme, self.style_stack.last());
+            banner.measure_height(self.backend.list_mut(), &style, width)
         };
-        let rect = self.place_local(width, h);
-        b.draw(rect, self.backend.list_mut(), &style);
+        let world = self.place_rect(width, h);
+        let inv = self.backend.list_mut().current_transform().inverse();
+        let (local, local_input) = self.localize(inv, world, input);
+        let fid = self
+            .state
+            .as_mut()
+            .map(|s| s.auto_id())
+            .expect("banner requires interactive state");
+        let pressed = {
+            let list = self.backend.list_mut();
+            let state = self
+                .state
+                .as_mut()
+                .expect("banner requires interactive state");
+            let UiState {
+                focus,
+                anim,
+                interactions,
+                screen,
+                cursor,
+                ..
+            } = &mut **state;
+            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
+                .with_enabled(!self.input_disabled)
+                .with_active_layer(self.drawing_layers.last().copied())
+                .with_style(self.style_stack.last().expect("style stack is never empty"))
+                .with_cursor(cursor)
+                .with_animations(anim)
+                .with_interactions(interactions);
+            banner.draw_focus_or(local, &mut ctx, Some(fid))
+        };
         self.advance(h);
+        pressed
     }
 
     /// Draw a titled group container of the given height and return the inner
@@ -5229,7 +5255,9 @@ mod tests {
                 match which {
                     0 => ui.separator(),
                     1 => ui.progress_bar(0.5, Some(120.0)),
-                    _ => ui.banner(Severity::Info, "hello", Some(160.0)),
+                    _ => {
+                        ui.banner(&Banner::info("hello"), Some(160.0));
+                    }
                 }
                 ui.pop();
             }

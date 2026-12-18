@@ -4743,28 +4743,27 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
         })?,
     )?;
 
-    // UiBanner(severity, message, [title], [w]) — draw a severity banner.
-    // severity: 0=info, 1=success, 2=warning, 3=error. Advances cursor by height.
+    // UiBanner(severity, message, [title], [w], [action]) -> pressed — draw a
+    // severity banner, with an optional action key at its trailing edge.
+    // severity: 0=info, 1=success, 2=warning, 3=error. Advances cursor by its
+    // measured height; returns whether the action was pressed.
     g.set(
         "UiBanner",
         lua.create_function(
-            |lua, (severity, message, title, w): (i64, String, Option<String>, Option<f32>)| {
-                with_ctx((), |ctx| {
+            |lua,
+             (severity, message, title, w, action): (
+                i64,
+                String,
+                Option<String>,
+                Option<f32>,
+                Option<String>,
+            )| {
+                Ok(with_ctx(false, |ctx| {
                     let theme = theme_of(lua);
                     let style = StyleResolver::new(&theme);
+                    // SAFETY: valid during draw() (module invariant); not aliased.
                     let ui = unsafe { &mut *ctx.ui };
                     let width = w.unwrap_or(300.0).max(1.0);
-                    let font_size = style.scalar(StyleKey::FontSize);
-                    // Estimate height: padding + title + message lines + padding
-                    let pad = style.scalar(StyleKey::Padding);
-                    let has_title = title.is_some();
-                    let title_h = if has_title { font_size + 4.0 } else { 0.0 };
-                    let msg_h = font_size + 4.0;
-                    let height = pad * 2.0 + title_h + msg_h;
-                    let world = ui.place_rect(width, height);
-                    let inv = ui.list().current_transform().inverse();
-                    let local = inv.transform_rect_aabb(world);
-                    let list = ui.list();
                     let sev = match severity {
                         1 => Severity::Success,
                         2 => Severity::Warning,
@@ -4775,10 +4774,21 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     if let Some(t) = &title {
                         banner = banner.with_title(t);
                     }
-                    banner.draw(local, list, &style);
+                    if let Some(a) = &action {
+                        banner = banner.action(a);
+                    }
+                    let height = banner.measure_height(ui.list(), &style, width);
+                    let world = ui.place_rect(width, height);
+                    let inv = ui.list().current_transform().inverse();
+                    let (rect, input) = localize(inv, world, &ctx.input);
+                    let list = ui.list();
+                    let focus = unsafe { &mut *ctx.focus };
+                    let mut draw_ctx =
+                        DrawContext::new(list, focus, &theme, &input, ctx.screen.0, ctx.screen.1);
+                    let pressed = banner.draw(rect, &mut draw_ctx) && !is_input_disabled(ctx);
                     ui.advance_cursor(height);
-                });
-                Ok(())
+                    pressed
+                }))
             },
         )?,
     )?;

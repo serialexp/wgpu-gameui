@@ -4906,7 +4906,10 @@ fn render_gallery(
                 let mut vstate = UiState::new();
                 let mut ui = UiContext::interactive(list, &input, &mut vstate, &theme);
                 ui.translate(r.x, r.y);
-                ui.banner(Severity::Warning, "Banner message", Some(200.0));
+                ui.banner(
+                    &Banner::warning("Banner message").action("Retry"),
+                    Some(200.0),
+                );
             }
             list.pop_transform();
         }
@@ -8594,13 +8597,19 @@ fn render_gallery(
         {
             let style = StyleResolver::new(&theme);
 
-            let banners: [(&str, Banner); 4] = [
+            let banners: [(&str, Banner); 5] = [
                 ("Info", Banner::info("A new version is available.")),
                 (
                     "Success, titled",
                     Banner::success("Your settings were saved.").with_title("Saved"),
                 ),
                 ("Warning", Banner::warning("Low disk space (1.2 GB left).")),
+                (
+                    "Warning, code and action",
+                    Banner::warning("Couldn't refresh: HTTP 502. Showing the last reading.")
+                        .code(18..26)
+                        .action("Retry"),
+                ),
                 (
                     "Error, titled",
                     Banner::error("Connection lost. Retrying…").with_title("Error"),
@@ -8611,7 +8620,14 @@ fn render_gallery(
                 // banners aren't clipped.
                 let h = banner.measure_height(list, &style, 300.0);
                 let r = flow.cell(list, label, 300.0, h);
-                banner.draw(r, list, &style);
+                let mut focus = FocusState::new();
+                let away = InputState {
+                    mouse_x: -1e4,
+                    mouse_y: -1e4,
+                    ..InputState::default()
+                };
+                let mut ctx = DrawContext::new(list, &mut focus, &theme, &away, 1600.0, 1200.0);
+                banner.draw(r, &mut ctx);
             }
         }
 
