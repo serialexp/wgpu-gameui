@@ -1,0 +1,109 @@
+<!-- @dsCard group="Components · Viewport" viewport="900x560" name="Transform gizmo" subtitle="Move · rotate · scale handles, local/world, snap, live readout" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const rad = d => d * Math.PI / 180;
+function proj([x, y, z], yaw, pitch) {
+  const cy = Math.cos(rad(yaw)), sy = Math.sin(rad(yaw)), cp = Math.cos(rad(pitch)), sp = Math.sin(rad(pitch));
+  const x1 = x * cy - z * sy, z1 = x * sy + z * cy;
+  return { x: x1, y: -(y * cp - z1 * sp), d: y * sp + z1 * cp };
+}
+// Rotate vector v about unit axis k by deg (Rodrigues).
+function rotV(v, k, deg) {
+  const c = Math.cos(rad(deg)), s = Math.sin(rad(deg)), d = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+  const cr = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]];
+  return [0, 1, 2].map(i => v[i] * c + cr[i] * s + k[i] * d * (1 - c));
+}
+const UPP = 0.02, ID = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+const SNAP = { "+x": ["Right", 90, 0], "-x": ["Left", -90, 0], "+y": ["Top", 0, 90], "-y": ["Bottom", 0, -90], "+z": ["Front", 0, 0], "-z": ["Back", 180, 0] };
+const fresh = () => ({ pos: [0, 0, 0], rot: [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(v => rotV(v, [0, 1, 0], 20)), scl: [1.6, 1, 1.2] });
+
+mountForge(DS => function Demo() {
+  const { TransformGizmo, TransformReadout, HudBar, HudKey, HudSep, HudSelect, ViewGizmo } = DS;
+  const [mode, setMode] = React.useState("move");
+  const [local, setLocal] = React.useState(false);
+  const [snap, setSnap] = React.useState(false);
+  const [cam, setCam] = React.useState({ yaw: 35, pitch: 25, view: null });
+  const [obj, setObj] = React.useState(fresh);
+  const [live, setLive] = React.useState(null);
+  const [mouse, setMouse] = React.useState({ x: 0, y: 0 });
+  const base = React.useRef(null), box = React.useRef(null);
+  React.useEffect(() => {
+    const k = e => {
+      if (e.target.closest && e.target.closest("input,textarea")) return;
+      const m = { w: "move", e: "rotate", r: "scale" }[e.key.toLowerCase()];
+      if (m && !e.ctrlKey && !e.metaKey) setMode(m);
+    };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, []);
+  const W = 900, H = 560, cx = W / 2 - 20, cy = H / 2 + 10;
+  const scr = p => { const q = proj(p, cam.yaw, cam.pitch); return { x: cx + q.x / UPP, y: cy + q.y / UPP, d: q.d }; };
+  const piv = scr(obj.pos);
+  // Scale always runs along local axes (world-space scale would shear a rotated object).
+  const basis = local || mode === "scale" ? obj.rot : ID;
+  const toward = [0, 1, 2].map(i => proj(ID[i], cam.yaw, cam.pitch).d);
+  const onT = ev => {
+    if (ev.phase === "start") base.current = obj;
+    const b = base.current;
+    if (ev.phase === "end") { setLive(null); return; }
+    const v = ev.value;
+    if (ev.mode === "move") {
+      const dw = ev.handle === "free" ? v : [0, 1, 2].map(j => basis[0][j] * v[0] + basis[1][j] * v[1] + basis[2][j] * v[2]);
+      setObj({ ...b, pos: b.pos.map((p, j) => p + dw[j]) });
+    } else if (ev.mode === "rotate") {
+      const axis = ev.handle === "view" ? toward : basis["xyz".indexOf(ev.handle)];
+      setObj({ ...b, rot: b.rot.map(r => rotV(r, axis, v)) });
+    } else {
+      setObj({ ...b, scl: b.scl.map((s, j) => s * v[j]) });
+    }
+    setLive(ev);
+  };
+  // Wire box for the selection.
+  const corners = [];
+  for (let i = 0; i < 8; i++) {
+    const l = [i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5].map((c, j) => c * obj.scl[j]);
+    corners.push(scr([0, 1, 2].map(j => obj.pos[j] + obj.rot[0][j] * l[0] + obj.rot[1][j] * l[1] + obj.rot[2][j] * l[2])));
+  }
+  const edges = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  const axisName = h => h && /^[xyz]{1,2}$/.test(h) ? h : undefined;
+  const rv = live ? (live.mode === "rotate" ? [live.value] : live.mode === "scale" && live.handle === "uniform" ? [live.value[0]] : live.value) : null;
+  return (
+    <div ref={box} onMouseMove={e => { const r = box.current.getBoundingClientRect(); setMouse({ x: e.clientX - r.left, y: e.clientY - r.top }); }}
+      style={{ position: "relative", height: H, overflow: "hidden", background: "var(--surface-viewport)", fontFamily: "var(--font-sans)" }}>
+      <div style={{ position: "absolute", inset: 0, backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px)", backgroundSize: "48px 48px", maskImage: "radial-gradient(circle at 50% 55%, #000 30%, transparent 75%)" }}></div>
+      <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
+        {edges.map(([a, b], i) => <line key={i} x1={corners[a].x} y1={corners[a].y} x2={corners[b].x} y2={corners[b].y} stroke="var(--accent)" strokeWidth="1.25" strokeOpacity="0.9"></line>)}
+      </svg>
+      <TransformGizmo mode={mode} x={piv.x} y={piv.y} yaw={cam.yaw} pitch={cam.pitch} basis={basis} unitsPerPx={UPP}
+        snap={snap ? { move: 0.5, rotate: 15, scale: 0.25 } : {}} onTransform={onT} />
+      {live ? <TransformReadout mode={live.mode} axis={axisName(live.handle)} values={rv} snap={snap ? { move: "0.5 m", rotate: "15°", scale: "0.25×" }[live.mode] : null} x={mouse.x + 18} y={mouse.y + 14} /> : null}
+      <div style={{ position: "absolute", left: 12, top: 12 }}>
+        <HudBar>
+          <HudKey on={mode === "move"} title="Move · W" onClick={() => setMode("move")}>Move</HudKey>
+          <HudKey on={mode === "rotate"} title="Rotate · E" onClick={() => setMode("rotate")}>Rotate</HudKey>
+          <HudKey on={mode === "scale"} title="Scale · R" onClick={() => setMode("scale")}>Scale</HudKey>
+          <HudSep />
+          <HudSelect title="Transform space" value={local ? "local" : "world"} options={[{ value: "world", label: "World" }, { value: "local", label: "Local" }]} onChange={v => setLocal(v === "local")} />
+          <HudKey on={snap} title="Snap · 0.5 m · 15° · 0.25×" onClick={() => setSnap(!snap)}>Snap</HudKey>
+          <HudSep />
+          <HudKey title="Reset transform" onClick={() => setObj(fresh())}>Reset</HudKey>
+        </HudBar>
+      </div>
+      <div style={{ position: "absolute", right: 10, top: 10 }}>
+        <ViewGizmo yaw={cam.yaw} pitch={cam.pitch} view={cam.view}
+          onOrbit={(dy, dp) => setCam(c => ({ ...c, view: null, yaw: c.yaw + dy, pitch: Math.max(-89, Math.min(89, c.pitch + dp)) }))}
+          onSnap={a => { const [view, yaw, pitch] = SNAP[a]; setCam({ view, yaw, pitch }); }} />
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

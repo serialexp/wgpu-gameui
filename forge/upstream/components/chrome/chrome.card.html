@@ -1,0 +1,36 @@
+<!-- @dsCard group="Components · Chrome" viewport="700x320" name="Application chrome" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const Cap = ({ children }) => <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px", letterSpacing: "0.16em", textTransform: "uppercase", color: "var(--ink-caption)" }}>{children}</span>;
+mountForge(DS => function Demo() {
+
+  const { MenuBar, MenuSheet, DockPanel, StatusBar, Toolbar } = DS;
+  const [tab, setTab] = React.useState("Outliner");
+  const [last, setLast] = React.useState("Save");
+  const [dock, setDock] = React.useState({ l: true, b: false, r: true });
+  const file = [{ label: "New Level", shortcut: "Ctrl N" }, { label: "Open…", shortcut: "Ctrl O" }, { label: "Open Recent", submenu: [{ label: "Level_01.scene" }, { label: "Arena.scene" }] }, { separator: true }, { label: "Save", shortcut: "Ctrl S" }, { label: "Save As…", shortcut: "⇧ Ctrl S" }, { label: "Export", disabled: true, shortcut: "Ctrl E" }, { separator: true }, { label: "Close Level", danger: true }];
+  const view = [{ label: "Grid", checked: true, shortcut: "G" }, { label: "Wireframe", shortcut: "Z" }, { separator: true }, { label: "Lit", radio: true }, { label: "Unlit" }];
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: 320 }}>
+      <MenuBar menus={[{ label: "File", items: file }, { label: "Edit", items: view }, { label: "View", items: view }, { label: "Build", items: file }]} document="Level_01.scene" dirty onSelect={setLast} />
+      <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
+        <DockPanel width={186} tabs={["Outliner", "Layers"]} value={tab} onTab={setTab} onClose={() => {}} rows={[{ glyph: "stack", label: "Level_01", meta: "12" }, { glyph: "file", label: "Terrain", meta: "96k", warn: true }, { glyph: "file", label: "Bridge_A", meta: "18k" }, { glyph: "◈", label: "Water_Volume" }, { glyph: "lightbulb", label: "Sun" }, { glyph: "✦", label: "PlayerSpawn" }]} style={{ borderRight: "1px solid rgba(0,0,0,0.7)" }} />
+        <div style={{ flex: 1, position: "relative", background: "var(--surface-viewport)", padding: 12 }}>
+          <MenuSheet minWidth={200} items={file.slice(0, 7)} onSelect={setLast} />
+        </div>
+      </div>
+      <StatusBar toggles={[{ id: "l", glyph: "file", on: dock.l }, { id: "b", glyph: "rows", on: dock.b }, { id: "r", glyph: "sidebar-simple", on: dock.r }]} onToggle={id => setDock({ ...dock, [id]: !dock[id] })} zones={[<span>last: <span style={{ color: "var(--ink-row)" }}>{last}</span></span>]} right={["snap 1 m", "lit", "gizmos on"]} />
+    </div>
+  );
+});
+</script>
+</body></html>

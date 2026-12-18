@@ -1,0 +1,47 @@
+<!-- @dsCard group="Components · Cursor" viewport="760x820" name="Cursors" subtitle="35 pointers with hotspots — hover any tile to try it live; remote + placement cursors below" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { Cursor, ForgeCursors } = DS;
+  const cap = { fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "var(--track-caption)", textTransform: "uppercase", color: "var(--ink-caption)" };
+  const [pt, setPt] = React.useState({ x: 300, y: 70 });
+  const ok = pt.x < 360;
+  return (
+    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14, fontFamily: "var(--font-sans)", color: "var(--ink-row)" }}>
+      {ForgeCursors.groups.map(([g, names]) => <div key={g} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <span style={cap}>{g}</span>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(84px, 1fr))", gap: 6 }}>
+          {names.map(n => { const [hx, hy] = ForgeCursors.hotspot(n); return (
+            <div key={n} style={{ cursor: ForgeCursors.css(n), display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: "8px 4px 6px", borderRadius: "var(--radius-panel)", background: "var(--surface-card)", border: "1px solid rgba(0,0,0,0.6)", boxShadow: "inset 0 1px 0 var(--edge-light)" }}>
+              <div style={{ position: "relative", width: 48, height: 48, background: "radial-gradient(circle at 50% 40%, #2c5a66, #0c1c23 80%)", borderRadius: 3 }}>
+                <img src={ForgeCursors.url(n)} width="48" height="48" alt="" style={{ display: "block" }} />
+                <span style={{ position: "absolute", left: hx * 1.5 - 1.5, top: hy * 1.5 - 1.5, width: 3, height: 3, borderRadius: "50%", background: "var(--accent-tick)", boxShadow: "0 0 0 1px #000" }} />
+              </div>
+              <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-2)" }}>{n}</span>
+            </div>); })}
+        </div>
+      </div>)}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <span style={cap}>Drawn cursors · move over the field — placement chip flips past the road</span>
+        <div onMouseMove={e => { const r = e.currentTarget.getBoundingClientRect(); setPt({ x: e.clientX - r.left, y: e.clientY - r.top }); }}
+          style={{ position: "relative", height: 130, overflow: "hidden", borderRadius: "var(--radius-panel)", border: "1px solid rgba(0,0,0,0.7)", background: "var(--surface-viewport)", cursor: "none" }}>
+          <div style={{ position: "absolute", left: 360, top: 0, bottom: 0, width: 26, background: "rgba(0,0,0,0.28)", borderLeft: "1px dashed rgba(255,255,255,0.18)", borderRight: "1px dashed rgba(255,255,255,0.18)" }} />
+          <Cursor name="default" x={80} y={34} colour="oklch(0.8 0.12 330)" label="Wren" />
+          <Cursor name="grabbing" x={540} y={82} colour="oklch(0.82 0.12 95)" label="Tomas" />
+          <Cursor name={ok ? "place" : "not-allowed"} x={pt.x} y={pt.y} colour={ok ? undefined : "var(--danger-text)"} label={ok ? "Cottage · −40 wood" : "Blocked by road"} />
+        </div>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

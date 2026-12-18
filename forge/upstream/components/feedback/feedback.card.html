@@ -1,0 +1,38 @@
+<!-- @dsCard group="Components · Feedback" viewport="700x360" name="Feedback & status" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const Cap = ({ children }) => <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px", letterSpacing: "0.16em", textTransform: "uppercase", color: "var(--ink-caption)" }}>{children}</span>;
+mountForge(DS => function Demo() {
+
+  const { Banner, Toast, Tooltip, Spinner, BusyDots, Skeleton, EmptyState, Button } = DS;
+  return (
+    <div style={{ padding: 18, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+        <Banner>Lightmaps are stale. Rebake before exporting this level.</Banner>
+        <Banner tone="warn">4 meshes exceed the 64k triangle budget.</Banner>
+        <Banner tone="error">Shader compile failed: <span style={{ fontFamily: "var(--font-mono)", fontSize: 10.5 }}>water_caustics.wgsl:41</span></Banner>
+        <Toast title="Level saved" body="Level_01.scene · 2.4 MB" onClose={() => {}} />
+        <Toast tone="ok" title="Export finished" body="12 meshes, 3 lightmaps written to /build" onClose={() => {}} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", gap: 14, alignItems: "center", paddingTop: 26 }}>
+          <Tooltip label="Snap vertices to grid" shortcut="⇧G" pinned><Button>Hover me</Button></Tooltip>
+          <Spinner /><BusyDots /><span style={{ fontSize: 11.5, color: "var(--ink-chip)" }}>Baking · 4.2s</span>
+        </div>
+        <Skeleton />
+        <EmptyState height={128} title="No entities in selection" hint="Select something in the viewport, or" action="Create Entity" />
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

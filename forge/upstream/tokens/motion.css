@@ -1,0 +1,17 @@
+/* State changes are instant — the UI is mechanical, not animated. No transitions on hover, press,
+   open/close, selection, focus, docking, or layout.
+   ONE exception: scrolling. Wheel, scrollbar drag, and step keys settle to their target over
+   --scroll-settle with --ease-scroll (ease-out); a new input retargets from the current position.
+   prefers-reduced-motion: scroll jumps instantly.
+   Beyond that, these three loops are the only motion in the system. */
+@keyframes forge-spin { to { transform: rotate(360deg); } }
+@keyframes forge-shimmer { 0% { background-position: -180px 0; } 100% { background-position: 180px 0; } }
+@keyframes forge-pulse { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+:root {
+  --motion-spin: forge-spin 0.75s linear infinite; /* @kind other */
+  --motion-shimmer: forge-shimmer 1.1s linear infinite; /* @kind other */
+  --motion-pulse: forge-pulse 1.1s ease-in-out infinite; /* @kind other */   /* stagger 0.15s per dot */
+  --indeterminate-tick: 120ms; /* @kind other */
+  --scroll-settle: 220ms; /* @kind other */ /* wheel / drag / step-key scroll settle — the only transition */
+  --ease-scroll: cubic-bezier(0.22, 0.61, 0.36, 1); /* @kind other */ /* ease-out; JS equivalent 1 - (1 - t)^3 */
+}

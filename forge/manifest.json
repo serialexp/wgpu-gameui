@@ -1,0 +1,1013 @@
+{
+  "snapshot": "1797569150-6948",
+  "digest": "7e627d46dd6b5ab3e5f75ce2df05613be0347c10376f96011984506eba1a9b39",
+  "categories": [
+    {
+      "id": "chrome",
+      "name": "Chrome"
+    },
+    {
+      "id": "code",
+      "name": "Code"
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor"
+    },
+    {
+      "id": "data",
+      "name": "Data"
+    },
+    {
+      "id": "dialogs",
+      "name": "Dialogs"
+    },
+    {
+      "id": "editors",
+      "name": "Editors"
+    },
+    {
+      "id": "feedback",
+      "name": "Feedback"
+    },
+    {
+      "id": "forms",
+      "name": "Forms"
+    },
+    {
+      "id": "graph",
+      "name": "Graph"
+    },
+    {
+      "id": "hud",
+      "name": "HUD"
+    },
+    {
+      "id": "inspector",
+      "name": "Inspector"
+    },
+    {
+      "id": "keys",
+      "name": "Keys"
+    },
+    {
+      "id": "layout",
+      "name": "Layout"
+    },
+    {
+      "id": "media",
+      "name": "Media"
+    },
+    {
+      "id": "mobile",
+      "name": "Mobile"
+    },
+    {
+      "id": "palette",
+      "name": "Palette"
+    },
+    {
+      "id": "profiler",
+      "name": "Profiler"
+    },
+    {
+      "id": "settings",
+      "name": "Settings"
+    },
+    {
+      "id": "sidebar",
+      "name": "Sidebar"
+    },
+    {
+      "id": "timeline",
+      "name": "Timeline"
+    },
+    {
+      "id": "viewport",
+      "name": "Viewport"
+    },
+    {
+      "id": "windows",
+      "name": "Windows"
+    }
+  ],
+  "components": [
+    {
+      "id": "chrome/Console",
+      "name": "Console",
+      "category": "chrome",
+      "source": "components/chrome/Console.jsx",
+      "sourceHash": "936098bd79da8144637fbdb80a826bd4bb6f822236ff1770123bbc766c98df5d"
+    },
+    {
+      "id": "chrome/ContextMenu",
+      "name": "ContextMenu",
+      "category": "chrome",
+      "source": "components/chrome/ContextMenu.jsx",
+      "sourceHash": "2f4b3ebd344991edd2209731c245625b444824eb3e3c507c8e594bc950e9d02f"
+    },
+    {
+      "id": "chrome/DockPanel",
+      "name": "DockPanel",
+      "category": "chrome",
+      "source": "components/chrome/DockPanel.jsx",
+      "sourceHash": "c418ee4219372027d6b9e41486d077719e54e6ad3bc7536e5efd1b2012c73771"
+    },
+    {
+      "id": "chrome/MenuBar",
+      "name": "MenuBar",
+      "category": "chrome",
+      "source": "components/chrome/MenuBar.jsx",
+      "sourceHash": "7f0ce4b467a566cda9aacce07480e14e256b5ebb24939dfd67d6736159ab0178"
+    },
+    {
+      "id": "chrome/MenuSheet",
+      "name": "MenuSheet",
+      "category": "chrome",
+      "source": "components/chrome/MenuSheet.jsx",
+      "sourceHash": "21077d6dae845dbd72de1059a336a7ed9b9172109e5522ae145aaca5c6ccd3bf"
+    },
+    {
+      "id": "chrome/StatusBar",
+      "name": "StatusBar",
+      "category": "chrome",
+      "source": "components/chrome/StatusBar.jsx",
+      "sourceHash": "9d18c6df1d999b79617900019586f2ac7b419adcddbdeb2a8f5db8783e562575"
+    },
+    {
+      "id": "chrome/StatusDetail",
+      "name": "StatusDetail",
+      "category": "chrome",
+      "source": "components/chrome/StatusDetail.jsx",
+      "sourceHash": "616b0323befdde127fad4f5117c88df8927d6ad232cd62a42fcaf4e07007cd55"
+    },
+    {
+      "id": "chrome/ToolRail",
+      "name": "ToolRail",
+      "category": "chrome",
+      "source": "components/chrome/ToolRail.jsx",
+      "sourceHash": "d2216defcb23353aac1cb909f4484724570d4a0f88759064f07f7f556b82064a"
+    },
+    {
+      "id": "chrome/UndoHistory",
+      "name": "UndoHistory",
+      "category": "chrome",
+      "source": "components/chrome/UndoHistory.jsx",
+      "sourceHash": "4f00eda901381034c4aab9cb0f960903438f4c0aab3570b49c15af2a0c22b392"
+    },
+    {
+      "id": "code/CodeEditor",
+      "name": "CodeEditor",
+      "category": "code",
+      "source": "components/code/CodeEditor.jsx",
+      "sourceHash": "39cfe809d75736f14f5841d1f6037011f643dadf17bdb9720bb21f68429b94a1"
+    },
+    {
+      "id": "code/CodeView",
+      "name": "CodeView",
+      "category": "code",
+      "source": "components/code/CodeView.jsx",
+      "sourceHash": "a19f302f5304681468cf09a8eeb4362245bfdc6d2a5c3e936a9ef5b66c4336a4"
+    },
+    {
+      "id": "cursor/Cursor",
+      "name": "Cursor",
+      "category": "cursor",
+      "source": "components/cursor/Cursor.jsx",
+      "sourceHash": "4220a0c413b098f16a69430ccbd7264ab32f43f3652aea243c36c5139b88b2e1"
+    },
+    {
+      "id": "data/AssetGrid",
+      "name": "AssetGrid",
+      "category": "data",
+      "source": "components/data/AssetGrid.jsx",
+      "sourceHash": "6c6e0ee19ae6f82f5d5b2365fa1e29347e39940e0415ebdb50e20eb69141df1d"
+    },
+    {
+      "id": "data/BarChart",
+      "name": "BarChart",
+      "category": "data",
+      "source": "components/data/BarChart.jsx",
+      "sourceHash": "5eda151583b1f8d35fca333d658df2183ec7e4dd132e3d47b92a2aaf23874615"
+    },
+    {
+      "id": "data/CountBubble",
+      "name": "CountBubble",
+      "category": "data",
+      "source": "components/data/CountBubble.jsx",
+      "sourceHash": "aa76348c5e9a66482b8029fb3388470a6876f0623c39ac34585182c1fdabae4b"
+    },
+    {
+      "id": "data/DragList",
+      "name": "DragList",
+      "category": "data",
+      "source": "components/data/DragList.jsx",
+      "sourceHash": "2b801d6bc810bcdd408063ac05ac2829b75f3563616f08d33adc07fa3ce78586"
+    },
+    {
+      "id": "data/DropZone",
+      "name": "DropZone",
+      "category": "data",
+      "source": "components/data/DropZone.jsx",
+      "sourceHash": "e0b9a56ff46426dff512217aa73f6bc160fd141f7261c6d5c72c4f915003af34"
+    },
+    {
+      "id": "data/LineChart",
+      "name": "LineChart",
+      "category": "data",
+      "source": "components/data/LineChart.jsx",
+      "sourceHash": "d0029a4daa64faeb82b5fbb162424d85cce1501e726a8dbb9b08b0f2a8501281"
+    },
+    {
+      "id": "data/ListView",
+      "name": "ListView",
+      "category": "data",
+      "source": "components/data/ListView.jsx",
+      "sourceHash": "a8e105639c3096df0bbeec4419b18e97b263f962d1ddc157e24fae2ecfed42da"
+    },
+    {
+      "id": "data/MiniMeter",
+      "name": "MiniMeter",
+      "category": "data",
+      "source": "components/data/MiniMeter.jsx",
+      "sourceHash": "b802ad4157b7f1714f8485f057aa9d4f8181a8406b2bff7baa88e8f3325ecea9"
+    },
+    {
+      "id": "data/ScatterPlot",
+      "name": "ScatterPlot",
+      "category": "data",
+      "source": "components/data/ScatterPlot.jsx",
+      "sourceHash": "6d58c0d6e2dd3afd6be09eecbf868a8c10a9acd14bda516e3d4f1aa548cede87"
+    },
+    {
+      "id": "data/Table",
+      "name": "Table",
+      "category": "data",
+      "source": "components/data/Table.jsx",
+      "sourceHash": "12434730e6f582db95309102ea9126f4e2aa2a5d2980b94aae0bff1147f23384"
+    },
+    {
+      "id": "data/Thumb",
+      "name": "Thumb",
+      "category": "data",
+      "source": "components/data/Thumb.jsx",
+      "sourceHash": "7818d7a0827979543131df21033e1e5750b142dc39415b3a921d4d972c659a76"
+    },
+    {
+      "id": "data/Tree",
+      "name": "Tree",
+      "category": "data",
+      "source": "components/data/Tree.jsx",
+      "sourceHash": "b7d5b82ccda6c9531d2e7eb6266571b4f2b93159a7ca51a5719a69cd0a6ee946"
+    },
+    {
+      "id": "data/Waffle",
+      "name": "Waffle",
+      "category": "data",
+      "source": "components/data/Waffle.jsx",
+      "sourceHash": "df6095c1931f4d1e26c5dc3da69d52e6a8b1213f7b9816776c1f0566b3716af2"
+    },
+    {
+      "id": "dialogs/AlertDialog",
+      "name": "AlertDialog",
+      "category": "dialogs",
+      "source": "components/dialogs/AlertDialog.jsx",
+      "sourceHash": "3993dfa8391183d18c27e0ed0d9501bc6e44a8443d7d88a573f5a8db080d34f6"
+    },
+    {
+      "id": "dialogs/ConfirmDialog",
+      "name": "ConfirmDialog",
+      "category": "dialogs",
+      "source": "components/dialogs/ConfirmDialog.jsx",
+      "sourceHash": "2c463e5d7aaec90a14b5e582283174702fed678e1cfbee24d2b506579b771d6b"
+    },
+    {
+      "id": "dialogs/FileDialog",
+      "name": "FileDialog",
+      "category": "dialogs",
+      "source": "components/dialogs/FileDialog.jsx",
+      "sourceHash": "c756c15f390ba8e51fb1124fd0dd022336a25ceb66569aa8ea41b87069460363"
+    },
+    {
+      "id": "dialogs/ProgressDialog",
+      "name": "ProgressDialog",
+      "category": "dialogs",
+      "source": "components/dialogs/ProgressDialog.jsx",
+      "sourceHash": "f249c371b129c5bd3745c8c5cc9d5ce757ace3da0e6d57a7bc8feb365c7b7dec"
+    },
+    {
+      "id": "dialogs/PromptDialog",
+      "name": "PromptDialog",
+      "category": "dialogs",
+      "source": "components/dialogs/PromptDialog.jsx",
+      "sourceHash": "a411fd97efad344de70cb1e88034708212de5f072771d859b1585e4ebe301e69"
+    },
+    {
+      "id": "editors/ColorPicker",
+      "name": "ColorPicker",
+      "category": "editors",
+      "source": "components/editors/ColorPicker.jsx",
+      "sourceHash": "c9a008ef6b9bd15d4833b6cd489fdbe5c9b1c5b48a7eeff6ed043405c198d686"
+    },
+    {
+      "id": "editors/CurveEditor",
+      "name": "CurveEditor",
+      "category": "editors",
+      "source": "components/editors/CurveEditor.jsx",
+      "sourceHash": "c9344386be020c8abd32e65875a215f8e0907101e64c512d640f5e3754083358"
+    },
+    {
+      "id": "editors/GradientRamp",
+      "name": "GradientRamp",
+      "category": "editors",
+      "source": "components/editors/GradientRamp.jsx",
+      "sourceHash": "35e8ce4fa1aa495a0a900f5a269cba5623699ee4ab2b67a159ed75eafd9c2638"
+    },
+    {
+      "id": "feedback/Badge",
+      "name": "Badge",
+      "category": "feedback",
+      "source": "components/feedback/Badge.jsx",
+      "sourceHash": "43fda0050405c1256215053dfd326e5c330f56ba12f209968a53da3efda10887"
+    },
+    {
+      "id": "feedback/Banner",
+      "name": "Banner",
+      "category": "feedback",
+      "source": "components/feedback/Banner.jsx",
+      "sourceHash": "ecb68b615733d66f024d54007317b06614a6acf44e5788d826ff2291bd12a2a7"
+    },
+    {
+      "id": "feedback/BusyDots",
+      "name": "BusyDots",
+      "category": "feedback",
+      "source": "components/feedback/BusyDots.jsx",
+      "sourceHash": "3b53ba4de30e6ecbf7552dbaf27517bf31a0293276ea045aca2b4309a01b8361"
+    },
+    {
+      "id": "feedback/EmptyState",
+      "name": "EmptyState",
+      "category": "feedback",
+      "source": "components/feedback/EmptyState.jsx",
+      "sourceHash": "1dd2fec0ec568104d586967def99b44f9a40a7c60fca36f1305424bde6dbc504"
+    },
+    {
+      "id": "feedback/Placeholder",
+      "name": "Placeholder",
+      "category": "feedback",
+      "source": "components/feedback/Placeholder.jsx",
+      "sourceHash": "f4b2211e9e335799464cd0280c89e50f7c16c7e63b4cd9f866ac1d22f478ebf8"
+    },
+    {
+      "id": "feedback/Skeleton",
+      "name": "Skeleton",
+      "category": "feedback",
+      "source": "components/feedback/Skeleton.jsx",
+      "sourceHash": "24c698d9b56d13c7c22dbe78b201e318e1bd77a37057a012c4b0368efbea73eb"
+    },
+    {
+      "id": "feedback/Spinner",
+      "name": "Spinner",
+      "category": "feedback",
+      "source": "components/feedback/Spinner.jsx",
+      "sourceHash": "508ce1b02df28cff620e956adbdf008e85b5872b9de25e5bc494eec463a6453b"
+    },
+    {
+      "id": "feedback/StatusDot",
+      "name": "StatusDot",
+      "category": "feedback",
+      "source": "components/feedback/StatusDot.jsx",
+      "sourceHash": "b97f21dfdc501967156d62b89eba00658af3e0bee5e6ca49f16c2d9eb61ba519"
+    },
+    {
+      "id": "feedback/StatusIcon",
+      "name": "StatusIcon",
+      "category": "feedback",
+      "source": "components/feedback/StatusIcon.jsx",
+      "sourceHash": "7d6e032e3cd6dd654e8028d9c515a583d2a4c450c4f87d38035cff13c8ecf12d"
+    },
+    {
+      "id": "feedback/Toast",
+      "name": "Toast",
+      "category": "feedback",
+      "source": "components/feedback/Toast.jsx",
+      "sourceHash": "59751bc155f09c1db17687436527812cc1a3c389043af0f00ef2411320da1657"
+    },
+    {
+      "id": "feedback/Tooltip",
+      "name": "Tooltip",
+      "category": "feedback",
+      "source": "components/feedback/Tooltip.jsx",
+      "sourceHash": "c09dbc117ede6d8df3afb86431b40158a55a991a4173d84896f3f9b86a7e7b06"
+    },
+    {
+      "id": "forms/Checkbox",
+      "name": "Checkbox",
+      "category": "forms",
+      "source": "components/forms/Checkbox.jsx",
+      "sourceHash": "9d0117a2dee622684b9e67e4b73746a4f4f70a879d2eb42b8d18add37cac8cd0"
+    },
+    {
+      "id": "forms/ComboBox",
+      "name": "ComboBox",
+      "category": "forms",
+      "source": "components/forms/ComboBox.jsx",
+      "sourceHash": "d8f70129067fbae509cfb623c04d78ba93ffb69c7f9907338d88fe48326c0f17"
+    },
+    {
+      "id": "forms/Dropdown",
+      "name": "Dropdown",
+      "category": "forms",
+      "source": "components/forms/Dropdown.jsx",
+      "sourceHash": "7d1e47a676043ddf128109b45cb8f87d7cfd3ba2298c99bc953423869a870b8a"
+    },
+    {
+      "id": "forms/FieldLabel",
+      "name": "FieldLabel",
+      "category": "forms",
+      "source": "components/forms/FieldLabel.jsx",
+      "sourceHash": "7539f99d7c727389ad60cbae47fbfda818d7eeefb2df16699913864dfb9a384e"
+    },
+    {
+      "id": "forms/NumberField",
+      "name": "NumberField",
+      "category": "forms",
+      "source": "components/forms/NumberField.jsx",
+      "sourceHash": "0569e157cf369a25b0ece7c0309a0325f01aa815e41f35059b4dabc533968d46"
+    },
+    {
+      "id": "forms/ProgressBar",
+      "name": "ProgressBar",
+      "category": "forms",
+      "source": "components/forms/ProgressBar.jsx",
+      "sourceHash": "43e213e1ade9f255ade6120ff21d30dbbd67d0e8613f53a00a29c41b4f6cff24"
+    },
+    {
+      "id": "forms/Radio",
+      "name": "Radio",
+      "category": "forms",
+      "source": "components/forms/Radio.jsx",
+      "sourceHash": "61fba874dc2868f742ba5aba5775dfe614961e9fc872a4ad6f658043a1381ecf"
+    },
+    {
+      "id": "forms/SearchField",
+      "name": "SearchField",
+      "category": "forms",
+      "source": "components/forms/SearchField.jsx",
+      "sourceHash": "59693f2f3193b8b1c119baf74282349ae063d32998736653a94906efc00fedd8"
+    },
+    {
+      "id": "forms/Slider",
+      "name": "Slider",
+      "category": "forms",
+      "source": "components/forms/Slider.jsx",
+      "sourceHash": "64c922202b8d336ae246fe715178b12cf6fe1eb63dea64d33a6d7cd5a0bd0cce"
+    },
+    {
+      "id": "forms/Switch",
+      "name": "Switch",
+      "category": "forms",
+      "source": "components/forms/Switch.jsx",
+      "sourceHash": "82185976d0463fdca45a33d5d88644e8e3da3bc6d2b477e40cc0f7ed90eda47c"
+    },
+    {
+      "id": "forms/TagInput",
+      "name": "TagInput",
+      "category": "forms",
+      "source": "components/forms/TagInput.jsx",
+      "sourceHash": "f56a6f23bf33802c45ac1554d21795dbc73de942ed24d40b74926ccb5898d2c7"
+    },
+    {
+      "id": "forms/TextArea",
+      "name": "TextArea",
+      "category": "forms",
+      "source": "components/forms/TextArea.jsx",
+      "sourceHash": "394088115284ff6dbad0ffaf1090a6a087d7c61581a36f5fbaff0e33de57d089"
+    },
+    {
+      "id": "forms/TextField",
+      "name": "TextField",
+      "category": "forms",
+      "source": "components/forms/TextField.jsx",
+      "sourceHash": "694a9825ba96286cb4368f21f2f694ee7be5387a666610eb57bcce252756e024"
+    },
+    {
+      "id": "forms/VectorField",
+      "name": "VectorField",
+      "category": "forms",
+      "source": "components/forms/VectorField.jsx",
+      "sourceHash": "bb26e6ea0a52a7c9050dae4f8f47aeff67fc10951acbcee678e9384bec0e5adc"
+    },
+    {
+      "id": "graph/GraphNode",
+      "name": "GraphNode",
+      "category": "graph",
+      "source": "components/graph/GraphNode.jsx",
+      "sourceHash": "7ed126bb7303cd988637e7f030200fe0c8bf649f0bba3e8a223859c3737562ad"
+    },
+    {
+      "id": "graph/GraphPort",
+      "name": "GraphPort",
+      "category": "graph",
+      "source": "components/graph/GraphPort.jsx",
+      "sourceHash": "c81ed1a90151029e763a011020cabc39c744e55b11bfcb42e34284b74a4797a2"
+    },
+    {
+      "id": "graph/GraphWire",
+      "name": "GraphWire",
+      "category": "graph",
+      "source": "components/graph/GraphWire.jsx",
+      "sourceHash": "9d8314439012e709b6812dd1b4edd7d0f4233ff819f84c7b7d5c52945b2d17fa"
+    },
+    {
+      "id": "graph/NodeCanvas",
+      "name": "NodeCanvas",
+      "category": "graph",
+      "source": "components/graph/NodeCanvas.jsx",
+      "sourceHash": "bca9a3abe8e65567686017f0ca828c1b60c4bd2ffd4233d327dbc4481d30a783"
+    },
+    {
+      "id": "graph/NodeSearch",
+      "name": "NodeSearch",
+      "category": "graph",
+      "source": "components/graph/NodeSearch.jsx",
+      "sourceHash": "ac9f320db807f07506badf8f97801163bc82f97a2f81de440f29944d5da50b23"
+    },
+    {
+      "id": "hud/HoverRef",
+      "name": "HoverRef",
+      "category": "hud",
+      "source": "components/hud/HoverRef.jsx",
+      "sourceHash": "f8026b3ccd2fc90c2dd51de1d3f1bc25624bf86ac61f85f7cc9d7fb07f074ca2"
+    },
+    {
+      "id": "hud/ItemSlot",
+      "name": "ItemSlot",
+      "category": "hud",
+      "source": "components/hud/ItemSlot.jsx",
+      "sourceHash": "dbcc9e37654f3db0e7babc72029a281cd5517db6b2f8a8964220f402871299f0"
+    },
+    {
+      "id": "hud/StatBar",
+      "name": "StatBar",
+      "category": "hud",
+      "source": "components/hud/StatBar.jsx",
+      "sourceHash": "383e58efec2c50f9bc345de76aee088868c52cdfb81c91d2cf4a2d39a5c3e47f"
+    },
+    {
+      "id": "hud/WorldMarker",
+      "name": "WorldMarker",
+      "category": "hud",
+      "source": "components/hud/WorldMarker.jsx",
+      "sourceHash": "5de9710baa88daa5e90d3771b470e9415e042de880be4640e265e47ba8478b7d"
+    },
+    {
+      "id": "inspector/FileField",
+      "name": "FileField",
+      "category": "inspector",
+      "source": "components/inspector/FileField.jsx",
+      "sourceHash": "11e67fec9d8539188876fd6a1ec3785c786a10883841b7d2cf7b7302390ac6df"
+    },
+    {
+      "id": "inspector/Inspector",
+      "name": "Inspector",
+      "category": "inspector",
+      "source": "components/inspector/Inspector.jsx",
+      "sourceHash": "e57eff8861eee72b07d7ea68cb96c1b5bb59603a5aad76aba0daf657e19f2884"
+    },
+    {
+      "id": "inspector/PropertyGroup",
+      "name": "PropertyGroup",
+      "category": "inspector",
+      "source": "components/inspector/PropertyGroup.jsx",
+      "sourceHash": "96c8cc00dccd853d565bc4b1d35c1d8cf72f8dcea087bcada0b9e16f405b6283"
+    },
+    {
+      "id": "inspector/PropertyRow",
+      "name": "PropertyRow",
+      "category": "inspector",
+      "source": "components/inspector/PropertyRow.jsx",
+      "sourceHash": "be9df960d6d695ba09fb279d4199993d06dda255cd551d57a2a7bf20d89bcdcc"
+    },
+    {
+      "id": "keys/Button",
+      "name": "Button",
+      "category": "keys",
+      "source": "components/keys/Button.jsx",
+      "sourceHash": "e70cb455405d661c3b64418d4d5d6ad1d7954d8c2da1b019b09b40f59bc92de9"
+    },
+    {
+      "id": "keys/FilterChip",
+      "name": "FilterChip",
+      "category": "keys",
+      "source": "components/keys/FilterChip.jsx",
+      "sourceHash": "67fbee56be9472078f58f0d6c8b743d9fe1072d167f07b4900aefd2f146db48e"
+    },
+    {
+      "id": "keys/Icon",
+      "name": "Icon",
+      "category": "keys",
+      "source": "components/keys/Icon.jsx",
+      "sourceHash": "3817fc62047beea0b02d4b3fcbac7558b862d67ac287e214071e14242f7cd250"
+    },
+    {
+      "id": "keys/IconKey",
+      "name": "IconKey",
+      "category": "keys",
+      "source": "components/keys/IconKey.jsx",
+      "sourceHash": "32beff3252f0d1e46f2bdabbd063dd64f442b13c84af33ebfdce8f8ade43878c"
+    },
+    {
+      "id": "keys/Key",
+      "name": "Key",
+      "category": "keys",
+      "source": "components/keys/Key.jsx",
+      "sourceHash": "f238c6eb91d7439f3fbaa1fee79caccdff4dbbef8ab45b923dc7d63235806a1c"
+    },
+    {
+      "id": "keys/Keycap",
+      "name": "Keycap",
+      "category": "keys",
+      "source": "components/keys/Keycap.jsx",
+      "sourceHash": "3dee10cd8e223bfa670571a6cfd33b2e9b09c17b40cd393ed0a33ccdf193a8ee"
+    },
+    {
+      "id": "keys/SplitButton",
+      "name": "SplitButton",
+      "category": "keys",
+      "source": "components/keys/SplitButton.jsx",
+      "sourceHash": "f89c6fc2752f4b1818909c268310bd028516abdb6340a32762e01d8cef3327aa"
+    },
+    {
+      "id": "keys/Toolbar",
+      "name": "Toolbar",
+      "category": "keys",
+      "source": "components/keys/Toolbar.jsx",
+      "sourceHash": "0ae012021d6aea547fa4ca781e804e8d09e0a24a6ab4551d3fb9c09609541d37"
+    },
+    {
+      "id": "layout/Breadcrumb",
+      "name": "Breadcrumb",
+      "category": "layout",
+      "source": "components/layout/Breadcrumb.jsx",
+      "sourceHash": "b7ce267b79b981d1bd6e8601abfb3cf657d01a7fb0fbf21a9b39a743da186ace"
+    },
+    {
+      "id": "layout/DocumentTabs",
+      "name": "DocumentTabs",
+      "category": "layout",
+      "source": "components/layout/DocumentTabs.jsx",
+      "sourceHash": "ccca8b7f49ac0586cdeef29ef3ecac5e8fdb86098d2ad4d3af3dbb5f24a959dd"
+    },
+    {
+      "id": "layout/Group",
+      "name": "Group",
+      "category": "layout",
+      "source": "components/layout/Group.jsx",
+      "sourceHash": "6c105b167fdd9dd4eb2732c198925608e1aa2cbf3aa00468ffed08848b032cec"
+    },
+    {
+      "id": "layout/Modal",
+      "name": "Modal",
+      "category": "layout",
+      "source": "components/layout/Modal.jsx",
+      "sourceHash": "9f86c1eb55063adc3fa9bb53ebcffe580cf2a6bb101e78331c4248af7df5dcda"
+    },
+    {
+      "id": "layout/Pager",
+      "name": "Pager",
+      "category": "layout",
+      "source": "components/layout/Pager.jsx",
+      "sourceHash": "8928b01abff210dbbf62d17a5e628a1bc278e4b25af375cd756a33d3ebe71ed0"
+    },
+    {
+      "id": "layout/Panel",
+      "name": "Panel",
+      "category": "layout",
+      "source": "components/layout/Panel.jsx",
+      "sourceHash": "22794081a8d9fccc38c26d5a49fc67469212ab61c95c094a84b77f69e1c3ed5d"
+    },
+    {
+      "id": "layout/Popover",
+      "name": "Popover",
+      "category": "layout",
+      "source": "components/layout/Popover.jsx",
+      "sourceHash": "74af32e4625b913cdf591071793e557d5badf75c2c302559b1db64fcd5e1b1cd"
+    },
+    {
+      "id": "layout/ScrollArea",
+      "name": "ScrollArea",
+      "category": "layout",
+      "source": "components/layout/ScrollArea.jsx",
+      "sourceHash": "f9c1a02557a74ef847ac93b4c76ac267962bb5b0e3b6bd2c9e01738eed6dc638"
+    },
+    {
+      "id": "layout/SegmentedTabs",
+      "name": "SegmentedTabs",
+      "category": "layout",
+      "source": "components/layout/SegmentedTabs.jsx",
+      "sourceHash": "8711e9eb5d97429c1b5868d6247486941d870f4536756e04d9f4018b2ad20aac"
+    },
+    {
+      "id": "layout/Separator",
+      "name": "Separator",
+      "category": "layout",
+      "source": "components/layout/Separator.jsx",
+      "sourceHash": "00dc1af1f2048f58bd3b84bc2a3a0e56a2165997c1aa2374564a90f1a8ca82a1"
+    },
+    {
+      "id": "layout/Sheet",
+      "name": "Sheet",
+      "category": "layout",
+      "source": "components/layout/Sheet.jsx",
+      "sourceHash": "3b69b1e5ef124f530db87b21e799eda1b321b558d205b919af3c8dc5aac23086"
+    },
+    {
+      "id": "layout/SpanTabs",
+      "name": "SpanTabs",
+      "category": "layout",
+      "source": "components/layout/SpanTabs.jsx",
+      "sourceHash": "b26a935b6483c48d791482d662f2b7f08cbd3c7adca26dc2f997e48a7ce3c60c"
+    },
+    {
+      "id": "layout/Splitter",
+      "name": "Splitter",
+      "category": "layout",
+      "source": "components/layout/Splitter.jsx",
+      "sourceHash": "bb1c3ccdbabc833d1ef094f976c06e78254f349635aa347b88adfdf1299790ef"
+    },
+    {
+      "id": "media/AudioPlayer",
+      "name": "AudioPlayer",
+      "category": "media",
+      "source": "components/media/AudioPlayer.jsx",
+      "sourceHash": "8afc3d852fbaed092fb84cc4bd796d8624cf9a277dd9a4faf63466d4a3894ead"
+    },
+    {
+      "id": "media/PlayButton",
+      "name": "PlayButton",
+      "category": "media",
+      "source": "components/media/PlayButton.jsx",
+      "sourceHash": "ac50ff201b710726ea3de8ad5e30f324bc101e1b846256a3ea185069d36148e3"
+    },
+    {
+      "id": "media/Scrubber",
+      "name": "Scrubber",
+      "category": "media",
+      "source": "components/media/Scrubber.jsx",
+      "sourceHash": "e57eaa9d8b6214a62da61f5e8e0dd3a829b45beb97fdf40f04260a36c06befa6"
+    },
+    {
+      "id": "media/VideoPlayer",
+      "name": "VideoPlayer",
+      "category": "media",
+      "source": "components/media/VideoPlayer.jsx",
+      "sourceHash": "d2a084ab8571af18ce41facf9bbc657f0061f46f85da07891f16a790a7d5483e"
+    },
+    {
+      "id": "mobile/AppBar",
+      "name": "AppBar",
+      "category": "mobile",
+      "source": "components/mobile/AppBar.jsx",
+      "sourceHash": "4fa275e5f6480462ce398d0e3722e2779b2758c8d0d4f1885c536be948d43cb9"
+    },
+    {
+      "id": "mobile/ChipRail",
+      "name": "ChipRail",
+      "category": "mobile",
+      "source": "components/mobile/ChipRail.jsx",
+      "sourceHash": "187ced427054f76c27f9b58e7f5d6849054d767cf8e497fd3718e05116d18995"
+    },
+    {
+      "id": "mobile/Composer",
+      "name": "Composer",
+      "category": "mobile",
+      "source": "components/mobile/Composer.jsx",
+      "sourceHash": "6b860540fb5c441e0a9d794c5bdc804363007187dde05ae800405384752abd37"
+    },
+    {
+      "id": "mobile/FormField",
+      "name": "FormField",
+      "category": "mobile",
+      "source": "components/mobile/FormField.jsx",
+      "sourceHash": "2932c0f13043b1beb4c091c64567aad274900e1c715e896d1e68296215514190"
+    },
+    {
+      "id": "mobile/ListRow",
+      "name": "ListRow",
+      "category": "mobile",
+      "source": "components/mobile/ListRow.jsx",
+      "sourceHash": "a4d147c9696f60d17b383c1f52676f6515fd28a58a02eab4542e3e4f7faed5db"
+    },
+    {
+      "id": "mobile/ListSection",
+      "name": "ListSection",
+      "category": "mobile",
+      "source": "components/mobile/ListSection.jsx",
+      "sourceHash": "b017d8cdcad53e9badcd96ba497254aa5a3cb80f67a8553383ef6ca44fa4c778"
+    },
+    {
+      "id": "mobile/QuotaRow",
+      "name": "QuotaRow",
+      "category": "mobile",
+      "source": "components/mobile/QuotaRow.jsx",
+      "sourceHash": "64414ea67dae3b8742bf0c90ae88b716ee6a0af1096e100e8d5ca959d1a8694e"
+    },
+    {
+      "id": "mobile/SaveBar",
+      "name": "SaveBar",
+      "category": "mobile",
+      "source": "components/mobile/SaveBar.jsx",
+      "sourceHash": "485910fe3178f62de97d9d5b9b4d066d4c77b375514d7bbb37698077706f7fcd"
+    },
+    {
+      "id": "mobile/SplitView",
+      "name": "SplitView",
+      "category": "mobile",
+      "source": "components/mobile/SplitView.jsx",
+      "sourceHash": "e985b0feb7ef4eb963718fae2e683c03ff65a7cd1b95faa3f3aed77556b146fd"
+    },
+    {
+      "id": "mobile/TabBar",
+      "name": "TabBar",
+      "category": "mobile",
+      "source": "components/mobile/TabBar.jsx",
+      "sourceHash": "807830652cbb228a0faff82bcd3ae6766bc65c674cd05d6691bf9f0350585e56"
+    },
+    {
+      "id": "mobile/TouchSheet",
+      "name": "TouchSheet",
+      "category": "mobile",
+      "source": "components/mobile/TouchSheet.jsx",
+      "sourceHash": "3a8f8dc582a493e76edd59ba71fc47d94e5511f30638951efdb5c1ce965b5287"
+    },
+    {
+      "id": "palette/CommandPalette",
+      "name": "CommandPalette",
+      "category": "palette",
+      "source": "components/palette/CommandPalette.jsx",
+      "sourceHash": "00ecab3d14c74f42d72567c99a17b8b174133560aa648061ed8719615c70f520"
+    },
+    {
+      "id": "palette/HotkeySheet",
+      "name": "HotkeySheet",
+      "category": "palette",
+      "source": "components/palette/HotkeySheet.jsx",
+      "sourceHash": "9b807dc379843d1091b0ddc31094a9ded265a0e2ba7c054cb3c8e3033ccfa464"
+    },
+    {
+      "id": "profiler/FrameGraph",
+      "name": "FrameGraph",
+      "category": "profiler",
+      "source": "components/profiler/FrameGraph.jsx",
+      "sourceHash": "145257aa060e92660754ff115855beb65fe2d08d6611a9243e0bc07e4bbd08db"
+    },
+    {
+      "id": "profiler/ZoneTimeline",
+      "name": "ZoneTimeline",
+      "category": "profiler",
+      "source": "components/profiler/ZoneTimeline.jsx",
+      "sourceHash": "525e9b1bd91acc481770d6ef2bac1cc5faad8ff3aa71800f089bd6d48e38b8ec"
+    },
+    {
+      "id": "settings/SettingField",
+      "name": "SettingField",
+      "category": "settings",
+      "source": "components/settings/SettingList.jsx",
+      "sourceHash": "d489cb5dc5310b282f45695d506e62fc537793887ecb7ede863aac70dd2c418f"
+    },
+    {
+      "id": "settings/SettingList",
+      "name": "SettingList",
+      "category": "settings",
+      "source": "components/settings/SettingList.jsx",
+      "sourceHash": "d489cb5dc5310b282f45695d506e62fc537793887ecb7ede863aac70dd2c418f"
+    },
+    {
+      "id": "settings/SettingRow",
+      "name": "SettingRow",
+      "category": "settings",
+      "source": "components/settings/SettingRow.jsx",
+      "sourceHash": "be389752a573830c0a9c762316766be258b83f929d308c96420a87f3a9f43e8f"
+    },
+    {
+      "id": "settings/SettingSection",
+      "name": "SettingSection",
+      "category": "settings",
+      "source": "components/settings/SettingList.jsx",
+      "sourceHash": "d489cb5dc5310b282f45695d506e62fc537793887ecb7ede863aac70dd2c418f"
+    },
+    {
+      "id": "settings/SettingStatus",
+      "name": "SettingStatus",
+      "category": "settings",
+      "source": "components/settings/SettingList.jsx",
+      "sourceHash": "d489cb5dc5310b282f45695d506e62fc537793887ecb7ede863aac70dd2c418f"
+    },
+    {
+      "id": "settings/SettingsPanel",
+      "name": "SettingsPanel",
+      "category": "settings",
+      "source": "components/settings/SettingsPanel.jsx",
+      "sourceHash": "fa8ef3da1847684bf80b457fce6277f22a966f004be3a9eafd558beca47f8cbb"
+    },
+    {
+      "id": "sidebar/DockSection",
+      "name": "DockSection",
+      "category": "sidebar",
+      "source": "components/sidebar/DockSection.jsx",
+      "sourceHash": "d60abc5b8eaee574d3f5056496d78d64f389b84b6ac2eade1105ab5a9ab6c1df"
+    },
+    {
+      "id": "sidebar/DockStack",
+      "name": "DockStack",
+      "category": "sidebar",
+      "source": "components/sidebar/DockStack.jsx",
+      "sourceHash": "7182f26e6d39d501bdea5257e2d5f6a6a9034263c7fa03c0b1731d12351c123c"
+    },
+    {
+      "id": "timeline/Timeline",
+      "name": "Timeline",
+      "category": "timeline",
+      "source": "components/timeline/Timeline.jsx",
+      "sourceHash": "5c471b36882feaadca836b06b0369aedf3caa1ec4bd11e9d198dde9f741210fd"
+    },
+    {
+      "id": "viewport/HudBar",
+      "name": "HudBar",
+      "category": "viewport",
+      "source": "components/viewport/HudBar.jsx",
+      "sourceHash": "84a40a93cac084db19b6c5aa9ab534bd02f1423f40050d543a814594b6605df6"
+    },
+    {
+      "id": "viewport/HudKey",
+      "name": "HudKey",
+      "category": "viewport",
+      "source": "components/viewport/HudBar.jsx",
+      "sourceHash": "84a40a93cac084db19b6c5aa9ab534bd02f1423f40050d543a814594b6605df6"
+    },
+    {
+      "id": "viewport/HudSelect",
+      "name": "HudSelect",
+      "category": "viewport",
+      "source": "components/viewport/HudBar.jsx",
+      "sourceHash": "84a40a93cac084db19b6c5aa9ab534bd02f1423f40050d543a814594b6605df6"
+    },
+    {
+      "id": "viewport/HudSep",
+      "name": "HudSep",
+      "category": "viewport",
+      "source": "components/viewport/HudBar.jsx",
+      "sourceHash": "84a40a93cac084db19b6c5aa9ab534bd02f1423f40050d543a814594b6605df6"
+    },
+    {
+      "id": "viewport/MeasureLine",
+      "name": "MeasureLine",
+      "category": "viewport",
+      "source": "components/viewport/TransformReadout.jsx",
+      "sourceHash": "6197b4adb507f68c206d88c4487db8730963c64af7d0c333897248a319943690"
+    },
+    {
+      "id": "viewport/SelectionMarquee",
+      "name": "SelectionMarquee",
+      "category": "viewport",
+      "source": "components/viewport/TransformReadout.jsx",
+      "sourceHash": "6197b4adb507f68c206d88c4487db8730963c64af7d0c333897248a319943690"
+    },
+    {
+      "id": "viewport/TransformGizmo",
+      "name": "TransformGizmo",
+      "category": "viewport",
+      "source": "components/viewport/TransformGizmo.jsx",
+      "sourceHash": "86b2810450652de09a8c97f609f61a8ffe8d21671723775ec6f7037593cc6c4e"
+    },
+    {
+      "id": "viewport/TransformReadout",
+      "name": "TransformReadout",
+      "category": "viewport",
+      "source": "components/viewport/TransformReadout.jsx",
+      "sourceHash": "6197b4adb507f68c206d88c4487db8730963c64af7d0c333897248a319943690"
+    },
+    {
+      "id": "viewport/ViewGizmo",
+      "name": "ViewGizmo",
+      "category": "viewport",
+      "source": "components/viewport/ViewGizmo.jsx",
+      "sourceHash": "8a4a67147fbd2d58933a6fa7cdaacb018d3a37c9aff986b909fd33a7f46b2033"
+    },
+    {
+      "id": "viewport/ViewportStats",
+      "name": "ViewportStats",
+      "category": "viewport",
+      "source": "components/viewport/TransformReadout.jsx",
+      "sourceHash": "6197b4adb507f68c206d88c4487db8730963c64af7d0c333897248a319943690"
+    },
+    {
+      "id": "windows/FloatingWindow",
+      "name": "FloatingWindow",
+      "category": "windows",
+      "source": "components/windows/FloatingWindow.jsx",
+      "sourceHash": "6cec9c903519d4be948d1489c586ce806dba81e65bce0b0ad73dc2d94509641a"
+    }
+  ]
+}

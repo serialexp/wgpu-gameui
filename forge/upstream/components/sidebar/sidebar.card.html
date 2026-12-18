@@ -1,0 +1,84 @@
+<!-- @dsCard group="Components · Sidebar" viewport="700x500" name="Sidebar sections" subtitle="DockStack + DockSection + ListView; Projects / Disk as dock tabs" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { DockPanel, DockStack, DockSection, ListView, Tree, SearchField, IconKey, EmptyState, StatusBar } = DS;
+  const names = ["LuaJIT", "agent-ui", "citybuilder", "claude-code-ui", "codex-adventure", "cool-rust-terminal", "cross-notifier", "diffusion", "gothab", "gpuix", "hexlab", "lumen-cli", "pixel-forge"];
+  const [tab, setTab] = React.useState("projects");
+  const [q, setQ] = React.useState({ projects: "", disk: "" });
+  const [proj, setProj] = React.useState("claude-code-ui");
+  const [sess, setSess] = React.useState(null);
+  const [node, setNode] = React.useState("p/claude-code-ui");
+  const projects = names.filter(n => n.toLowerCase().includes(q.projects.toLowerCase())).map(n => ({ id: n, label: n, glyph: "▣" }));
+  const sessions = [
+    { id: "a", label: "Fix websocket reconnect loop", sub: "01a01043 · 38 msgs", meta: "2h" },
+    { id: "b", label: "Session list virtualisation", sub: "01a01043 · 12 msgs", meta: "5h" },
+    { id: "c", label: "Add dark scrollbar to composer", sub: "01a0106b · 21 msgs", meta: "1d" },
+    { id: "d", label: "Tauri build fails on Fedora", sub: "3b504918 · 64 msgs", meta: "2d" },
+    { id: "e", label: "Refactor project scanner", sub: "41893117 · 9 msgs", meta: "3d" },
+    { id: "f", label: "Keyboard shortcuts pass", sub: "6bf59417 · 17 msgs", meta: "6d" },
+    { id: "g", label: "Initial scaffold", sub: "6f4898cb · 5 msgs", meta: "2w" },
+  ];
+  const dir = (id, label, kids) => ({ id, label, glyph: "▤", children: kids });
+  const file = (id, label) => ({ id, label, glyph: "◧" });
+  const fs = [dir("home", "bart", [
+    dir("p", "Projects", names.slice(0, 6).map(n => n === "claude-code-ui"
+      ? dir("p/" + n, n, [dir("p/" + n + "/src", "src", []), dir("p/" + n + "/src-tauri", "src-tauri", []), file("p/" + n + "/pkg", "package.json"), file("p/" + n + "/readme", "README.md")])
+      : dir("p/" + n, n, []))),
+    dir("dl", "Downloads", []), dir("doc", "Documents", []), dir("cfg", ".config", []),
+  ])];
+  const filt = (list, s) => !s ? list : list.map(n => {
+    const kids = n.children ? filt(n.children, s) : null;
+    return n.label.toLowerCase().includes(s.toLowerCase()) || (kids && kids.length) ? { ...n, children: kids || n.children } : null;
+  }).filter(Boolean);
+  const tree = filt(fs, q.disk);
+  const openAll = { home: true, p: true, "p/claude-code-ui": true };
+  const search = <SearchField value={q[tab]} onChange={v => setQ({ ...q, [tab]: v })} placeholder={tab === "projects" ? "Search projects…" : "Search ~/"} />;
+  const cur = sessions.find(s => s.id === sess);
+  const path = tab === "disk" ? "~/" + node.replace(/^p\//, "Projects/").replace(/^home$/, "") : "~/Projects/" + proj;
+  return (
+    <div style={{ height: 500, display: "flex", flexDirection: "column" }}>
+      <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+        <DockPanel width={244} tabs={[{ id: "projects", label: "Projects", count: names.length }, { id: "disk", label: "Disk" }]} value={tab} onTab={setTab} onClose={() => {}} style={{ borderRight: "1px solid rgba(0,0,0,0.7)" }}>
+          {tab === "projects" ? (
+            <DockStack key="projects">
+              <DockSection title="Projects" count={projects.length} weight={1} toolbar={search} actions={<IconKey glyph="⟳" size={17} tone="ghost" title="Rescan" />}>
+                <ListView items={projects} selected={proj} onSelect={setProj} highlight={q.projects} empty={"No projects match \u201c" + q.projects + "\u201d"} />
+              </DockSection>
+              <DockSection title="Sessions" count={sessions.length} weight={1.3} actions={<IconKey glyph="+" size={17} tone="ghost" title="New session" />}>
+                <ListView twoLine items={sessions} selected={sess} onSelect={setSess} />
+              </DockSection>
+            </DockStack>
+          ) : (
+            <DockStack key="disk">
+              <DockSection title="Home" toolbar={search} actions={<IconKey glyph="⌂" size={17} tone="ghost" title="Go to home" />}>
+                <div style={{ flex: 1, minHeight: 0, overflowY: "auto", scrollbarWidth: "none", paddingTop: 2 }}>
+                  {tree.length ? <Tree visibility={false} key={q.disk ? "f" : "n"} nodes={tree} selected={node} onSelect={setNode} defaultOpen={q.disk ? { home: true, p: true } : openAll} />
+                    : <EmptyState glyph="⌕" title={"Nothing matches \u201c" + q.disk + "\u201d"} height={120} />}
+                </div>
+              </DockSection>
+            </DockStack>
+          )}
+        </DockPanel>
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", justifyContent: "center", background: "var(--surface-app)" }}>
+          {cur ? <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 6 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-value)" }}>{cur.label}</span>
+            <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-caption)" }}>{proj} · {cur.sub}</span>
+          </div> : <EmptyState glyph="◫" title="No session selected" hint="Pick a session, or start a new one with +" />}
+        </div>
+      </div>
+      <StatusBar zones={[<span style={{ fontFamily: "var(--font-mono)" }}>{path}</span>]} right={["connected"]} />
+    </div>
+  );
+});
+</script>
+</body></html>

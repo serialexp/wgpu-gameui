@@ -1,0 +1,79 @@
+/* Shell (OS-level) window chrome. Distinct from in-app FloatingWindow (--h-dock-header 24px):
+   OS windows are taller, carry a focus line, real caption keys, and the app's own icon. */
+@keyframes forge-attention { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+:root {
+  --h-os-titlebar: 28px; /* @kind spacing */          /* OS window title bar — dock header is 24 */
+  --os-focus-line: 2px; /* @kind spacing */           /* top edge of every OS window */
+  --os-focus-line-on: var(--accent);                  /* focused window only */
+  --os-focus-line-off: #24292e;                       /* every other window: same line, unlit */
+  --os-focus-glow: 0 0 7px var(--accent-glow); /* @kind shadow */
+
+  --os-titlebar-on: linear-gradient(180deg, #272d33, #181c20); /* @kind color */
+  --os-titlebar-off: linear-gradient(180deg, #1f2328, #16191d); /* @kind color */
+  --os-titlebar-hi-on: inset 0 1px 0 rgba(255,255,255,0.11); /* @kind shadow */
+  --os-titlebar-hi-off: inset 0 1px 0 rgba(255,255,255,0.06); /* @kind shadow */
+  --os-titlebar-edge: #0a0b0d;
+  --os-app-icon: 16px; /* @kind spacing */            /* the app's own art, never redrawn */
+
+  --os-caption-key-w: 22px; /* @kind spacing */       /* minimize / maximize halves of the split key */
+  --os-caption-key-h: 18px; /* @kind spacing */
+  --os-close-key-w: 26px; /* @kind spacing */         /* close: own key, red in the active context only */
+  --os-caption-gap: 5px; /* @kind spacing */          /* split key ↔ close */
+  --split-seam: inset -1px 0 0 rgba(0,0,0,0.42); /* @kind shadow */     /* right edge of left half */
+  --split-seam-hi: inset 1px 0 0 rgba(255,255,255,0.09); /* @kind shadow */ /* left edge of right half */
+
+  --shadow-os-window-on: 0 16px 40px rgba(0,0,0,0.7), 0 2px 6px rgba(0,0,0,0.5); /* @kind shadow */
+  --shadow-os-window-off: 0 8px 22px rgba(0,0,0,0.5); /* @kind shadow */
+  /* maximized: no frame edge, no radius, no shadow — the focus line stays */
+
+  --h-taskbar: 30px; /* @kind spacing */
+  --w-taskbar-button: 168px; /* @kind spacing */
+  --h-taskbar-button: 22px; /* @kind spacing */
+  /* Icon taskbar (default): taller bar, icon-only keys. Idle pinned app = flat glyph, running = raised key,
+     focused = held down. Names live in the hover drop-up, never on the bar. */
+  --h-taskbar-tall: 40px; /* @kind spacing */
+  --w-taskbar-icon: 40px; /* @kind spacing */
+  --h-taskbar-icon-key: 32px; /* @kind spacing */
+  --os-app-icon-lg: 24px; /* @kind spacing */
+  /* Tray: sunken well at the right end of the taskbar holding ghost glyph keys + clock. The bar never glows;
+     a tray drop-up is the active context while open, so its sliders/switches may use accent. */
+  --w-tray-key: 24px; /* @kind spacing */
+  --w-tray-pop: 260px; /* @kind spacing */
+  --tray-well: rgba(0,0,0,0.22); /* @kind color */
+  --tray-well-inset: inset 0 1px 2px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.06); /* @kind shadow */
+  /* Notifications (cross-notifier payload): toasts stack bottom-right above the tray — oldest in front,
+     newer ones peek above it. Status reads from the left bar only; info is neutral, never accent. */
+  --w-notify: 300px; /* @kind spacing */
+  --h-notify: 120px; /* @kind spacing */          /* every card is the same size; hover grows the front one */
+  --pad-notify: 12px; /* @kind spacing */
+  --notify-status-w: 3px; /* @kind spacing */
+  --notify-icon: 32px; /* @kind spacing */
+  --notify-peek: 20px; /* @kind spacing */
+  --notify-stack-shrink: 0.02; /* @kind other */
+  --notify-max-visible: 4; /* @kind other */
+  --notify-info: oklch(0.62 0.03 230); /* @kind color */
+  --w-notify-center: 340px; /* @kind spacing */
+
+  --attention-dot: 6px; /* @kind spacing */           /* background window wants you — warn hue, never accent/red */
+  --attention-glow: 0 0 0 2px oklch(0.75 0.13 var(--hue-warn) / 0.22), 0 0 6px var(--warn-soft); /* @kind shadow */
+  --motion-attention: forge-attention 1.4s ease-in-out infinite; /* @kind other */
+
+  --snap-edge: 8px; /* @kind spacing */               /* pointer within this of a screen edge arms a snap zone */
+  --snap-preview-fill: oklch(0.74 0.11 var(--hue-accent) / 0.10);
+  --snap-preview-edge: oklch(0.74 0.11 var(--hue-accent) / 0.55);
+
+  /* Location motion — the one shell exception to "instant": a window outline zooms between
+     the window and its taskbar button on minimize / restore. Outline only, no fade, no scale of content. */
+  --os-zoom: 180ms; /* @kind other */
+  --os-zoom-steps: steps(7, end); /* @kind other */   /* stepped, Win95-style — mechanical, not eased */
+  --os-zoom-outline: 2px solid var(--ink-glyph); /* @kind other */
+
+  --z-os-desktop: 0; /* @kind other */
+  --z-os-window: 100; /* @kind other */              /* raised windows stack upward from here */
+  --z-os-taskbar: 1000; /* @kind other */
+  --z-os-popup: 1100; /* @kind other */              /* launcher, tray drop-ups */
+  --z-os-notify: 1200; /* @kind other */
+  --z-os-osd: 1300; /* @kind other */                /* volume / brightness overlays, zoom outline */
+  --z-os-modal: 1400; /* @kind other */              /* system-modal prompts: fixed, no caption keys */
+  --z-os-lock: 2000; /* @kind other */
+}

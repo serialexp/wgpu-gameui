@@ -725,6 +725,9 @@ fn settings_sections(
         "SettingsView",
         "tabs, page list and search over one schema",
     );
+    // Forge's SettingsPanel, drawn from its SettingRows.
+    flow.claim("settings/SettingsPanel");
+    flow.claim("settings/SettingRow");
     type Setup = fn(&mut SettingsState);
     /// Which hooks a case draws with.
     #[derive(Clone, Copy, PartialEq)]
@@ -2390,9 +2393,11 @@ const LABEL_SIZE: f32 = 11.0;
 const LABEL_CHAR_W: f32 = 6.0;
 
 /// A category of the gallery catalogue. The component categories are the
-/// Forge Design System's groups (its `components/<group>/` folders);
-/// `Foundations` holds type, text and icons, and `Engine` holds rendering
-/// and layout machinery Forge has no component for.
+/// Forge Design System's groups (its `components/<group>/` folders, checked
+/// against `forge/manifest.json`); `Foundations` holds type, text and icons,
+/// and `Engine` holds rendering and layout machinery Forge has no component
+/// for. Add a variant when a section first needs a Forge category that has
+/// none yet; the index page lists every Forge category either way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum Category {
     Foundations,
@@ -2468,151 +2473,96 @@ impl Category {
     }
 }
 
-/// The Forge Design System's components, by category, as listed in its
-/// `_ds_manifest.json` (Claude Design project "Forge Design System",
-/// 2026-09-26). The index page lists the ones the gallery has no section for
-/// as missing. Update it when Forge gains or renames a component.
-const FORGE_COMPONENTS: &[(Category, &[&str])] = &[
-    (
-        Category::Chrome,
-        &[
-            "Console",
-            "ContextMenu",
-            "DockPanel",
-            "MenuBar",
-            "MenuSheet",
-            "StatusBar",
-        ],
-    ),
-    (
-        Category::Data,
-        &[
-            "AssetGrid",
-            "BarChart",
-            "CountBubble",
-            "DragList",
-            "DropZone",
-            "LineChart",
-            "ListView",
-            "MiniMeter",
-            "ScatterPlot",
-            "Table",
-            "Thumb",
-            "Tree",
-            "Waffle",
-        ],
-    ),
-    (
-        Category::Dialogs,
-        &["AlertDialog", "ConfirmDialog", "FileDialog", "PromptDialog"],
-    ),
-    (
-        Category::Editors,
-        &["ColorPicker", "CurveEditor", "GradientRamp"],
-    ),
-    (
-        Category::Feedback,
-        &[
-            "Badge",
-            "Banner",
-            "BusyDots",
-            "EmptyState",
-            "Placeholder",
-            "Skeleton",
-            "Spinner",
-            "StatusDot",
-            "StatusIcon",
-            "Toast",
-            "Tooltip",
-        ],
-    ),
-    (
-        Category::Forms,
-        &[
-            "Checkbox",
-            "ChoiceCard",
-            "ComboBox",
-            "Dropdown",
-            "FieldLabel",
-            "NumberField",
-            "ProgressBar",
-            "Radio",
-            "SearchField",
-            "Slider",
-            "Switch",
-            "TagInput",
-            "TextArea",
-            "TextField",
-            "VectorField",
-        ],
-    ),
-    (
-        Category::Inspector,
-        &["FileField", "Inspector", "PropertyGroup", "PropertyRow"],
-    ),
-    (
-        Category::Keys,
-        &[
-            "Button",
-            "FilterChip",
-            "IconKey",
-            "Key",
-            "Keycap",
-            "Toolbar",
-        ],
-    ),
-    (
-        Category::Layout,
-        &[
-            "Breadcrumb",
-            "DocumentTabs",
-            "Group",
-            "Modal",
-            "Pager",
-            "Panel",
-            "Popover",
-            "ScrollArea",
-            "SegmentedTabs",
-            "Separator",
-            "Sheet",
-            "SpanTabs",
-            "Splitter",
-        ],
-    ),
-    (
-        Category::Media,
-        &["AudioPlayer", "PlayButton", "Scrubber", "VideoPlayer"],
-    ),
-    (Category::Mobile, &["AppBar", "TabBar"]),
-    (Category::Palette, &["CommandPalette"]),
-    (Category::Settings, &["SettingRow", "SettingsPanel"]),
-    (Category::Sidebar, &["DockSection", "DockStack"]),
-    (Category::Timeline, &["Timeline"]),
-    (
-        Category::Viewport,
-        &[
-            "HudBar",
-            "HudSep",
-            "HudKey",
-            "HudSelect",
-            "TransformGizmo",
-            "TransformReadout",
-            "SelectionMarquee",
-            "MeasureLine",
-            "ViewportStats",
-            "ViewGizmo",
-        ],
-    ),
-    (Category::Windows, &["FloatingWindow"]),
-];
+/// The Forge components both galleries count coverage against:
+/// `forge/manifest.json`, which `pnpm manifest` (in `web/`) generates from the
+/// Forge DS snapshot in `forge/upstream/`. See `docs/design/forge-web.md`.
+struct ForgeManifest {
+    /// The sha256 the manifest carries. `coverage.json` records it, so the
+    /// coverage report can tell a stale gallery run from a current one.
+    digest: String,
+    /// The DS categories (its `components/<folder>/`s), in manifest order.
+    categories: Vec<String>,
+    /// Every component, in manifest order (by category, then name).
+    components: Vec<ForgeComponent>,
+}
 
-/// Forge's components in `category`, in Forge's order (empty for
-/// `Foundations` and `Engine`).
-fn forge_components(category: Category) -> &'static [&'static str] {
-    FORGE_COMPONENTS
-        .iter()
-        .find(|(c, _)| *c == category)
-        .map_or(&[], |(_, names)| *names)
+/// One Forge component in the manifest.
+struct ForgeComponent {
+    /// `<category>/<Name>`, e.g. `keys/Key`.
+    id: String,
+    name: String,
+    category: String,
+}
+
+impl ForgeManifest {
+    fn parse(json: &str) -> Self {
+        let value: serde_json::Value =
+            serde_json::from_str(json).expect("forge/manifest.json is JSON");
+        let text = |v: &serde_json::Value, key: &str| -> String {
+            v[key]
+                .as_str()
+                .unwrap_or_else(|| panic!("forge/manifest.json: `{key}` is not a string in {v}"))
+                .to_owned()
+        };
+        let list = |key: &str| -> &Vec<serde_json::Value> {
+            value[key]
+                .as_array()
+                .unwrap_or_else(|| panic!("forge/manifest.json: `{key}` is not an array"))
+        };
+        Self {
+            digest: text(&value, "digest"),
+            categories: list("categories").iter().map(|c| text(c, "id")).collect(),
+            components: list("components")
+                .iter()
+                .map(|c| ForgeComponent {
+                    id: text(c, "id"),
+                    name: text(c, "name"),
+                    category: text(c, "category"),
+                })
+                .collect(),
+        }
+    }
+
+    /// Whether `id` (`<category>/<Name>`) is a Forge component.
+    fn contains(&self, id: &str) -> bool {
+        self.components.iter().any(|c| c.id == id)
+    }
+
+    /// Forge's components in `category`, in manifest order.
+    fn in_category<'a>(&'a self, category: &'a str) -> impl Iterator<Item = &'a ForgeComponent> {
+        self.components
+            .iter()
+            .filter(move |c| c.category == category)
+    }
+}
+
+/// The manifest, read at compile time so a regenerated manifest rebuilds the
+/// gallery.
+static FORGE: std::sync::LazyLock<ForgeManifest> =
+    std::sync::LazyLock::new(|| ForgeManifest::parse(include_str!("../../../forge/manifest.json")));
+
+/// A gallery category other than `Foundations` and `Engine` is a Forge DS
+/// category, so a section filed under it can claim that category's
+/// components and the index page can list the ones still missing.
+#[test]
+fn gallery_categories_are_forge_categories() {
+    for category in Category::ALL {
+        if matches!(category, Category::Foundations | Category::Engine) {
+            continue;
+        }
+        assert!(
+            FORGE.categories.iter().any(|c| c == category.name()),
+            "gallery category {:?} is not in forge/manifest.json",
+            category.name()
+        );
+    }
+    assert!(
+        !FORGE
+            .categories
+            .iter()
+            .any(|c| c == "foundations" || c == "engine"),
+        "the gallery's own categories must not collide with Forge's"
+    );
 }
 
 /// A wrapping grid of labeled preview cells.
@@ -2654,9 +2604,11 @@ impl Flow {
 
     /// Break to a new row and draw a section header for one catalogue entry:
     /// `component` in `category`, with an optional one-line `subtitle` (`""`
-    /// for none). Use Forge's component name where Forge has the component,
-    /// so the index page can tell which Forge components are missing. Each
-    /// `(category, component)` gets exactly one section.
+    /// for none). Use Forge's component name where Forge has the component:
+    /// the section then claims the manifest id `<category>/<component>`, and
+    /// the index page and `coverage.json` count it as covered. Each
+    /// `(category, component)` gets exactly one section. A section that also
+    /// shows other Forge components claims them with [`Flow::claim`].
     fn section(
         &mut self,
         list: &mut DrawList,
@@ -2697,11 +2649,27 @@ impl Flow {
             category,
             component,
             subtitle,
+            claims: Vec::new(),
             top: section_top,
             bottom: section_top,
         });
         self.cur_y += 24.0;
         section_top
+    }
+
+    /// Claim the Forge component `id` (`<category>/<Name>`, from
+    /// `forge/manifest.json`) for the current section as well as its own: for
+    /// a section that shows a Forge component other than the one it is named
+    /// after. Several sections may claim one id.
+    fn claim(&mut self, id: &'static str) {
+        assert!(
+            FORGE.contains(id),
+            "gallery claims {id:?}, which is not in forge/manifest.json"
+        );
+        let section = self
+            .current_section
+            .expect("a claim must belong to a section");
+        self.sections[section].claims.push(id);
     }
 
     fn finish_sections(&mut self) {
@@ -2762,6 +2730,8 @@ struct GallerySection {
     category: Category,
     component: &'static str,
     subtitle: &'static str,
+    /// Forge component ids claimed by [`Flow::claim`], beyond the section's own.
+    claims: Vec<&'static str>,
     top: f32,
     bottom: f32,
 }
@@ -2858,6 +2828,7 @@ fn component_filter_matches_exactly_and_remaps_cells() {
             category: Category::Data,
             component: "LineChartExtra",
             subtitle: "",
+            claims: Vec::new(),
             top: 0.0,
             bottom: 10.0,
         },
@@ -2865,6 +2836,7 @@ fn component_filter_matches_exactly_and_remaps_cells() {
             category: Category::Data,
             component: "LineChart",
             subtitle: "",
+            claims: Vec::new(),
             top: 10.0,
             bottom: 20.0,
         },
@@ -3265,10 +3237,18 @@ fn save_gallery_images(
         section_img
             .save(format!("{output_dir}/{file}"))
             .expect("save gallery section PNG");
+        let own = format!("{category}/{component}");
+        let mut forge_ids: Vec<String> = FORGE.contains(&own).then_some(own).into_iter().collect();
+        for id in &section.claims {
+            if !forge_ids.iter().any(|claimed| claimed == id) {
+                forge_ids.push((*id).to_owned());
+            }
+        }
         entries.push(IndexEntry {
             category: section.category,
             component,
             subtitle: section.subtitle,
+            forge_ids,
             file,
             size: section_img.dimensions(),
             cells: Vec::new(),
@@ -3300,12 +3280,12 @@ fn save_gallery_images(
         });
     }
 
-    let covered = FORGE_COMPONENTS
+    let claimed: std::collections::HashSet<&str> = entries
         .iter()
-        .flat_map(|(category, names)| names.iter().map(move |name| (*category, *name)))
-        .filter(|key| seen.contains(key))
-        .count();
-    let forge_total: usize = FORGE_COMPONENTS.iter().map(|(_, names)| names.len()).sum();
+        .flat_map(|e| e.forge_ids.iter().map(String::as_str))
+        .collect();
+    let covered = claimed.len();
+    let forge_total = FORGE.components.len();
     eprintln!(
         "wrote {} section and {} cell images to {output_dir} \
          ({covered} of {forge_total} Forge components)",
@@ -3337,6 +3317,9 @@ struct IndexEntry {
     category: Category,
     component: &'static str,
     subtitle: &'static str,
+    /// The Forge components (manifest ids) the section claims: its own, if
+    /// Forge has it, and any it claims with [`Flow::claim`].
+    forge_ids: Vec<String>,
     /// Section image path, relative to its theme's directory.
     file: String,
     /// Section image size in pixels.
@@ -3406,23 +3389,31 @@ fn gallery_index_html(themes: &[ThemeImages]) -> String {
     use std::fmt::Write as _;
 
     let entries = &themes[0].entries;
+    let claimed: std::collections::HashSet<&str> = entries
+        .iter()
+        .flat_map(|e| e.forge_ids.iter().map(String::as_str))
+        .collect();
+    // The gallery's own Foundations first, then every Forge category (whether
+    // the gallery has a section in it or not), then Engine.
+    let groups = std::iter::once(Category::Foundations.name())
+        .chain(FORGE.categories.iter().map(String::as_str))
+        .chain(std::iter::once(Category::Engine.name()));
     let mut nav = String::new();
     let mut body = String::new();
     let mut missing_total = Vec::new();
-    for category in Category::ALL {
-        let g = category.name();
-        let forge = forge_components(category);
+    for g in groups {
+        let forge: Vec<&str> = FORGE.in_category(g).map(|c| c.name.as_str()).collect();
         let mut in_group: Vec<&IndexEntry> =
-            entries.iter().filter(|e| e.category == category).collect();
+            entries.iter().filter(|e| e.category.name() == g).collect();
         // Forge's components in Forge's order, then gameui's own by name.
         in_group.sort_by_key(|e| {
             let forge_index = forge.iter().position(|name| *name == e.component);
             (forge_index.unwrap_or(usize::MAX), e.component)
         });
-        let missing: Vec<&str> = forge
-            .iter()
-            .copied()
-            .filter(|name| !in_group.iter().any(|e| e.component == *name))
+        let missing: Vec<&str> = FORGE
+            .in_category(g)
+            .filter(|c| !claimed.contains(c.id.as_str()))
+            .map(|c| c.name.as_str())
             .collect();
         if in_group.is_empty() && missing.is_empty() {
             continue;
@@ -3505,7 +3496,7 @@ fn gallery_index_html(themes: &[ThemeImages]) -> String {
         body.push_str("</div>\n");
     }
 
-    let forge_total: usize = FORGE_COMPONENTS.iter().map(|(_, names)| names.len()).sum();
+    let forge_total = FORGE.components.len();
     let covered = forge_total - missing_total.len();
     let missing_list = missing_total
         .iter()
@@ -3736,6 +3727,103 @@ fn render_widget_gallery() {
     let index = format!("{output_dir}/index.html");
     std::fs::write(&index, gallery_index_html(&themes)).expect("write gallery index");
     eprintln!("browse the gallery at {index}");
+    // A filtered run draws one component, so its coverage would be wrong.
+    if std::env::var_os("GAMEUI_GALLERY_COMPONENT").is_none() {
+        let coverage = format!("{output_dir}/coverage.json");
+        std::fs::write(&coverage, coverage_json(&themes, &git_rev())).expect("write coverage.json");
+        eprintln!("wrote {coverage}");
+    }
+}
+
+/// The gallery's Forge coverage, for `web/scripts/coverage.ts` to set beside
+/// the web gallery's: for every manifest id a section claims, the sections
+/// that claim it and their images in every theme (paths relative to the
+/// output directory). `manifestDigest` and `gitRev` say which manifest and
+/// which source the run drew, so a stale report shows as stale, not as
+/// missing components.
+fn coverage_json(themes: &[ThemeImages], git_rev: &str) -> String {
+    let mut ids = serde_json::Map::new();
+    for entry in &themes[0].entries {
+        let section = format!("{}/{}", entry.category.name(), entry.component);
+        let images: Vec<String> = themes
+            .iter()
+            .filter_map(|theme| {
+                let file = &theme.entry(entry.category, entry.component)?.file;
+                Some(format!("{}/{file}", theme.dir))
+            })
+            .collect();
+        for id in &entry.forge_ids {
+            let slot = ids
+                .entry(id.clone())
+                .or_insert_with(|| serde_json::json!({ "sections": [], "images": [] }));
+            slot["sections"]
+                .as_array_mut()
+                .unwrap()
+                .push(section.clone().into());
+            let slot_images = slot["images"].as_array_mut().unwrap();
+            slot_images.extend(images.iter().cloned().map(serde_json::Value::from));
+        }
+    }
+    let report = serde_json::json!({
+        "manifestDigest": FORGE.digest,
+        "gitRev": git_rev,
+        "themes": themes.iter().map(|t| t.dir).collect::<Vec<_>>(),
+        "ids": ids,
+    });
+    serde_json::to_string_pretty(&report).unwrap() + "\n"
+}
+
+#[test]
+fn coverage_lists_each_claimed_id_with_its_sections_and_images() {
+    let entry = |category, component: &'static str, forge_ids: &[&str]| IndexEntry {
+        category,
+        component,
+        subtitle: "",
+        forge_ids: forge_ids.iter().map(|id| (*id).to_owned()).collect(),
+        file: format!("{}/{component}.png", category.name()),
+        size: (1, 1),
+        cells: Vec::new(),
+    };
+    let theme = |dir| ThemeImages {
+        dir,
+        label: dir.to_owned(),
+        entries: vec![
+            entry(Category::Keys, "Key", &["keys/Key"]),
+            entry(Category::Keys, "WellChip", &[]),
+            entry(Category::Forms, "Checkbox", &["forms/Checkbox", "keys/Key"]),
+        ],
+    };
+    let json = coverage_json(&[theme("overlay"), theme("forge")], "abc123");
+    let report: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(report["manifestDigest"], FORGE.digest.as_str());
+    assert_eq!(report["gitRev"], "abc123");
+    assert_eq!(report["themes"], serde_json::json!(["overlay", "forge"]));
+    assert_eq!(
+        report["ids"]["keys/Key"],
+        serde_json::json!({
+            "sections": ["keys/Key", "forms/Checkbox"],
+            "images": [
+                "overlay/keys/Key.png", "forge/keys/Key.png",
+                "overlay/forms/Checkbox.png", "forge/forms/Checkbox.png",
+            ],
+        })
+    );
+    assert_eq!(
+        report["ids"].as_object().unwrap().len(),
+        2,
+        "WellChip claims nothing"
+    );
+}
+
+/// The repository's `HEAD` commit, or `"unknown"` outside a git checkout.
+fn git_rev() -> String {
+    std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| String::from_utf8(out.stdout).ok())
+        .map_or_else(|| "unknown".to_owned(), |rev| rev.trim().to_owned())
 }
 
 /// Draw the whole gallery in `theme` and render it in pages, writing its
@@ -4217,6 +4305,7 @@ fn render_gallery(
         #[cfg(feature = "phosphor-icons")]
         {
             flow.section(list, Category::Foundations, "Icons", "Phosphor, MSDF");
+            flow.claim("keys/Icon");
 
             // A sample spread across the whole set at a single readable size:
             // all of Phosphor's icons would make the section several pages tall.
@@ -4248,6 +4337,7 @@ fn render_gallery(
                 "Cursor",
                 "Forge set, 1× and 2×, hotspot dotted",
             );
+            flow.claim("cursor/Cursor");
             let (one, two) = &cursor_sprites;
             for &(icon, sprite, _) in one {
                 let r = flow.cell(list, icon.name(), 32.0, 32.0);

@@ -1,0 +1,48 @@
+<!-- @dsCard group="Components · Data" viewport="1000x760" name="BarChart · States" subtitle="Empty, single, all-zero, sub-pixel, outlier, 91 bars; scatter empty + flagged" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { BarChart, ScatterPlot } = DS;
+  const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(11);
+  const usd = v => "$" + v.toFixed(v < 10 ? 2 : 0);
+  const S = [{ name: "Opus", colour: "oklch(0.68 0.1 300)" }, { name: "Sonnet", colour: "oklch(0.68 0.1 230)" }, { name: "Haiku", colour: "oklch(0.68 0.1 160)" }];
+  const day = i => { const d = new Date(2026, 8, 3 + i); return { label: d.toLocaleDateString("en", { month: "short", day: "numeric" }), long_label: d.toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" }) }; };
+  const mk = (n, f) => Array.from({ length: n }, (_, i) => ({ ...day(i), ...f(i, n) }));
+  const [data] = React.useState(() => {
+  const cases = [
+    ["Empty", []],
+    ["Single bar", mk(1, () => ({ segments: [18.2, 6.1, 1.4], reference: 30, current: true }))],
+    ["All zero", mk(12, () => ({ segments: [0, 0, 0] }))],
+    ["Sub-pixel segments", mk(20, i => ({ segments: i === 6 ? [41.5, 2.1, 0.02] : [0.04 * rnd(), 0.06 * rnd(), i % 5 ? 0.01 : 0] }))],
+    ["Tall outlier", mk(16, i => ({ segments: i === 9 ? [210, 40, 6] : [8 + rnd() * 6, 3 + rnd() * 3, rnd()], reference: 22 }))],
+    ["91 bars", mk(91, (i, n) => ({ segments: [rnd() * 9 * (1 + Math.sin(i / 9)), rnd() * 5, rnd() * 2], current: i === n - 1 }))],
+  ];
+  const pts = Array.from({ length: 40 }, (_, i) => ({ x: i / 39, y: 400 + rnd() * 200, flagged: i % 9 === 4, tip: (39 - i) * 6 + " h ago" }));
+  const narrow = mk(30, (i, n) => ({ segments: [rnd() * 9, rnd() * 4, rnd() * 2], current: i === n - 1 }));
+  return { cases, pts, narrow }; });
+  const { cases, pts, narrow } = data;
+  const cap = { fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "var(--track-caption)", textTransform: "uppercase", color: "var(--ink-caption)" };
+  return (
+    <div style={{ padding: 16, display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: "18px 20px", color: "var(--ink-row)", fontFamily: "var(--font-sans)", fontSize: 11 }}>
+      {cases.map(([t, b]) => <div key={t} style={{ display: "flex", flexDirection: "column", gap: 6 }}><span style={cap}>{t}</span>
+        <BarChart bars={b} series={S} format={usd} height={120} legend={false} /></div>)}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}><span style={cap}>Scatter · first readings</span>
+        <ScatterPlot points={pts.slice(0, 2)} reference_y={null} minPoints={3} emptyHint="2 of 3 readings · history starts at deploy" /></div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}><span style={cap}>Scatter · with flagged</span>
+        <ScatterPlot points={pts} reference_y={498} format={v => Math.round(v) + ""} xLabels={["10 d ago", "now"]} /></div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}><span style={cap}>Narrow · 300px, legend wraps</span>
+        <div style={{ width: 300 }}><BarChart bars={narrow} series={[...S, { name: "Thinking", colour: "oklch(0.68 0.1 40)", estimated: true }]} format={usd} height={90} /></div></div>
+    </div>
+  );
+});
+</script>
+</body></html>

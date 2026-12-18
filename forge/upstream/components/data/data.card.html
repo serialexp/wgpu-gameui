@@ -1,0 +1,38 @@
+<!-- @dsCard group="Components · Data" viewport="700x380" name="Data" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const Cap = ({ children }) => <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px", letterSpacing: "0.16em", textTransform: "uppercase", color: "var(--ink-caption)" }}>{children}</span>;
+mountForge(DS => function Demo() {
+
+  const { Table, Tree, Badge, CountBubble, ScrollArea, AssetGrid } = DS;
+  const [sel, setSel] = React.useState("Terrain");
+  const [sort, setSort] = React.useState("name");
+  const [t, setT] = React.useState("bridge");
+  const cols = [{ id: "name", label: "Asset" }, { id: "type", label: "Type" }, { id: "tris", label: "Tris" }, { id: "state", label: "State", align: "center", width: "64px" }];
+  const rows = [["Bridge_A", "Mesh", "18,204", "baked"], ["Terrain", "Heightmap", "96,512", "error"], ["Water_Volume", "Volume", "1,024", "draft"], ["Crate_Stack", "Instanced", "7,360", "stale"]].map(r => ({ id: r[0], name: r[0], type: r[1], tris: r[2], state: r[3] }));
+  return (
+    <div style={{ padding: 18, display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 18 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <Table columns={cols} rows={rows} sort={sort} onSort={setSort} selected={sel} onSelect={setSel} render={(c, r) => c.id === "state" ? <Badge tone={r.state}>{r.state}</Badge> : r[c.id]} />
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          {["draft", "baked", "stale", "error", "live"].map(x => <Badge key={x} tone={x}>{x}</Badge>)}
+          <Badge tone="stale" icon="▲">2 warnings</Badge><CountBubble count={12} />
+        </div>
+      </div>
+      <ScrollArea height={200}>
+        <Tree selected={t} onSelect={setT} defaultOpen={{ level: true, props: true }} nodes={[{ id: "level", label: "Level_01", children: [{ id: "terrain", label: "Terrain" }, { id: "bridge", label: "Bridge_A" }, { id: "props", label: "Props", children: [{ id: "l1", label: "Lamp_01" }, { id: "l2", label: "Lamp_02 (locked)", disabled: true, reason: "Locked by another session" }, { id: "cr", label: "Crate_Stack" }] }, { id: "w", label: "Water_Volume", glyph: "◈" }, { id: "sp", label: "PlayerSpawn", glyph: "✦" }, { id: "sun", label: "Sun", glyph: "☀" }] }]} />
+      </ScrollArea>
+    </div>
+  );
+});
+</script>
+</body></html>

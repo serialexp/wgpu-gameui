@@ -1,0 +1,56 @@
+<!-- @dsCard group="Components · Dialogs" viewport="1020x330" name="Dialogs" subtitle="AlertDialog · ConfirmDialog · PromptDialog over Modal — Tab trapped, Esc cancels" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { AlertDialog, ConfirmDialog, PromptDialog, Button } = DS;
+  const [open, setOpen] = React.useState({ alert: true, confirm: true, prompt: true });
+  const [again, setAgain] = React.useState(false);
+  const [log, setLog] = React.useState({});
+  const close = (k, msg) => { setOpen(o => ({ ...o, [k]: false })); setLog(l => ({ ...l, [k]: msg })); };
+  const reopen = k => { setAgain(true); setOpen(o => ({ ...o, [k]: true })); };
+  const layers = ["Terrain", "Props", "Lighting"];
+  const Stage = ({ k, name, children }) => (
+    <div style={{ position: "relative", height: 300, borderRadius: "var(--radius)", border: "1px solid var(--edge-hard)", background: "var(--surface-viewport)", overflow: "hidden" }}>
+      <span style={{ position: "absolute", top: 7, left: 9, fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "0.08em", textTransform: "uppercase", color: "rgba(255,255,255,0.45)" }}>{name}</span>
+      {open[k] ? children : (
+        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-caption)" }}>{log[k]}</span>
+          <Button onClick={() => reopen(k)}>Open again</Button>
+        </div>
+      )}
+    </div>
+  );
+  return (
+    <div style={{ padding: 14, display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 10 }}>
+      <Stage k="alert" name="AlertDialog · error">
+        <AlertDialog inline autoFocus={again} tone="error" title="Couldn't open level" width={290}
+          detail={"EBUSY: city_block_07.lvl\nlocked by pid 48213 (forge-editor)"} onClose={() => close("alert", "→ dismissed")}>
+          Another editor has this level open. Close it there, then try again.
+        </AlertDialog>
+      </Stage>
+      <Stage k="confirm" name="ConfirmDialog · destructive">
+        <ConfirmDialog inline autoFocus={again} destructive title="Delete 3 prefabs?" confirmLabel="Delete" dontAskLabel="Don't ask again" width={300}
+          onConfirm={s => close("confirm", "→ deleted" + (s ? " · won't ask" : ""))} onCancel={() => close("confirm", "→ cancelled")}>
+          Instances in open levels become unlinked meshes. This can't be undone.
+        </ConfirmDialog>
+      </Stage>
+      <Stage k="prompt" name="PromptDialog · validated">
+        <PromptDialog inline autoFocus={again} title="Rename layer" label="Name" defaultValue="Props" okLabel="Rename" width={290}
+          description="Scripts that look this layer up by name will need updating." hint="Shown in the outliner and layer menus."
+          validate={v => v.trim() !== "Props" && layers.includes(v.trim()) ? "A layer with that name already exists" : /[\/\\]/.test(v) ? "Names can't contain / or \\" : null}
+          onSubmit={v => close("prompt", "→ renamed to \u201c" + v + "\u201d")} onCancel={() => close("prompt", "→ cancelled")} />
+      </Stage>
+    </div>
+  );
+});
+</script>
+</body></html>

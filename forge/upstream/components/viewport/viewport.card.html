@@ -1,0 +1,63 @@
+<!-- @dsCard group="Components · Viewport" viewport="900x520" name="Viewport overlays" subtitle="HUD bars · view gizmo · transform readout · marquee · measure · stats" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const SNAP = { "+x": ["Right", 90, 0], "-x": ["Left", -90, 0], "+y": ["Top", 0, 90], "-y": ["Bottom", 0, -90], "+z": ["Front", 0, 0], "-z": ["Back", 180, 0] };
+mountForge(DS => function Demo() {
+  const { HudBar, HudKey, HudSep, HudSelect, ViewGizmo, TransformReadout, SelectionMarquee, MeasureLine, ViewportStats } = DS;
+  const [cam, setCam] = React.useState({ yaw: 35, pitch: 25, view: null, ortho: false });
+  const [shade, setShade] = React.useState("lit");
+  const [grid, setGrid] = React.useState(true);
+  const [stats, setStats] = React.useState(true);
+  const [snap, setSnap] = React.useState(true);
+  const [step, setStep] = React.useState("0.5");
+  const [angle, setAngle] = React.useState("15");
+  const [to, setTo] = React.useState({ vertex: true, surface: false });
+  return (
+    <div style={{ position: "relative", height: 520, overflow: "hidden", background: "var(--surface-viewport)", fontFamily: "var(--font-sans)" }}>
+      {grid ? <div style={{ position: "absolute", inset: 0, backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px)", backgroundSize: "48px 48px", maskImage: "radial-gradient(circle at 55% 55%, #000 30%, transparent 75%)" }}></div> : null}
+      <div style={{ position: "absolute", left: 300, top: 230, width: 118, height: 70, border: "1px solid var(--accent)", boxShadow: "0 0 0 1px rgba(0,0,0,0.5), 0 0 12px var(--accent-glow)" }}></div>
+      <div style={{ position: "absolute", left: 610, top: 350, width: 90, height: 56, border: "1px solid rgba(255,255,255,0.25)" }}></div>
+      <div style={{ position: "absolute", left: 12, top: 12, display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
+        <HudBar>
+          <HudSelect title="Camera" value={cam.ortho ? "ortho" : "persp"} options={[{ value: "persp", label: "Perspective" }, { value: "ortho", label: "Orthographic" }]} onChange={v => setCam({ ...cam, ortho: v === "ortho" })} />
+          <HudSelect title="Shading" value={shade} options={[{ value: "lit", label: "Lit", shortcut: "Alt 1" }, { value: "unlit", label: "Unlit", shortcut: "Alt 2" }, { value: "wire", label: "Wireframe", shortcut: "Alt 3" }, { value: "lightmap", label: "Lightmap density", short: "Density" }]} onChange={setShade} />
+          <HudSep />
+          <HudKey on={grid} title="Grid · G" onClick={() => setGrid(!grid)}>#</HudKey>
+          <HudKey on={stats} title="Stats" onClick={() => setStats(!stats)} mono>fps</HudKey>
+        </HudBar>
+        {stats ? <ViewportStats rows={[{ label: "frame", value: "16.4 ms" }, { label: "draws", value: 1204 }, { label: "tris", value: 96512, budget: 80000 }, { label: "selected", value: "Crate_Stack" }]} /> : null}
+      </div>
+      <div style={{ position: "absolute", right: 10, top: 10 }}>
+        <ViewGizmo yaw={cam.yaw} pitch={cam.pitch} ortho={cam.ortho} view={cam.view}
+          onOrbit={(dy, dp) => setCam(c => ({ ...c, view: null, yaw: c.yaw + dy, pitch: Math.max(-89, Math.min(89, c.pitch + dp)) }))}
+          onSnap={a => { const [view, yaw, pitch] = SNAP[a]; setCam(c => ({ ...c, view, yaw, pitch, ortho: true })); }}
+          onToggleOrtho={() => setCam(c => ({ ...c, ortho: !c.ortho }))} />
+      </div>
+      <TransformReadout mode="move" axis="x" values={[2.5, 0, 0]} snap={snap ? step + " m" : null} x={418} y={232} />
+      <SelectionMarquee x0={580} y0={325} x1={740} y1={430} mode="add" count={2} />
+      <MeasureLine a={{ x: 140, y: 420 }} b={{ x: 330, y: 330 }} label="4.25 m" snapped={[true, false]} />
+      <div style={{ position: "absolute", left: 0, right: 0, bottom: 12, display: "flex", justifyContent: "center" }}>
+        <HudBar>
+          <HudKey on={snap} title="Snap · hold Ctrl to invert" onClick={() => setSnap(!snap)}>Snap</HudKey>
+          <HudSelect up caption="Grid" title="Grid step" value={step} options={["0.125", "0.25", "0.5", "1", "2"].map(v => ({ value: v, label: v + " m" }))} onChange={setStep} />
+          <HudSep />
+          <HudKey on={to.vertex} title="Snap to vertices" onClick={() => setTo({ ...to, vertex: !to.vertex })}>Vertex</HudKey>
+          <HudKey on={to.surface} title="Snap to surfaces" onClick={() => setTo({ ...to, surface: !to.surface })}>Surface</HudKey>
+          <HudSep />
+          <HudSelect up caption="Angle" title="Rotation step" value={angle} options={["5", "15", "45", "90"].map(v => ({ value: v, label: v + "°" }))} onChange={setAngle} />
+        </HudBar>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

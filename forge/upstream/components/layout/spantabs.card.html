@@ -1,0 +1,37 @@
+<!-- @dsCard group="Components · Layout" viewport="720x240" name="SpanTabs" subtitle="Full-width tab strip — equal shares, raised active tab, ←/→ keys" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { SpanTabs, EmptyState } = DS;
+  const [a, setA] = React.useState("chat");
+  const [b, setB] = React.useState("props");
+  const tabs = [
+    { id: "chat", label: "Chat", glyph: "◫" },
+    { id: "files", label: "Files", glyph: "▤", count: 12 },
+    { id: "diff", label: "Diff", glyph: "±", dirty: true },
+    { id: "logs", label: "Logs", glyph: "≡", disabled: true, reason: "No run yet" },
+  ];
+  const cur = tabs.find(t => t.id === a);
+  return (
+    <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ borderRadius: "var(--radius)", border: "1px solid var(--edge-hard)", overflow: "hidden", background: "rgba(255,255,255,0.02)" }}>
+        <SpanTabs tabs={tabs} value={a} onChange={setA} />
+        <EmptyState glyph={cur.glyph} title={cur.label} hint="Tab to the strip, then ←/→ — Logs is skipped" height={96} />
+      </div>
+      <div style={{ width: 260, borderRadius: "var(--radius)", border: "1px solid var(--edge-hard)", overflow: "hidden" }}>
+        <SpanTabs value={b} onChange={setB} tabs={[{ id: "props", label: "Properties" }, { id: "materials", label: "Materials" }, { id: "lighting", label: "Lighting" }]} />
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

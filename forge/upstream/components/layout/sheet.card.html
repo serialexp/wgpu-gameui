@@ -1,0 +1,36 @@
+<!-- @dsCard group="Components · Layout" viewport="700x380" name="Sheet" subtitle="Static surface — sign-in, first-run, empty states" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+<style>a{color:var(--ink-glyph);text-decoration:none}a:hover{color:var(--ink-value);text-decoration:underline}</style>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { Sheet, Button, TextField, Checkbox } = DS;
+  const [keep, setKeep] = React.useState(true);
+  const [sent, setSent] = React.useState(0);
+  const go = () => setSent(n => n + 1);
+  return (
+    <div style={{ height: "100vh", display: "grid", gridTemplateColumns: "1fr 1fr" }}>
+      <Sheet center title="Sign in to Forge" description="Use your studio account to open shared levels." onSubmit={go}
+        meta={<a href="#">Forgot password?</a>}
+        actions={<Button variant="primary" onClick={go}>{sent ? "Signing in…" : "Sign in"}</Button>}>
+        <TextField label="Email" placeholder="you@studio.dev" />
+        <TextField label="Password" placeholder="••••••••" />
+        <Checkbox label="Keep me signed in" checked={keep} onChange={setKeep} />
+      </Sheet>
+      <div style={{ borderLeft: "1px solid var(--rule)" }}>
+        <Sheet center width={280} tone="info" title="No project open" description="Open a .forge project or start from a template."
+          actions={<><Button>Open…</Button><Button variant="primary">New project</Button></>} />
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

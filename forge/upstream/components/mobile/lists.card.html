@@ -1,0 +1,70 @@
+<!-- @dsCard group="Components · Mobile" viewport="880x860" name="ListSection + ListRow + TouchSheet" subtitle="Grouped session list with per-group create, and the new-conversation sheet (form on tablet, bottom on phone)" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const PROJECTS = [
+  { id: "agent-ui", older: 4, s: [["Agent UI conversations not loading on mobile", "@calm-willow · Claude · Haiku", "running", "now"]] },
+  { id: "darwin-cross", older: 1, s: [["Objective-C vs Swift signature comparison", "@wise-owl · Claude 2 · Opus", "waiting"]] },
+  { id: "gothab", older: 4, s: [["Gothab requirements-to-tests traceability", "@brisk-walrus · Claude 2 · Opus", null, "1h"], ["Gothab runner costs and customer billing", "@wise-falcon · Claude · Opus", null, "3h"], ["Health and Security page designs", "@brisk-ibis-2 · Claude 2 · Opus", null, "Mon"]] },
+  { id: "lune", older: 0, s: [["Lune release bundle for gothab vendoring", "@coral-raven · Claude 2 · Opus", null, "Oct 29"]] },
+];
+const PROVIDERS = [["Claude · Fable", "claude-fable-5[1m]", 22, true], ["Gothab · Sol", "gpt-5.6-terra", 315], ["Claude · Opus", "default", 75], ["Gothab · Deepseek", "deepseek-v4-flash", 30], ["Gothab · Luna", "gpt-6-luna", 230], ["Codex · Sol", "gpt-6.1-sol", 265], ["Claude · Haiku", "claude-haiku-5-5", 125]];
+mountForge(DS => function Demo() {
+  const { AppBar, TabBar, ListSection, ListRow, TouchSheet, StatusDot, Thumb, Key, Icon } = DS;
+  const [open, setOpen] = React.useState({});
+  const [sheetA, setSheetA] = React.useState(null);
+  const [sheetB, setSheetB] = React.useState({ project: "gothab" });
+  const phone = { position: "relative", width: 390, height: 828, display: "flex", flexDirection: "column", overflow: "hidden", borderRadius: 14, border: "1px solid #000", boxShadow: "0 0 0 1px #2a2f35", background: "var(--surface-app)" };
+  const Badge = () => <span style={{ fontFamily: "var(--font-mono)", fontSize: 9.5, letterSpacing: "var(--track-caption)", color: "var(--accent-tick)", border: "1px solid currentColor", borderRadius: 3, padding: "0 4px", lineHeight: "14px" }}>DEFAULT</span>;
+  const Sheet = ({ s, set, layout }) => s ? (
+    <TouchSheet contained layout={layout} width={340} safeTop={layout === "form" ? 0 : 47} safeBottom={20} onClose={() => set(null)}
+      onBack={s.step ? () => set({ ...s, step: null }) : undefined}
+      title={s.step ? "Project" : "New conversation"} subtitle={s.step ? "studio-mbp" : null}
+      trailing={s.step ? [{ id: "r", glyph: "arrow-clockwise", label: "Reload projects" }] : []}>
+      {s.step ? <>
+        {PROJECTS.map(p => <ListRow key={p.id} leading={<Thumb size={22} name={p.id} />} title={p.id} subtitle={"~/Projects/" + p.id} trailing={p.id === s.project ? "check" : null} onClick={() => set({ project: p.id })} />)}
+        <ListRow leading="folder-open" title="Browse…" trailing="chevron" onClick={() => {}} />
+      </> : <>
+        <ListRow leading={<Thumb size={22} name={s.project} />} title={s.project} subtitle={"~/Projects/" + s.project} meta="Change" trailing="chevron" onClick={() => set({ ...s, step: "project" })} />
+        <ListSection variant="caption" title="Provider" caption="tap to start">
+          {PROVIDERS.map(([l, m, h, def]) => <ListRow key={l} leading={<Thumb size={14} color={`oklch(0.66 0.11 ${h})`} />} title={l} badge={def ? <Badge /> : null} meta={m} onClick={() => set(null)} />)}
+        </ListSection>
+        <ListSection variant="caption" title="Resume">
+          <ListRow leading="record" title="Recorded conversations" meta="7" trailing="chevron" onClick={() => {}} />
+        </ListSection>
+      </>}
+    </TouchSheet>) : null;
+  return (
+    <div data-density="touch" style={{ padding: 16, display: "flex", gap: 16, fontFamily: "var(--font-sans)" }}>
+      <div style={phone}>
+        <AppBar safeTop={47} title="Sessions" subtitle="studio-mbp · 68 sessions" status={<StatusDot tone="ok" title="Connected" />}
+          leading={[{ id: "f", glyph: "funnel-simple", label: "Filter" }]}
+          trailing={[{ id: "q", glyph: "magnifying-glass", label: "Search" }, { id: "n", glyph: "plus", label: "New conversation", tone: "accent", onClick: () => setSheetA({ project: "agent-ui" }) }]} />
+        <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+          {PROJECTS.map(p => <ListSection key={p.id} title={p.id} leading={<Thumb size={22} name={p.id} />}
+            action={<Key tone="ghost" size={32} title={"New conversation in " + p.id} onClick={() => setSheetA({ project: p.id })}><Icon name="plus" size={16} /></Key>}
+            fold={{ count: p.older, open: open[p.id], onToggle: () => setOpen(o => ({ ...o, [p.id]: !o[p.id] })) }}>
+            {p.s.map(r => <ListRow key={r[0]} status={r[2] ? <StatusDot tone={r[2]} size={8} /> : null} title={r[0]} subtitle={r[1]} meta={r[2] === "waiting" ? "needs you" : r[3]} metaTone={r[2] === "waiting" ? "warn" : undefined} onClick={() => {}} />)}
+          </ListSection>)}
+        </div>
+        <TabBar safeBottom={20} value="s" tabs={[{ id: "s", label: "Sessions", glyph: "rows" }, { id: "u", label: "Usage", glyph: "gauge" }, { id: "g", label: "Settings", glyph: "gear-six" }]} />
+        <Sheet s={sheetA} set={setSheetA} layout="bottom" />
+      </div>
+      <div style={{ ...phone, width: 440, height: 828, background: "rgba(255,255,255,0.02)" }}>
+        <div style={{ padding: 16, fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--ink-caption)" }}>layout="form" — tablet</div>
+        {sheetB ? null : <div style={{ padding: "0 16px" }}><Key tone="accent" onClick={() => setSheetB({ project: "gothab" })}>Open sheet</Key></div>}
+        <Sheet s={sheetB} set={setSheetB} layout="form" />
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

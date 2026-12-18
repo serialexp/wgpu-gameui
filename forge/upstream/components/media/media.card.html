@@ -1,0 +1,46 @@
+<!-- @dsCard group="Components · Media" viewport="720x560" name="Media" subtitle="PlayButton · AudioPlayer · VideoPlayer" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const Cap = ({ children }) => <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px", letterSpacing: "0.16em", textTransform: "uppercase", color: "var(--ink-caption)" }}>{children}</span>;
+const St = ({ children, label }) => <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>{children}<span style={{ font: "9.5px var(--font-mono)", color: "var(--ink-dim)" }}>{label}</span></div>;
+mountForge(DS => function Demo() {
+  const { PlayButton, AudioPlayer, VideoPlayer } = DS;
+  const [on, setOn] = React.useState(false);
+  const [p, setP] = React.useState(0.35);
+  React.useEffect(() => { if (!on) return; const i = setInterval(() => setP(v => { if (v >= 1) { setOn(false); return 0; } return v + 0.01; }), 60); return () => clearInterval(i); }, [on]);
+  return (
+    <div style={{ padding: 18, display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 18 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <Cap>Play button · states</Cap>
+        <div style={{ display: "flex", gap: 14 }}>
+          <St label="paused"><PlayButton state="paused" /></St>
+          <St label="playing"><PlayButton state="playing" /></St>
+          <St label="loading"><PlayButton state="loading" /></St>
+          <St label="ended"><PlayButton state="ended" /></St>
+          <St label="error"><PlayButton state="error" /></St>
+          <St label="preview"><PlayButton size={24} state={on ? "playing" : "paused"} progress={p} onClick={() => setOn(!on)} /></St>
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <Cap>Audio player</Cap>
+        <AudioPlayer duration={94} title="footsteps_gravel.wav" meta="48 kHz · stereo" />
+        <AudioPlayer compact duration={12} volume={false} />
+      </div>
+      <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 10 }}>
+        <Cap>Video player</Cap>
+        <div style={{ maxWidth: 520 }}><VideoPlayer duration={42} title="capture_0412.mp4" /></div>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

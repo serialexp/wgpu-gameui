@@ -1,0 +1,44 @@
+<!-- @dsCard group="Components · Timeline" viewport="900x380" name="Timeline" subtitle="Transport · ruler & playhead · range · markers · keyframe lanes" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const k = (...ts) => ts.map(t => typeof t === "number" ? { t } : t);
+const TRACKS = [
+  { id: "cam", label: "Camera_Main", group: true },
+  { id: "cam.pos", label: "Position", depth: 1, keys: k(0, 36, 72, { t: 120, interp: "linear" }, 168) },
+  { id: "cam.rot", label: "Rotation", depth: 1, keys: k(0, 72, 168) },
+  { id: "cam.fov", label: "Field of View", depth: 1, keys: k(96, 120) },
+  { id: "door", label: "Door_A", group: true },
+  { id: "door.open", label: "Open", depth: 1, keys: k({ t: 40, interp: "hold" }, 48, 64) },
+  { id: "door.sfx", label: "Creak SFX", depth: 1, muted: true, keys: k({ t: 48, interp: "hold" }, 60) },
+  { id: "hero", label: "Hero", group: true },
+  { id: "hero.sprite", label: "Sprite Frame", depth: 1, keys: [0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 72].map(t => ({ t, interp: "hold" })) },
+  { id: "hero.pos", label: "Position", depth: 1, keys: k(72, { t: 104, interp: "linear" }, 140) },
+  { id: "light", label: "Torch_02 · Intensity", locked: true, keys: k(0, 120, 132, 192) },
+];
+mountForge(DS => function Demo() {
+  const { DockPanel, Timeline } = DS;
+  const [tracks, setTracks] = React.useState(TRACKS);
+  const [range, setRange] = React.useState([12, 192]);
+  const [markers, setMarkers] = React.useState([{ t: 48, label: "door opens" }, { t: 120, label: "cut" }]);
+  const [tab, setTab] = React.useState("Timeline");
+  return (
+    <div style={{ height: 380, display: "flex", flexDirection: "column", background: "var(--surface-viewport)" }}>
+      <div style={{ flex: 1 }}></div>
+      <DockPanel height={316} tabs={["Timeline", "Console"]} value={tab} onTab={setTab} onClose={() => {}} style={{ borderTop: "1px solid rgba(0,0,0,0.7)" }}>
+        <Timeline tracks={tracks} onChange={setTracks} length={240} fps={24} range={range} onRange={setRange}
+          markers={markers} onMarkers={setMarkers} />
+      </DockPanel>
+    </div>
+  );
+});
+</script>
+</body></html>

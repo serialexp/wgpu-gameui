@@ -1,0 +1,36 @@
+<!-- @dsCard group="Components · Dialogs" viewport="1340x760" name="FileDialog · States" subtitle="Loading, permission error, filtered-out files, >3 types, empty, folder mode" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+<script src="fileDemoFs.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { FileDialog } = DS;
+  const F = window.forgeDemoFs;
+  const common = { fs: F.fs, rootLabel: "forge", places: F.places, favourites: F.favourites, now: F.NOW, width: 640, height: 340, inline: true, autoFocus: false, onConfirm: () => {}, onCancel: () => {} };
+  const cells = [
+    ["Loading", { initialPath: ["slow"], accept: ["lvl"] }],
+    ["Permission error", { initialPath: ["locked"], accept: ["lvl"] }],
+    ["Only other types here", { initialPath: [], accept: ["lvl", "prefab"], title: "Open level" }],
+    [">3 types · top 3 + “+N” · grid", { initialPath: ["textures"], accept: ["png", "ktx2", "exr", "tga", "psd"], title: "Choose texture", initialView: "grid" }],
+    ["Empty folder", { initialPath: ["empty"], mode: "save", saveExt: "lvl", defaultName: "untitled.lvl" }],
+    ["Folder mode · files dimmed", { initialPath: ["levels"], mode: "folder", title: "Move to" }],
+  ];
+  return (
+    <div style={{ padding: 14, display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 10 }}>
+      {cells.map(([t, p]) => <div key={t} style={{ position: "relative", height: 360, borderRadius: "var(--radius)", border: "1px solid var(--edge-hard)", background: "var(--surface-viewport)", overflow: "hidden" }}>
+        <span style={{ position: "absolute", top: 7, left: 9, zIndex: 1, fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "0.08em", textTransform: "uppercase", color: "rgba(255,255,255,0.45)" }}>{t}</span>
+        <FileDialog {...common} {...p} />
+      </div>)}
+    </div>
+  );
+});
+</script>
+</body></html>

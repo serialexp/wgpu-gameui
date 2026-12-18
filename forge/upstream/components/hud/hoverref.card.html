@@ -1,0 +1,49 @@
+<!-- @dsCard group="Components · HUD" viewport="760x460" name="HoverRef" subtitle="Inline terms in game prose open stat cards — nested refs, click to pin, keyboard reachable" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { HoverRef, HudGlassStyle } = DS;
+  const cap = { fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "var(--track-caption)", textTransform: "uppercase", color: "var(--ink-caption)" };
+  const AGENT = "oklch(0.8 0.09 250)", ITEM = "oklch(0.82 0.1 75)", RES = "oklch(0.8 0.1 140)", BAD = "var(--danger-text)";
+  const oak = <HoverRef colour={RES} card={{ title: "Oak", subtitle: "Resource · Wood", icon: "tree", colour: RES, stats: [["Stock", "1,240"], ["Hardness", "Medium"], ["Burn time", "2.5 h"]], footer: "Felled from mature oaks. Slow to regrow." }}>oak</HoverRef>;
+  const axe = <HoverRef colour={ITEM} card={{ title: "Hand axe", subtitle: "Tool · Main hand", icon: "axe", colour: ITEM,
+    stats: [["Chop speed", "+35%", "good"], ["Durability", "62 / 80"], ["Weight", "1.4 kg"]], body: <>Head of iron, handle of {oak}. Lets the wielder fell trees and split logs.</> }}>hand axe</HoverRef>;
+  const mira = <HoverRef colour={AGENT} card={{ title: "Mira Holt", subtitle: "Agent · Carpenter", icon: "user", colour: AGENT,
+    meters: [{ label: "Health", value: 82, max: 100, tone: "good", format: v => v + " / 100" }, { label: "Energy", value: 46, max: 255, low: 50, critical: 30 }, { label: "Hunger", value: 180, max: 255, low: 50, critical: 40 }],
+    body: <>Carrying a {axe}. Lives in Cottage 3.</> }}>Mira Holt</HoverRef>;
+  const tired = <HoverRef colour={BAD} card={{ title: "Exhausted", subtitle: "Mood · −12", icon: "moon", colour: BAD, stats: [["Work speed", "−20%", "bad"], ["Expires", "when rested"]], footer: "Energy fell below 30." }}>exhausted</HoverRef>;
+  const log = [
+    ["07:42", <>{mira} picked up a {axe} from Stockpile 2.</>],
+    ["07:58", <>{mira} felled an {oak} tree near Field 1 (+12 {oak}).</>],
+    ["09:15", <>{mira} is {tired} and will stop working soon.</>],
+  ];
+  return (
+    <div style={{ padding: 16, display: "grid", gridTemplateColumns: "minmax(0,1.3fr) minmax(0,1fr)", gap: 20, alignItems: "start", color: "var(--ink-row)", fontFamily: "var(--font-sans)", fontSize: 12 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <span style={cap}>Event log · hover a term, move into the card to reach nested terms</span>
+        <div style={{ ...(HudGlassStyle || {}), padding: 10, display: "flex", flexDirection: "column", gap: 6 }}>
+          {log.map(([t, l], i) => <div key={i} style={{ display: "grid", gridTemplateColumns: "38px minmax(0,1fr)", gap: 8, lineHeight: "18px" }}>
+            <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-dim)", lineHeight: "18px" }}>{t}</span><span style={{ textWrap: "pretty" }}>{l}</span></div>)}
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <span style={cap}>Codex prose · click to pin, Esc to close</span>
+        <p style={{ margin: 0, lineHeight: "19px", color: "var(--ink-row)", textWrap: "pretty" }}>
+          A {axe} doubles a woodcutter's output. Agents who work past dusk become {tired}; give them a bed. Good {oak} is kept for furniture, the rest for fuel.
+        </p>
+        <span style={{ fontSize: 11, color: "var(--ink-dim)" }}>Use one colour per kind of thing: agents blue, items amber, resources green, bad states in danger ink.</span>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

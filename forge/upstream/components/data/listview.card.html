@@ -1,0 +1,47 @@
+<!-- @dsCard group="Components · Data" viewport="640x300" name="ListView" subtitle="Dense selectable list — flat, two-line, grouped with header and 'N older' rows" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { ListView } = DS;
+  const [a, setA] = React.useState("lamp");
+  const [b, setB] = React.useState("s2");
+  const [shut, setShut] = React.useState({ g2: true });
+  const [more, setMore] = React.useState(false);
+  const flat = [
+    { id: "lamp", label: "Lamp_Street_01", meta: "12m", glyph: "◆" },
+    { id: "crate", label: "Crate_Wood", meta: "2d", glyph: "◆" },
+    { id: "rock", label: "Rock_Cliff_Large", meta: "3d", glyph: "◆" },
+    { id: "tree", label: "Tree_Pine_03", meta: "1w", glyph: "◆", disabled: true, reason: "Missing mesh" },
+    { id: "fence", label: "Fence_Iron", meta: "2w", glyph: "◆" },
+  ];
+  const groups = [
+    { id: "g1", label: "forge-editor", rows: [["s1", "Fix gizmo snapping", "2m"], ["s2", "Tile streaming refactor", "1h"], ["s3", "Undo stack audit", "3h"]], older: [["s4", "Shader hot reload", "2d"], ["s5", "Dock layout persistence", "4d"]] },
+    { id: "g2", label: "navmesh-tools", rows: [["s6", "Bake perf pass", "1d"]], older: [] },
+  ];
+  const items = [];
+  groups.forEach(g => {
+    items.push({ id: g.id, kind: "header", label: g.label, meta: String(g.rows.length + g.older.length), collapsed: !!shut[g.id], thumb: { name: g.label } });
+    if (shut[g.id]) return;
+    g.rows.forEach(([id, l, m]) => items.push({ id, label: l, meta: m }));
+    if (g.older.length) { if (more) g.older.forEach(([id, l, m]) => items.push({ id, label: l, meta: m })); else items.push({ id: g.id + "-more", kind: "more", label: g.older.length + " older" }); }
+  });
+  const expand = id => id.endsWith("-more") ? setMore(true) : setShut(s => ({ ...s, [id]: !s[id] }));
+  const well = { height: 250, display: "flex", flexDirection: "column", borderRadius: "var(--radius)", border: "1px solid var(--edge-hard)", background: "var(--well-deep)", boxShadow: "var(--well-inset-tall)", overflow: "hidden" };
+  return (
+    <div style={{ padding: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+      <div style={well}><ListView items={flat} selected={a} onSelect={setA} /></div>
+      <div style={well}><ListView items={items} selected={b} onSelect={setB} onExpand={expand} /></div>
+    </div>
+  );
+});
+</script>
+</body></html>

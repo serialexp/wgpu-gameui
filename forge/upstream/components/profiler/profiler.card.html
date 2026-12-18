@@ -1,0 +1,124 @@
+<!-- @dsCard group="Components · Profiler" viewport="1180x860" name="Profiler · FrameGraph + ZoneTimeline" subtitle="Tracy-style capture: frame bars linked to a zone timeline, selected-zone detail, zone stats for the view" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { FrameGraph, ZoneTimeline } = DS;
+  const BUDGET = 1000 / 60, FIRST = 18240;
+  const [cap] = React.useState(() => {
+    const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+    const N = 240, frames = [], T = { main: [], render: [], w0: [], w1: [], w2: [], gpu: [] };
+    const Z = (k, name, s, e, depth, src, wait) => { T[k].push({ name, start: s, end: e, depth, src, wait }); return e; };
+    const seq = (k, s, total, depth, parts, src) => { let c = s; const sum = parts.reduce((a, p) => a + p[1], 0);
+      parts.forEach(([n, wt, kids]) => { const d = total * wt / sum * 0.96; Z(k, n, c, c + d, depth, src + ":" + (40 + n.length * 7));
+        if (kids) kids(c + 0.01, d - 0.02); c += total * wt / sum; }); };
+    const jobs = ["Job: skin palette", "Job: frustum cull", "Job: particle sim", "Job: decode texture", "Job: navmesh query", "Job: audio mix"];
+    let t = 0;
+    for (let i = 0; i < N; i++) {
+      const hitch = i === 57 ? 13 : i === 163 ? 21 : i === 201 ? 8 : 0;
+      const work = 10.6 + rnd() * 2.4 + Math.sin(i / 11) * 0.8 + (rnd() < 0.07 ? 3.5 + rnd() * 2.5 : 0) + hitch;
+      const ft = work + 1.1 + rnd() * 0.5, s = t, e = t + ft; frames.push({ start: s, end: e });
+      let c = s + 0.04;
+      Z("main", "GameLoop::tick", c, e - 0.06, 0, "engine/loop.rs:88");
+      c = Z("main", "Input::poll", c + 0.02, c + 0.16 + rnd() * 0.06, 1, "engine/input.rs:31") + 0.03;
+      const up = (work - hitch) * 0.46;
+      Z("main", "World::update", c, c + up, 1, "engine/world.rs:120");
+      seq("main", c + 0.02, up - 0.04, 2, [
+        ["Physics::step", 38, (a, d) => seq("main", a, d, 3, [["Broadphase", 22], ["Narrowphase", 36], ["Solver::iterate", 42]], "physics/step.rs")],
+        ["AI::think", 17, (a, d) => { for (let j = 0; j < 6; j++) Z("main", "Agent::plan", a + d * j / 6, a + d * (j + 0.8) / 6, 3, "game/ai/agent.rs:64"); }],
+        ["Animation::sample", 15],
+        ["Scripts::update (Lua)", 26, (a, d) => { for (let j = 0; j < 48; j++) Z("main", "lua: on_update", a + d * j / 48, a + d * (j + 0.55 + rnd() * 0.3) / 48, 3, "scripts/actors/*.lua"); }]], "engine/world.rs");
+      c += up + 0.04;
+      const rp = (work - hitch) * 0.3 + hitch;
+      Z("main", "Render::prepare", c, c + rp, 1, "render/frame.rs:212");
+      const parts = [["Cull", 25], ["Sort draws", 10]];
+      if (hitch) parts.push(["Pipeline::compile", hitch / rp * 100 * 0.9, (a, d) => seq("main", a, d, 3, [["naga::validate", 30], ["wgpu::create_render_pipeline", 70]], "render/pipeline_cache.rs")]);
+      parts.push(["Build cmd buffers", 50]);
+      seq("main", c + 0.02, rp - 0.04, 2, parts, "render/frame.rs");
+      c += rp + 0.04;
+      Z("main", "Present (vsync wait)", c, e - 0.1, 1, "render/surface.rs:77", true);
+      const rs = s + 0.25, rw = 4.4 + rnd() * 1.6 + hitch * 0.15;
+      Z("render", "Render::submit", rs, rs + rw, 0, "render/submit.rs:40");
+      seq("render", rs + 0.03, rw - 0.06, 1, [["Encode: shadows", 22], ["Encode: gbuffer", 30], ["Encode: lighting", 20], ["Encode: post", 16], ["Encode: UI", 12]], "render/passes.rs");
+      Z("render", "Idle", rs + rw + 0.05, e + 0.2, 0, "render/submit.rs:18", true);
+      ["w0", "w1", "w2"].forEach((k, wi) => { let jc = s + 0.6 + rnd() * 0.8;
+        while (jc < s + work * 0.75) { const d = 0.25 + rnd() * 1.9, n = jobs[Math.floor(rnd() * jobs.length)];
+          Z(k, n, jc, jc + d, 0, "engine/jobs.rs:" + (90 + wi)); if (d > 1.2) Z(k, "Fence wait", jc + d * 0.7, jc + d * 0.95, 1, "engine/jobs.rs:140", true); jc += d + 0.08 + rnd() * 1.4; } });
+      const gs = s + 2.4, gw = Math.min(ft - 3, 7.2 + rnd() * 2.6 + (i % 40 > 30 ? 2.2 : 0));
+      Z("gpu", "GPU frame", gs, gs + gw, 0, "queue 0");
+      seq("gpu", gs + 0.05, gw - 0.1, 1, [["Shadow maps", 18], ["GBuffer", 26], ["SSAO", 9], ["Deferred lighting", 22], ["Bloom", 8], ["Tonemap + UI", 9]], "render/passes.wgsl");
+      t = e;
+    }
+    const threads = [{ id: "main", name: "Main", note: "tid 4412", zones: T.main }, { id: "render", name: "Render", zones: T.render },
+      { id: "w0", name: "Worker 0", zones: T.w0 }, { id: "w1", name: "Worker 1", zones: T.w1 }, { id: "w2", name: "Worker 2", zones: T.w2 },
+      { id: "gpu", name: "GPU · queue 0", note: "calibrated", zones: T.gpu }];
+    return { frames, durs: frames.map(f => f.end - f.start), threads, N };
+  });
+  const { frames, durs, threads, N } = cap;
+  const [view, setView] = React.useState({ start: frames[161].start - 0.4, end: frames[164].end + 0.4 });
+  const [sel, setSel] = React.useState(null);
+  const [selT, setSelT] = React.useState(null);
+  const fpos = t => { let lo = 0, hi = N - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (frames[m].start <= t) lo = m; else hi = m - 1; }
+    const f = frames[lo]; return lo + Math.max(0, Math.min(1, (t - f.start) / (f.end - f.start))); };
+  const range = [fpos(view.start), fpos(view.end)];
+  const onRange = ([a, b]) => setView({ start: frames[a].start, end: frames[b - 1].end });
+  const stats = React.useMemo(() => {
+    const m = new Map();
+    threads.forEach(th => th.zones.forEach(z => { if (z.end < view.start || z.start > view.end || z.wait) return;
+      const k = z.name, o = m.get(k) || { name: k, n: 0, total: 0, max: 0, thread: th.name }; const d = z.end - z.start; o.n++; o.total += d; if (d > o.max) o.max = d; m.set(k, o); }));
+    return [...m.values()].filter(r => r.name !== "GameLoop::tick" && r.name !== "GPU frame" && r.name !== "Render::submit").sort((a, b) => b.total - a.total).slice(0, 9);
+  }, [view.start, view.end]);
+  const fmt = ms => ms < 1 ? (ms * 1e3).toFixed(ms < 0.1 ? 1 : 0) + " µs" : ms.toFixed(ms < 10 ? 2 : 1) + " ms";
+  const cap9 = { fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "var(--track-caption)", textTransform: "uppercase", color: "var(--ink-caption)" };
+  const mono = { fontFamily: "var(--font-mono)", fontSize: 10, fontVariantNumeric: "tabular-nums" };
+  const selfOf = z => { const th = threads.find(t => t.name === (selT && selT.name)); if (!th) return null; let s = z.end - z.start;
+    th.zones.forEach(c => { if (c.depth === z.depth + 1 && c.start < z.end && c.end > z.start) s -= Math.min(z.end, c.end) - Math.max(z.start, c.start); }); return s; };
+  const selCount = sel ? threads.reduce((a, t) => a + t.zones.filter(z => z.name === sel.name).length, 0) : 0;
+  const maxTotal = stats.length ? stats[0].total : 1;
+  const fit = z => { const p = (z.end - z.start) * 0.08; setView({ start: z.start - p, end: z.end + p }); };
+  return (
+    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14, color: "var(--ink-row)", fontFamily: "var(--font-sans)", fontSize: 11 }}>
+      <FrameGraph frames={durs} budget={BUDGET} firstId={FIRST} range={range} onRangeChange={onRange} height={56} />
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+        <span style={cap9}>Timeline · {fmt(view.end - view.start)} in view</span>
+        <span style={{ ...mono, color: "var(--ink-dim)", marginLeft: "auto" }}>wheel zoom · drag pan · shift-drag measure · dbl-click fit · click frame # to fit · click lane header to collapse</span>
+      </div>
+      <ZoneTimeline threads={threads} frames={frames} firstId={FIRST} budget={BUDGET} view={view} onViewChange={setView} selected={sel} onSelect={(z, t) => { setSel(z); setSelT(t); }} />
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,300px) minmax(0,1fr)", gap: 20, alignItems: "start" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <span style={cap9}>Selected zone</span>
+          {sel ? <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            <div style={{ fontSize: 12, color: "var(--ink-max)", fontWeight: 500 }}>{sel.name}</div>
+            {[["Thread", selT ? selT.name : "—"], ["Duration", fmt(sel.end - sel.start)], ["Self", fmt(selfOf(sel) ?? 0)], ["Depth", sel.depth], ["Calls in capture", selCount.toLocaleString("en")], ["Source", sel.src || "—"]].map(([a, b]) =>
+              <div key={a} style={{ display: "flex", gap: 12 }}><span style={{ color: "var(--ink-2)" }}>{a}</span><span style={{ ...mono, marginLeft: "auto", color: "var(--ink-value)", textAlign: "right" }}>{b}</span></div>)}
+            <div style={{ display: "flex", gap: 6, marginTop: 4 }}>{DS.Button ? <DS.Button onClick={() => fit(sel)}>Zoom to zone</DS.Button> : null}{DS.Button ? <DS.Button variant="ghost" onClick={() => setSel(null)}>Clear</DS.Button> : null}</div>
+          </div> : <div style={{ color: "var(--ink-dim)" }}>Click a zone. Frame 18403 holds a pipeline-compile hitch.</div>}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={cap9}>Zones in view · by total time</span>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.6fr) minmax(0,1.4fr) 54px 70px 70px 70px", columnGap: 12, rowGap: 0, alignItems: "center" }}>
+            {["Zone", "", "Count", "Total", "Mean", "Max"].map((h, i) => <span key={i} style={{ ...cap9, padding: "0 0 4px", textAlign: i > 1 ? "right" : "left" }}>{h}</span>)}
+            {stats.map((r, i) => <React.Fragment key={r.name}>
+              <span style={{ padding: "3px 0", color: sel && sel.name === r.name ? "var(--accent)" : "var(--ink-cell)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
+              <span style={{ height: 4, background: "rgba(255,255,255,0.05)", borderRadius: 1 }}><span style={{ display: "block", height: 4, width: (r.total / maxTotal * 100) + "%", background: "var(--ink-glyph)", borderRadius: 1 }} /></span>
+              <span style={{ ...mono, textAlign: "right", color: "var(--ink-2)" }}>{r.n}</span>
+              <span style={{ ...mono, textAlign: "right", color: "var(--ink-value)" }}>{fmt(r.total)}</span>
+              <span style={{ ...mono, textAlign: "right", color: "var(--ink-2)" }}>{fmt(r.total / r.n)}</span>
+              <span style={{ ...mono, textAlign: "right", color: r.max > BUDGET / 2 ? "var(--prof-frame-warn)" : "var(--ink-2)" }}>{fmt(r.max)}</span>
+            </React.Fragment>)}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

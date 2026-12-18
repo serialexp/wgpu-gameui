@@ -1,0 +1,57 @@
+<!-- @dsCard group="Components · Forms" viewport="700x450" name="Fields" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+
+  const { TextField, NumberField, Checkbox, Radio, Switch, Dropdown, SearchField, Slider, ProgressBar, VectorField, TagInput, ComboBox } = DS;
+  const [name, setName] = React.useState("Bridge_A");
+  const [n, setN] = React.useState(1.25);
+  const [c1, setC1] = React.useState(true);
+  const [sp, setSp] = React.useState("world");
+  const [sw, setSw] = React.useState(true);
+  const [dd, setDd] = React.useState("Standard Lit");
+  const [q, setQ] = React.useState("brick");
+  const [r, setR] = React.useState(0.42);
+  const [pos, setPos] = React.useState([12.4, 0, -3.25]);
+  const [blend, setBlend] = React.useState("Opaque");
+  const [tags, setTags] = React.useState(["static", "collider"]);
+  return (
+    <div style={{ padding: 18, display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: "18px 24px" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+        <TextField label="Name" value={name} onChange={setName} />
+        <TextField label="Invalid" value="Bridge_A" error="Name must be unique in scene" />
+        <NumberField label="Scale" value={n} step={0.25} onChange={setN} />
+        <Dropdown label="Shading" options={["Standard Lit", "Unlit", "Subsurface", { value: "Decal", disabled: true, reason: "Needs a projector component" }]} value={dd} onChange={setDd} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+        <Checkbox checked={c1} onChange={setC1} label="Cast shadows" />
+        <Checkbox mixed label="Children (mixed)" />
+        <Checkbox label="Occlusion culling" />
+        <Radio value={sp} onChange={setSp} options={[{ value: "world", label: "World space" }, { value: "local", label: "Local space" }]} />
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}><Switch on={sw} onChange={setSw} /><span style={{ fontSize: 11, color: "var(--ink-muted)" }}>Switch</span></div>
+        <SearchField value={q} onChange={setQ} placeholder="Filter assets" />
+      </div>
+      <div style={{ gridColumn: "span 2", display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: "13px 24px" }}>
+        <Slider label="Roughness" value={r} onChange={setR} />
+        <Slider label="Opacity (mixed)" mixed />
+        <ProgressBar label="Baking lightmap" value={0.62} />
+        <ProgressBar indeterminate />
+        <VectorField value={pos} onChange={setPos} />
+        <TagInput tags={tags} onChange={setTags} />
+        <Dropdown label="Blend (near edge — opens up)" options={["Opaque", "Masked", "Translucent", "Additive", { value: "Modulate", disabled: true }]} value={blend} onChange={setBlend} />
+        <ComboBox options={["Brick_Red", "Brick_Wet", "Concrete", { value: "Marble_Hi", disabled: true }]} placeholder="Material…" />
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

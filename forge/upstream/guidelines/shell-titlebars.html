@@ -1,0 +1,37 @@
+<!-- @dsCard group="Shell" viewport="720x330" name="OS window vs floating window" subtitle="OS title bar 28px with focus line and caption keys · in-app floating window 24px" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../styles.css">
+<style>
+body{margin:0;padding:18px;background:var(--surface-app-gradient);font-family:var(--font-sans);color:var(--ink-primary)}
+a{color:var(--accent)}a:hover{color:var(--accent-match)}
+.g{display:grid;grid-template-columns:150px 1fr;gap:16px 18px;align-items:center}
+.lab{display:flex;flex-direction:column;gap:3px;font:9.5px/1.4 var(--font-mono);color:var(--ink-muted)}.lab b{font:500 9px var(--font-mono);letter-spacing:var(--track-section);text-transform:uppercase;color:var(--ink-label)}
+.win{border:1px solid var(--edge-sheet);border-radius:2px;overflow:hidden;background:var(--surface-dock-opaque)}
+.line{height:var(--os-focus-line);background:var(--os-focus-line-off);position:relative}
+.on .line{background:var(--os-focus-line-on);box-shadow:var(--os-focus-glow)}
+.bar{display:flex;align-items:center;gap:7px;height:var(--h-os-titlebar);padding:0 4px 0 6px;background:var(--os-titlebar-off);box-shadow:var(--os-titlebar-hi-off);border-bottom:1px solid var(--os-titlebar-edge)}
+.on .bar{background:var(--os-titlebar-on);box-shadow:var(--os-titlebar-hi-on)}
+.icon{width:var(--os-app-icon);height:var(--os-app-icon);box-sizing:border-box;border-radius:1px;border:1px solid rgba(0,0,0,0.6);background:linear-gradient(180deg,oklch(0.58 0.1 40),oklch(0.44 0.1 40));box-shadow:inset 0 1px 0 rgba(255,255,255,0.25);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;color:#fff;text-shadow:var(--carve)}
+.t{flex:1;font-size:11.5px;font-weight:500;color:var(--ink-body-2);text-shadow:var(--carve)}.on .t{color:var(--ink-title)}
+.caps{display:flex;gap:var(--os-caption-gap);align-items:center}
+.sk{display:flex;background:var(--plinth);border-radius:1px}
+.k{width:var(--os-caption-key-w);height:var(--os-caption-key-h);box-sizing:border-box;padding-bottom:var(--travel);display:flex}
+.k span{flex:1;display:flex;align-items:center;justify-content:center;box-sizing:border-box;border:1px solid var(--key-border);background:var(--key-face);box-shadow:var(--key-inset);font-size:9px;color:var(--ink-glyph);text-shadow:var(--carve)}
+.on .k span{color:var(--ink-icon)}
+.sk .k:first-child span{border-right:none;border-radius:1px 0 0 1px;box-shadow:var(--key-inset),var(--split-seam)}
+.sk .k:last-child span{border-left:none;border-radius:0 1px 1px 0;box-shadow:var(--key-inset),var(--split-seam-hi);font-size:10px}
+.k.x{width:var(--os-close-key-w);background:var(--plinth);border-radius:1px}.k.x span{border-radius:1px;font-size:13px}
+.on .k.x span{border-color:rgba(0,0,0,0.55);background:linear-gradient(180deg,var(--danger-key-top),var(--danger-key-bottom));box-shadow:var(--danger-key-inset);color:var(--danger-key-ink);text-shadow:0 -1px 0 rgba(0,0,0,0.35)}
+.fw{border:1px solid var(--edge-sheet);border-radius:var(--radius-panel);overflow:hidden;background:var(--surface-dock-opaque);width:300px}
+.fh{display:flex;align-items:center;gap:4px;height:var(--h-dock-header);padding:0 3px 0 5px;box-sizing:border-box;background:linear-gradient(180deg,rgba(255,255,255,0.075),rgba(255,255,255,0.02));box-shadow:inset 0 1px 0 rgba(255,255,255,0.12);border-bottom:1px solid #0a0b0d}
+.gk{width:var(--key-header);height:var(--key-header);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--ink-body-2)}
+.body{height:14px;background:var(--surface-viewport)}
+</style></head><body><div class="g">
+<div class="lab"><b>OS · focused</b>--h-os-titlebar 28<br>--os-focus-line 2 · lit + glow</div>
+<div class="win on"><div class="line"></div><div class="bar"><span class="icon">F</span><span class="t">Level_01.scene — Forge Editor</span><div class="caps"><span class="sk"><span class="k"><span>▁</span></span><span class="k"><span>▢</span></span></span><span class="k x"><span>×</span></span></div></div><div class="body"></div></div>
+<div class="lab"><b>OS · unfocused</b>line unlit · close not red<br>--shadow-os-window-off</div>
+<div class="win"><div class="line"></div><div class="bar"><span class="icon">F</span><span class="t">Level_01.scene — Forge Editor</span><div class="caps"><span class="sk"><span class="k"><span>▁</span></span><span class="k"><span>▢</span></span></span><span class="k x"><span>×</span></span></div></div><div class="body"></div></div>
+<div class="lab"><b>In-app floating</b>--h-dock-header 24<br>ghost keys · no line · no icon</div>
+<div class="fw"><div class="fh"><span class="gk">▾</span><span class="t" style="color:var(--ink-title)">Bake Lightmaps</span><span class="gk">×</span></div><div class="body"></div></div>
+</div></body></html>

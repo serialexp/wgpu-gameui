@@ -1,0 +1,33 @@
+<!-- @dsCard group="Components · Graph" viewport="720x400" name="Node graph" subtitle="NodeCanvas · GraphNode · GraphPort · GraphWire — drag ports to wire, drag nodes, wheel to zoom" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { NodeCanvas } = DS;
+  const e = (id, fn, fp, tn, tp) => ({ id, from: { node: fn, port: fp }, to: { node: tn, port: tp } });
+  const graph = {
+    nodes: [
+      { id: "val", title: "Value", category: "input", x: 0, y: 30, width: 140, outputs: [{ id: "v", label: "Value", type: "float" }] },
+      { id: "img", title: "Image Texture", category: "texture", x: 0, y: 130, width: 150, collapsed: true, outputs: [{ id: "c", label: "Color", type: "color" }] },
+      { id: "ramp", title: "Color Ramp", category: "color", x: 200, y: 0, previewHeight: 20,
+        preview: <div style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, #1d1a17, #8c7a63 70%, #c2b096)" }}></div>,
+        outputs: [{ id: "c", label: "Color", type: "color" }, { id: "a", label: "Alpha", type: "float" }],
+        inputs: [{ id: "fac", label: "Fac", type: "float" }, { id: "mode", label: "Mode", type: "string", field: "dropdown", value: "Ease", options: ["Linear", "Ease", "Constant"] }] },
+      { id: "mix", title: "Mix", category: "color", x: 430, y: 40, meta: "RGB",
+        outputs: [{ id: "r", label: "Result", type: "color" }],
+        inputs: [{ id: "fac", label: "Factor", type: "float", field: "slider", value: 0.35 }, { id: "a", label: "A", type: "color" }, { id: "b", label: "B", type: "color", field: "color", value: "#2a2622" }, { id: "n", label: "Scale", type: "vector" }] },
+    ],
+    edges: [e("1", "val", "v", "ramp", "fac"), e("2", "ramp", "c", "mix", "a"), e("3", "img", "c", "mix", "n")],
+  };
+  return <NodeCanvas defaultGraph={graph} minimap={false} style={{ height: 400 }} />;
+});
+</script>
+</body></html>

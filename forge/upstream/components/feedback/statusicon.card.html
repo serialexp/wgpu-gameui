@@ -1,0 +1,30 @@
+<!-- @dsCard group="Components · Feedback" viewport="520x150" name="StatusIcon" subtitle="Round raised tone badge — dialogs, rows, banners" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { StatusIcon } = DS;
+  const tones = ["info", "ok", "warn", "error"];
+  const cap = { fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--ink-dim)" };
+  const rows = [["warn", "3 textures missing"], ["error", "Build failed · navmesh"], ["ok", "Lighting baked"]];
+  return (
+    <div style={{ padding: 16, display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: 22, alignItems: "center" }}>
+      <div style={{ display: "flex", gap: 14 }}>
+        {tones.map(t => <div key={t} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}><StatusIcon tone={t} /><span style={cap}>{t}</span></div>)}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", borderRadius: "var(--radius)", border: "1px solid var(--edge-hard)", background: "var(--well-deep)", boxShadow: "var(--well-inset-tall)", padding: "3px 0" }}>
+        {rows.map(([t, l]) => <div key={l} style={{ display: "flex", alignItems: "center", gap: 7, height: 22, padding: "0 8px" }}><StatusIcon tone={t} size={14} /><span style={{ fontSize: "var(--text-menu)", color: "var(--ink-muted)" }}>{l}</span></div>)}
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

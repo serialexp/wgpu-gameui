@@ -1,0 +1,49 @@
+<!-- @dsCard group="Components · HUD" viewport="760x420" name="StatBar, ItemSlot, WorldMarker" subtitle="Game meters with thresholds, inventory slots, world-pinned markers with edge clamping" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { StatBar, ItemSlot, WorldMarker, hudGlass } = DS;
+  const cap = { fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "var(--track-caption)", textTransform: "uppercase", color: "var(--ink-caption)" };
+  const [sel, setSel] = React.useState(1);
+  const [mx, setMx] = React.useState(0.7);
+  const items = [{ name: "Hand axe", icon: "axe" }, { name: "Planks", short: "PLNK", count: 24 }, { name: "Bread", icon: "bread", count: 6 }, null, { name: "Linen tunic", icon: "t-shirt" }, null];
+  return (
+    <div style={{ padding: 16, display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 20, color: "var(--ink-row)", fontFamily: "var(--font-sans)", fontSize: 11 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <span style={cap}>StatBar · neutral → low → critical</span>
+        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+          <StatBar label="Hunger" value={180} max={255} low={50} critical={40} />
+          <StatBar label="Energy" value={46} max={255} low={50} critical={30} />
+          <StatBar label="Thirst" value={28} max={255} low={50} critical={40} />
+          <StatBar label="Health" value={82} max={100} tone="good" format={v => v + " / 100"} />
+          <StatBar label="Work" value={12} max={20} tone="accent" format={v => v + " / 20"} />
+        </div>
+        <span style={cap}>ItemSlot · empty, filled, count, selected, disabled</span>
+        <div style={{ display: "flex", gap: 6 }}>
+          {items.map((it, i) => <ItemSlot key={i} item={it} slot={["Main", "Bag", "Bag", "Bag", "Torso", "Head"][i]} slotIcon={i === 5 ? "hard-hat" : undefined} selected={sel === i} onClick={() => setSel(i)} />)}
+          <ItemSlot item={{ name: "Locked", icon: "lock" }} disabled />
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <span style={cap}>WorldMarker · drag the slider past the edge</span>
+        <div style={{ position: "relative", height: 300, borderRadius: 2, overflow: "hidden", background: "var(--surface-viewport)", boxShadow: "0 0 0 1px rgba(0,0,0,0.6)" }}>
+          <WorldMarker x={mx * 340} y={150} bounds={{ width: 340, height: 300 }} label="No crop assigned" detail="Field 2 · pick a crop" icon="plant" />
+          <WorldMarker x={90} y={230} bounds={{ width: 340, height: 300 }} tone="danger" icon="package" label="Stockpile 1 is 92% full" />
+          <WorldMarker x={-60} y={60} bounds={{ width: 340, height: 300 }} tone="info" icon="user" label="Mira Holt" detail="Idle for 2h" />
+        </div>
+        <input type="range" min="0" max="1.5" step="0.01" value={mx} onChange={e => setMx(+e.target.value)} style={{ accentColor: "var(--accent)" }} />
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

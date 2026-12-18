@@ -1,0 +1,55 @@
+<!-- @dsCard group="Components · Chrome" viewport="700x300" name="Console" subtitle="Level chips · search · ×n repeats · tail follow · expandable detail" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const SEED = [
+  { t: "12:04:01", level: "info", msg: "loaded Level_01.scene (2.4 MB)", source: "io" },
+  { t: "12:04:01", level: "debug", msg: "gpu: Vulkan 1.3 · RTX 3070 · 8 GB", source: "render" },
+  { t: "12:04:01", level: "info", msg: "resolved 128 material references", source: "assets" },
+  { t: "12:04:09", level: "warn", msg: "Terrain exceeds triangle budget (96,512 / 80,000)", source: "mesh" },
+  { t: "12:04:18", level: "info", msg: "compiled water_caustics.wgsl", source: "shader" },
+  { t: "12:04:19", level: "error", msg: "foam.wgsl:42 — unknown identifier `uv2`", source: "shader", detail: "foam.wgsl:42:18\n  let n = textureSample(noise, samp, uv2 * 4.0);\n                                    ^^^\nerror: unknown identifier 'uv2' — did you mean 'uv'?" },
+  { t: "12:04:22", level: "warn", msg: "Crate_Stack lightmap is stale", source: "bake" },
+  { t: "12:04:22", level: "warn", msg: "Crate_Stack lightmap is stale", source: "bake" },
+  { t: "12:04:23", level: "warn", msg: "Crate_Stack lightmap is stale", source: "bake" },
+  { t: "12:04:30", level: "info", msg: "wrote /build/level_01.pak (2.4 MB)", source: "io" },
+];
+const STREAM = [
+  { level: "info", msg: "autosave · Level_01.scene", source: "io" },
+  { level: "debug", msg: "frame 16.4 ms · 1,204 draws", source: "render" },
+  { level: "warn", msg: "Sprite 'hero_run' frame 7 missing, holding frame 6", source: "anim" },
+  { level: "info", msg: "hot-reloaded hero_run.png", source: "assets" },
+  { level: "error", msg: "navmesh: agent radius larger than tile size", source: "nav", detail: "agent.radius = 0.9 m\ntile.size   = 0.5 m\nIncrease Project › Navigation › Tile Size or shrink the agent." },
+];
+mountForge(DS => function Demo() {
+  const { DockPanel, Console, Switch } = DS;
+  const [lines, setLines] = React.useState(SEED);
+  const [live, setLive] = React.useState(true);
+  const [tab, setTab] = React.useState("Console");
+  React.useEffect(() => {
+    if (!live) return;
+    let n = 0;
+    const id = setInterval(() => { const s = STREAM[n++ % STREAM.length]; setLines(l => l.concat([{ ...s, t: new Date().toTimeString().slice(0, 8) }]).slice(-200)); }, 1600);
+    return () => clearInterval(id);
+  }, [live]);
+  return (
+    <div style={{ height: 300, display: "flex", flexDirection: "column", background: "var(--surface-viewport)" }}>
+      <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, padding: "0 14px", fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "0.16em", textTransform: "uppercase", color: "var(--ink-caption)" }}>
+        stream<Switch on={live} onChange={setLive} />
+      </div>
+      <DockPanel height={232} tabs={["Console", "Problems"]} value={tab} onTab={setTab} onClose={() => {}} style={{ borderTop: "1px solid rgba(0,0,0,0.7)" }}>
+        <Console lines={lines} onClear={() => setLines([])} />
+      </DockPanel>
+    </div>
+  );
+});
+</script>
+</body></html>

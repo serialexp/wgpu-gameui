@@ -1,0 +1,59 @@
+<!-- @dsCard group="Components · Data" viewport="940x700" name="BarChart · Usage" subtitle="Stacked bars, cap marks, current window, linked table, calibration scatter, mini meters" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { BarChart, ScatterPlot, MiniMeter, Table } = DS;
+  const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+  const fmt = v => v >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : v >= 1e3 ? Math.round(v / 1e3) + "k" : String(Math.round(v));
+  const series = [
+    { name: "Cache read", colour: "var(--ink-glyph)" },
+    { name: "Input", colour: "oklch(0.68 0.1 230)" },
+    { name: "Visible output", colour: "oklch(0.68 0.1 160)" },
+    { name: "Thinking", colour: "oklch(0.68 0.1 300)", estimated: true },
+  ];
+  const [bars] = React.useState(() => Array.from({ length: 14 }, (_, i) => {
+    const k = 0.4 + rnd() * 0.9, cur = i === 13;
+    const f = cur ? 0.45 : 1;
+    const d = new Date(2026, 6, 6 + i * 7);
+    const lbl = d.toLocaleDateString("en", { month: "short", day: "numeric" });
+    return { label: lbl, long_label: "7-day window from " + lbl, current: cur, reference: 3.6e6 + rnd() * 6e5,
+      segments: [1.6e6 * k * f, 0.5e6 * k * f, 0.35e6 * k * f, 0.9e6 * k * f * rnd()] };
+  }));
+  const [hot, setHot] = React.useState(null);
+  const rows = bars.map((b, i) => ({ id: String(i), w: b.long_label.replace("7-day window from ", "") + (b.current ? " · now" : ""), inp: fmt(b.segments[1]), out: fmt(b.segments[2] + b.segments[3]), cache: fmt(b.segments[0]),
+    total: fmt(b.segments.reduce((a, v) => a + v, 0)), cap: Math.round(b.segments.reduce((a, v) => a + v, 0) / b.reference * 100) + "%" })).slice(-6).reverse();
+  const [pts] = React.useState(() => Array.from({ length: 64 }, (_, i) => { const fl = rnd() < 0.08; return { x: i / 63, y: fl ? 900 + rnd() * 1400 : 380 + rnd() * 160 + (rnd() < 0.1 ? 140 : 0), flagged: fl, tip: (63 - i) * 5 + " h ago" + (fl ? " · no local tokens" : "") }; }));
+  const scopes = [["Claude · 5-hour", 0.42], ["Claude · 7-day", 0.86], ["Codex · 5-hour", 0.18], ["Gothab · daily", 0.79]];
+  const cap = { fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "var(--track-caption)", textTransform: "uppercase", color: "var(--ink-caption)" };
+  return (
+    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14, color: "var(--ink-row)", fontFamily: "var(--font-sans)", fontSize: 11 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}><span style={cap}>Tokens · 7-day windows</span><span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-dim)", marginLeft: "auto" }}>hover a bar or a row</span></div>
+      <BarChart bars={bars} series={series} format={fmt} hovered={hot} onHover={setHot} />
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.5fr) minmax(0,1fr)", gap: 16, alignItems: "start" }}>
+        <Table columns={[{ id: "w", label: "Window" }, { id: "inp", label: "Input" }, { id: "out", label: "Output" }, { id: "cache", label: "Cache" }, { id: "total", label: "Total" }, { id: "cap", label: "Of cap" }]}
+          rows={rows} hovered={hot == null ? null : String(hot)} onHover={id => setHot(id == null ? null : +id)} />
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <span style={cap}>Calibration · local tokens per point</span>
+            <ScatterPlot points={pts} reference_y={462} format={v => Math.round(v) + ""} xLabels={["14 d ago", "now"]} />
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            <span style={cap}>Scopes</span>
+            {scopes.map(([n, v]) => <div key={n} style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1 }}>{n}</span><MiniMeter value={v} /></div>)}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

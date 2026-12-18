@@ -1,0 +1,48 @@
+/* Literal values now live in tokens.json (compiled to tokens.css); this sheet keeps what tokens.json cannot hold. */
+/* Forge — colour tokens.
+   Hue is fixed per meaning; lightness/chroma name a ROLE. Never restate oklch coordinates
+   at a call site — ask for the role. This is the palette-accessor refactor from widget-tokens.md. */
+:root {
+  /* ---- hues ---- */
+
+  /* ---- accent (modal state only: selection, focus, open, latched, live) ---- */
+
+  /* ---- danger ---- */
+
+  /* ---- warning ---- */
+
+  /* ---- success ---- */
+
+  /* ---- axis tints (vector fields only; encode direction, not letter) ---- */
+
+  /* ---- ink ladder — closed set of 24 ---- */
+
+  /* ---- host surfaces (opaque) ---- */
+  --surface-app-gradient: linear-gradient(160deg, #10171c 0%, #060809 55%, #0a0d0f 100%);
+  --surface-menubar: linear-gradient(180deg, rgba(38,44,50,0.96), rgba(23,27,31,0.97));
+  --surface-toolbar: linear-gradient(180deg, rgba(36,41,47,0.96), rgba(22,26,30,0.97));
+  --surface-toolbar-v: linear-gradient(90deg, rgba(36,41,47,0.96), rgba(22,26,30,0.97));
+  --surface-sheet: linear-gradient(180deg, rgba(30,35,40,0.96), rgba(20,24,28,0.97));
+  --surface-dock: linear-gradient(180deg, rgba(22,26,30,0.94), rgba(15,18,21,0.96));
+  --surface-dock-opaque: linear-gradient(180deg, #15191d, #0f1215);
+  --surface-dock-header: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.012));
+  --surface-dock-header-opaque: linear-gradient(180deg, #23272b, #181c20);
+  --surface-status: linear-gradient(180deg, rgba(31,36,41,0.95), rgba(19,23,27,0.96));
+  --surface-status-opaque: linear-gradient(180deg, #1e2328, #13171b);
+  --surface-dialog: linear-gradient(180deg, rgba(27,31,36,0.93), rgba(16,19,22,0.95));
+  --surface-toast: linear-gradient(180deg, rgba(31,36,41,0.92), rgba(19,23,27,0.94));
+  --surface-viewport: radial-gradient(circle at 62% 46%, #2c5a66, #0c1c23 70%);
+
+  /* ---- the key (raised) ---- */
+  --key-face: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.06)); /* @kind color */
+  --key-face-hover: linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.1)); /* @kind color */
+  --key-face-pressed: linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.035)); /* @kind color */
+
+  /* ---- the well (sunken) ---- */
+
+  /* ---- edges ---- */
+
+  /* ---- node graph ---- */
+  /* Port types: hue = data type, dot and wire share it. Cyan (accent hue) is reserved for selection — no port type sits near it. */
+  /* Node categories: header tint only, low chroma so titles stay carved-readable */
+}

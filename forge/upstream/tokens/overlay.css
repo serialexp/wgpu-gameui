@@ -1,0 +1,145 @@
+/* Forge — overlay theme.
+   The same components and token names as Forge, retuned for UI that sits on top of a game:
+   chroma-0 smoked glass instead of opaque blue-grey grounds, an accent each title sets,
+   and a type / hit scale read at monitor and TV distance.
+
+   Switch it on with data-theme="overlay" on the overlay's root. Set --accent (any colour,
+   light enough for dark ink on it) and optionally --glass-a on that SAME element: every
+   accent-derived token below is declared here, so it resolves from that element's values.
+   Forge's own derived tokens are computed at :root, which is why each one is restated.
+   The overlay's literal colours and shadows live in tokens.json (theme "overlay"); this sheet keeps
+   what depends on the two levers, plus the overlay's sizes, which tokens.json cannot theme. */
+
+[data-theme="overlay"] {
+  /* ---- the two per-title levers ---- */
+  --glass-a: 0.86;        /* panel opacity. Floor for 4.5:1 captions over a white sky; holds without blur */
+
+  /* ---- accent family, derived from --accent (modal state only, as in Forge) ---- */
+  --accent-tick: color-mix(in oklab, var(--accent), white 12%);
+  --accent-match: color-mix(in oklab, var(--accent), white 20%);
+  --accent-grip: color-mix(in oklab, var(--accent), white 10%);
+  --accent-dirty: var(--accent);
+  --accent-glyph: color-mix(in oklab, var(--accent), black 8%);
+  --accent-ring: color-mix(in oklab, var(--accent) 36%, transparent);
+  --accent-wash: color-mix(in oklab, var(--accent) 15%, transparent);
+  --accent-glow: color-mix(in oklab, var(--accent) 60%, transparent);
+
+  --accent-key-top: color-mix(in oklab, var(--accent), white 16%);
+  --accent-key-bottom: color-mix(in oklab, var(--accent), black 18%);
+  --accent-key-hover-top: color-mix(in oklab, var(--accent), white 26%);
+  --accent-key-hover-bottom: color-mix(in oklab, var(--accent), black 10%);
+  --accent-key-pressed-top: color-mix(in oklab, var(--accent), black 18%);
+  --accent-key-pressed-bottom: color-mix(in oklab, var(--accent), black 26%);
+
+  /* latched = held-pressed neutral face, accent rim and accent ink (no accent fill on glass) */
+  --accent-latch-hi: var(--accent-ring);
+  --accent-toggle-top: var(--accent-key-pressed-top);
+  --accent-toggle-bottom: var(--accent-key-bottom);
+  --accent-switch: var(--accent-key-bottom);
+
+  --accent-fill-top: var(--accent-key-top);
+  --accent-fill-bottom: var(--accent-key-bottom);
+  --accent-fill-live-top: var(--accent-key-hover-top);
+  --accent-fill-live-bottom: var(--accent-key-hover-bottom);
+  --accent-progress-top: var(--accent-key-top);
+  --accent-progress-bottom: var(--accent-key-bottom);
+  --accent-sweep: var(--accent-tick);
+
+  --accent-chip-top: color-mix(in oklab, var(--accent) 18%, transparent);
+  --accent-chip-bottom: color-mix(in oklab, var(--accent) 12%, transparent);
+  --accent-chip-ink: var(--accent);
+  --live-top: var(--accent-chip-top);
+  --live-bottom: var(--accent-chip-bottom);
+  --live-ink: var(--accent);
+
+  --ink-on-latch: var(--accent);
+
+  /* ---- semantic: hues fixed (25 / 75 / 145); L/C lifted to read over bright scenes ---- */
+
+  /* ---- ink ladder: Forge's 24 names on 6 chroma-0 steps ---- */
+
+  /* ---- surfaces: the game is the ground; everything else is glass ---- */
+  --surface-glass: rgb(20 20 22 / var(--glass-a));     /* new: panels, HUD groups */
+  --surface-glass-2: rgb(32 32 35 / var(--glass-a));   /* new: top stop of a sheet */
+  --surface-app-gradient: none;
+  --surface-menubar: linear-gradient(180deg, var(--surface-glass-2), var(--surface-glass));
+  --surface-toolbar: linear-gradient(180deg, var(--surface-glass-2), var(--surface-glass));
+  --surface-toolbar-v: linear-gradient(90deg, var(--surface-glass-2), var(--surface-glass));
+  --surface-sheet: linear-gradient(180deg, var(--surface-glass-2), var(--surface-glass));
+  --surface-dock: var(--surface-glass);
+  --surface-dock-opaque: linear-gradient(180deg, #1e1e21, #141416);
+  --surface-dock-header: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.01));
+  --surface-dock-header-opaque: linear-gradient(180deg, #252528, #1a1a1c);
+  --surface-status: linear-gradient(180deg, var(--surface-glass-2), var(--surface-glass));
+  --surface-status-opaque: linear-gradient(180deg, #222225, #161618);
+  --surface-dialog: linear-gradient(180deg, var(--surface-glass-2), var(--surface-glass));
+  --surface-toast: linear-gradient(180deg, var(--surface-glass-2), var(--surface-glass));
+  --surface-card: var(--surface-glass);
+  --graph-bg: var(--surface-glass);
+
+  /* ---- raised / sunken / edges ---- */
+  --key-face: linear-gradient(180deg, rgb(255 255 255 / 0.17), rgb(255 255 255 / 0.07));
+  --key-face-hover: linear-gradient(180deg, rgb(255 255 255 / 0.25), rgb(255 255 255 / 0.11));
+  --key-face-pressed: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.03));
+
+  /* ---- depth (restated: these reference accent tokens) ---- */
+  --key-inset-latched: inset 0 1px 0 rgb(255 255 255 / 0.05), inset 0 2px 4px var(--accent-latch-shade), inset 0 0 0 1px var(--accent-latch-hi);
+  --well-focus-ring: inset 0 2px 4px rgb(0 0 0 / 0.5), 0 0 0 2px var(--accent-ring);
+  --focus-ring: 1px solid var(--accent);
+  --shadow-panel: 0 0 0 1px rgb(0 0 0 / 0.55), 0 14px 36px rgb(0 0 0 / 0.4), 0 2px 6px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.045); /* new: glass panel on a scene */
+  --blur-sheet: blur(16px) saturate(1.15);
+  --blur-tooltip: blur(12px);
+
+  /* ---- input prompts (new): the one light object, readable on any scene ---- */
+  --kbd-face: linear-gradient(180deg, #f3f3f0, #c6c6c2);
+  --kbd-ink: #1a1a18;
+  --kbd-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.28), inset 0 1px 0 #fff, 0 0 0 1px rgb(0 0 0 / 0.55), 0 1px 3px rgb(0 0 0 / 0.45);
+
+  /* ---- type: Plex kept, scale raised for distance ---- */
+  --text-caption: 11px;
+  --text-meta: 12px;
+  --text-dense: 13px;
+  --text-row: 14px;
+  --text-menu: 14px;
+  --text-body: 15px;
+  --text-key-glyph: 15px;
+  --text-title: 18px;    /* new */
+  --text-display: 30px;  /* new */
+  --lift: 0 1px 2px rgb(0 0 0 / 0.8), 0 0 10px rgb(0 0 0 / 0.45); /* new: text over the world, off any panel */
+
+  /* ---- geometry: softer edge, bigger hits ---- */
+  --radius: 3px;
+  --radius-panel: 6px;
+  --radius-pill: 999px;
+  --h-menubar: 40px;
+  --h-statusbar: 36px;
+  --h-dock-header: 36px;
+  --h-menu-row: 34px;
+  --h-list-row: 34px;
+  --h-panel-row: 34px;
+  --h-drag-row: 34px;
+  --h-doc-tab: 40px;
+  --h-chip: 24px;
+  --h-field: 34px;
+  --tab-pad-x: 14px;
+  --key: 36px;
+  --key-header: 28px;
+  --key-status: 28px;
+  --scrollbar: 14px;
+  --switch-w: 46px;
+  --switch-h: 26px;
+  --slider-track: 8px;
+  --gap-keys: 6px;
+  --gap-chips: 6px;
+  --gap-fields: 10px;
+  --gap-section: 16px;
+  --gap-grid: 24px;
+  --pad-panel: 16px;
+  --pad-sheet: 4px;
+  --pad-well: 6px 12px;
+  --pad-key: 10px 16px;
+  --sheet-min: 260px;
+  --inspector-w: 340px;
+  --inspector-label: 96px;
+}

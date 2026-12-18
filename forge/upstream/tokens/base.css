@@ -1,0 +1,5 @@
+html, body { margin: 0; background: var(--surface-page); color: var(--ink-primary); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent-tick); }
+a:hover { color: var(--accent-match); }
+* { transition: none; }
+.forge-noscrollbar::-webkit-scrollbar { width: 0; height: 0; display: none; }

@@ -1,0 +1,44 @@
+<!-- @dsCard group="Components · Dialogs" viewport="900x640" name="FileDialog" subtitle="Open · Save as · Choose folder — places, typed path, list/grid, type toggles, preview" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+<script src="fileDemoFs.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { FileDialog, SegmentedTabs, Button } = DS;
+  const F = window.forgeDemoFs;
+  const [mode, setMode] = React.useState("open");
+  const [log, setLog] = React.useState(null);
+  const [, bump] = React.useState(0);
+  const [n, setN] = React.useState(0);
+  const done = msg => setLog(msg);
+  const cfg = {
+    open: { title: "Open level", initialPath: ["levels"], accept: ["lvl", "prefab"] },
+    save: { title: "Save level as", initialPath: ["levels"], accept: ["lvl"], saveExt: "lvl", defaultName: "city_block_09.lvl", initialView: "grid" },
+    folder: { title: "Export to", initialPath: ["exports"] },
+  }[mode];
+  return (
+    <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10, height: "100vh", boxSizing: "border-box", fontFamily: "var(--font-sans)", fontSize: 11, color: "var(--ink-row)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ width: 300 }}><SegmentedTabs tabs={[{ id: "open", label: "Open file" }, { id: "save", label: "Save as" }, { id: "folder", label: "Choose folder" }]} value={mode} onChange={m => { setMode(m); setLog(null); setN(n + 1); }} /></div>
+        <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-dim)", marginLeft: "auto" }}>⌘L or / type a path · ⌫ up · type to jump · try “locked”, “slow”, “empty”</span>
+      </div>
+      <div style={{ position: "relative", flex: 1, borderRadius: "var(--radius)", border: "1px solid var(--edge-hard)", background: "var(--surface-viewport)", overflow: "hidden" }}>
+        {log ? <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-caption)" }}>{log}</span><Button onClick={() => { setLog(null); setN(n + 1); }}>Open again</Button></div>
+        : <FileDialog key={mode + n} inline mode={mode} {...cfg} fs={F.fs} rootLabel="forge" places={F.places} favourites={F.favourites} recent={F.recent} now={F.NOW} width={840} height={540}
+            onCreateFolder={(p, nm) => { F.mkdir(p, nm); bump(x => x + 1); }}
+            onConfirm={r => done("→ " + ["forge", ...r.path, r.name].filter(Boolean).join("/") + (r.replaces ? " · replace" : ""))} onCancel={() => done("→ cancelled")} />}
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

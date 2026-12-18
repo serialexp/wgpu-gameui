@@ -1,0 +1,30 @@
+<!-- @dsCard group="Components · Feedback" viewport="520x150" name="StatusDot" subtitle="Small lit state dot — running and waiting breathe" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { StatusDot } = DS;
+  const tones = ["running", "waiting", "ok", "error", "idle", "off"];
+  const cap = { fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--ink-dim)" };
+  const rows = [["waiting", "Refactor tile streaming", "input"], ["running", "Fix gizmo snapping", "2m"], ["idle", "Navmesh bake notes", "1d"]];
+  return (
+    <div style={{ padding: 16, display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: 22, alignItems: "center" }}>
+      <div style={{ display: "flex", gap: 14 }}>
+        {tones.map(t => <div key={t} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}><StatusDot tone={t} size={8} title={t} /><span style={cap}>{t}</span></div>)}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", borderRadius: "var(--radius)", border: "1px solid var(--edge-hard)", background: "var(--well-deep)", boxShadow: "var(--well-inset-tall)", padding: "3px 0" }}>
+        {rows.map(([t, l, m]) => <div key={l} style={{ display: "flex", alignItems: "center", gap: 8, height: 22, padding: "0 8px" }}><StatusDot tone={t} title={t} /><span style={{ flex: 1, minWidth: 0, fontSize: "var(--text-menu)", color: "var(--ink-title)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l}</span><span style={cap}>{m}</span></div>)}
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

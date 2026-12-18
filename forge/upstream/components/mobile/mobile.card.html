@@ -1,0 +1,33 @@
+<!-- @dsCard group="Components · Mobile" viewport="720x220" name="AppBar + TabBar" subtitle="Touch top bar and bottom tabs — 44pt / 52pt rows plus safe-area insets" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { AppBar, TabBar, StatusDot } = DS;
+  const [a, setA] = React.useState("sessions");
+  const [b, setB] = React.useState("approvals");
+  const tabs = [{ id: "sessions", label: "Sessions", glyph: "▤", badge: 2 }, { id: "approvals", label: "Approvals", glyph: "✓" }, { id: "logs", label: "Logs", glyph: "≡" }, { id: "settings", label: "Settings", glyph: "⚙" }];
+  const col = { width: 390, display: "flex", flexDirection: "column", borderRadius: 4, overflow: "hidden", border: "1px solid var(--edge-hard)" };
+  return (
+    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ display: "flex", gap: 14 }}>
+        <div style={col}><AppBar title="Sessions" subtitle="studio-mbp · 3 running" status={<StatusDot tone="ok" title="Connected" />} leading={[{ id: "m", glyph: "☰", label: "Menu" }]} trailing={[{ id: "n", glyph: "+", label: "New session", tone: "accent" }]} /></div>
+        <div style={{ ...col, width: 280 }}><AppBar title="Fix gizmo snapping" status={<StatusDot tone="waiting" title="Waiting for input" />} leading={[{ id: "b", glyph: "‹", label: "Back" }]} trailing={[{ id: "s", glyph: "■", label: "Stop", tone: "danger" }, { id: "o", glyph: "⋯", label: "More" }]} /></div>
+      </div>
+      <div style={{ display: "flex", gap: 14 }}>
+        <div style={col}><TabBar tabs={tabs} value={a} onChange={setA} /></div>
+        <div style={{ ...col, width: 280 }}><TabBar tabs={tabs.slice(0, 3)} value={b} onChange={setB} /></div>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

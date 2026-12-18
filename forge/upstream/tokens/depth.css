@@ -1,0 +1,13 @@
+/* Literal values now live in tokens.json (compiled to tokens.css); this sheet keeps what tokens.json cannot hold. */
+/* Every horizontal edge is TWO lines: dark, then light directly beneath. */
+:root {
+
+  /* Socket: off-state checkbox / radio. A black well alone vanishes on panel and dialog surfaces,
+     so the socket carries its own lit rim (faint all round, brighter on the lower lip). */
+  /* Bars cast onto the content they sit over: the top bar down, the bottom bar up. */
+
+  --focus-ring: 1px solid var(--accent); /* @kind other */ /* keyboard focus on keys, toggles, tabs — outline, never a shadow */
+
+  --blur-sheet: blur(22px); /* @kind other */
+  --blur-tooltip: blur(14px); /* @kind other */
+}

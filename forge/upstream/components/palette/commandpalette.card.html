@@ -1,0 +1,51 @@
+<!-- @dsCard group="Components · Palette" viewport="700x440" name="Command Palette" subtitle="Ctrl+K · fuzzy search · recent · disabled with reason" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const CMDS = [
+  { id: "new", label: "New Level", group: "file", keys: ["Ctrl", "N"] },
+  { id: "open", label: "Open…", group: "file", keys: ["Ctrl", "O"] },
+  { id: "save", label: "Save", group: "file", keys: ["Ctrl", "S"], hint: "Write Level_01.scene" },
+  { id: "saveas", label: "Save As…", group: "file", keys: ["Ctrl", "⇧", "S"] },
+  { id: "export", label: "Export Package…", group: "file", keywords: ["build", "ship"] },
+  { id: "undo", label: "Undo", group: "edit", keys: ["Ctrl", "Z"], hint: "last: tool move" },
+  { id: "dup", label: "Duplicate", group: "edit", glyph: "⎘", keys: ["Ctrl", "D"], hint: "Copy Bridge_A in place" },
+  { id: "paste", label: "Paste", group: "edit", keys: ["Ctrl", "V"], disabled: true, reason: "Clipboard is empty" },
+  { id: "grid", label: "Toggle Grid", group: "view", glyph: "⌗", keys: ["G"] },
+  { id: "frame", label: "Frame Selection", group: "view", glyph: "⌖", keys: ["F"], hint: "Fit Bridge_A in the viewport" },
+  { id: "wire", label: "Toggle Wireframe", group: "view", glyph: "▢" },
+  { id: "move", label: "Move Tool", group: "tools", glyph: "✥", keys: ["W"] },
+  { id: "rotate", label: "Rotate Tool", group: "tools", glyph: "⟳", keys: ["E"] },
+  { id: "scale", label: "Scale Tool", group: "tools", glyph: "⤢", keys: ["R"] },
+  { id: "bake", label: "Bake Lightmaps", group: "build", glyph: "☀", hint: "Lightmaps are stale · 12 lights" },
+  { id: "clear", label: "Clear Baked Data", group: "build" },
+];
+mountForge(DS => function Demo() {
+  const { CommandPalette, Keycap } = DS;
+  const [open, setOpen] = React.useState(true);
+  const [last, setLast] = React.useState("tool move");
+  const [recent, setRecent] = React.useState(["bake", "frame", "dup"]);
+  React.useEffect(() => {
+    const k = e => { if ((e.ctrlKey || e.metaKey) && (e.key === "k" || (e.shiftKey && e.key.toLowerCase() === "p"))) { e.preventDefault(); setOpen(true); } };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, []);
+  const run = id => { const c = CMDS.find(x => x.id === id); setLast(c.label.toLowerCase().replace("…", "")); setRecent([id, ...recent.filter(r => r !== id)].slice(0, 3)); };
+  return (
+    <div style={{ position: "relative", height: 440, overflow: "hidden", background: "var(--surface-viewport)" }}>
+      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 26, display: "flex", alignItems: "center", gap: 14, padding: "0 10px", background: "var(--surface-status)", borderTop: "1px solid var(--rule)", fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--ink-muted)" }}>
+        <span>last: {last}</span><span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}><Keycap variant="flat" keys={["Ctrl", "K"]} />commands</span>
+      </div>
+      <CommandPalette inline open={open} commands={CMDS} recent={recent} onRun={run} onClose={() => setOpen(false)} />
+    </div>
+  );
+});
+</script>
+</body></html>

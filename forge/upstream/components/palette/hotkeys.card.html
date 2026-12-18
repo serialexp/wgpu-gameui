@@ -1,0 +1,51 @@
+<!-- @dsCard group="Components · Palette" viewport="760x520" name="Hotkey Sheet" subtitle="All shortcuts · filter · hold a modifier · clashes" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const kb = (key, label, def, description) => ({ key, label, type: "keybind", default: def, description });
+const SCHEMA = [{ id: "keymap", label: "Keymap", pages: [
+  { id: "global", label: "Global", sections: [
+    { title: "File", settings: [kb("k.new", "New Level", ["Ctrl", "N"]), kb("k.open", "Open…", ["Ctrl", "O"]), kb("k.save", "Save", ["Ctrl", "S"]), kb("k.saveas", "Save As…", ["Ctrl", "⇧", "S"])] },
+    { title: "Edit", settings: [kb("k.undo", "Undo", ["Ctrl", "Z"]), kb("k.redo", "Redo", ["Ctrl", "⇧", "Z"]), kb("k.dup", "Duplicate", ["Ctrl", "D"]), kb("k.del", "Delete", ["Del"]), kb("k.all", "Select All", ["Ctrl", "A"])] },
+    { title: "Window", settings: [kb("k.palette", "Command Palette", ["Ctrl", "K"]), kb("k.sheet", "Keyboard Shortcuts", ["?"]), kb("k.console", "Toggle Console", ["Ctrl", "`"]), kb("k.settings", "Settings…", ["Ctrl", ","])] },
+  ] },
+  { id: "viewport", label: "Viewport", sections: [
+    { title: "View", settings: [kb("k.frame", "Frame Selection", ["F"], "Fit the selection in the viewport"), kb("k.persp", "Toggle Perspective", ["Num5"]), kb("k.grid", "Toggle Grid", ["G"]), kb("k.wire", "Wireframe", ["Alt", "W"]), kb("k.iso", "Isolate Selection", ["Alt", "H"])] },
+    { title: "Snapping", settings: [kb("k.snap", "Toggle Snap", ["Ctrl", "G"]), kb("k.snapv", "Snap to Vertex", ["V"]), kb("k.gridup", "Grid Size Up", ["]"]), kb("k.griddn", "Grid Size Down", ["["])] },
+  ] },
+  { id: "tools", label: "Tools", sections: [
+    { title: "Transform", settings: [kb("k.select", "Select", ["Q"]), kb("k.move", "Move", ["W"]), kb("k.rotate", "Rotate", ["E"]), kb("k.scale", "Scale", ["R"]), kb("k.space", "Toggle Local / World", ["X"])] },
+    { title: "Paint", settings: [kb("k.brush", "Brush", ["B"]), kb("k.fill", "Fill", ["⇧", "B"]), kb("k.erase", "Erase", ["Alt", "B"]), kb("k.pick", "Eyedropper", ["I"])] },
+    { title: "Timeline", settings: [kb("k.play", "Play / Pause", ["Space"]), kb("k.key", "Add Key", ["K"]), kb("k.next", "Next Frame", ["."]), kb("k.prev", "Previous Frame", [","]), kb("k.marker", "Add Marker", ["M"])] },
+  ] },
+] }];
+mountForge(DS => function Demo() {
+  const { HotkeySheet, Keycap } = DS;
+  const [open, setOpen] = React.useState(true);
+  const [last, setLast] = React.useState("");
+  // Two user rebinds: Frame Selection moved to Ctrl+F, Grid Size Up moved onto G — which clashes with Toggle Grid.
+  const values = { "k.frame": ["Ctrl", "F"], "k.gridup": ["G"] };
+  const groups = React.useMemo(() => HotkeySheet.fromSchema(SCHEMA, values), []);
+  React.useEffect(() => {
+    const k = e => { if (!open && (e.key === "?" || ((e.ctrlKey || e.metaKey) && e.key === "/"))) { e.preventDefault(); setOpen(true); } };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, [open]);
+  return (
+    <div style={{ position: "relative", height: 520, overflow: "hidden", background: "var(--surface-viewport)" }}>
+      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 26, display: "flex", alignItems: "center", gap: 14, padding: "0 10px", background: "var(--surface-status)", borderTop: "1px solid var(--rule)", fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--ink-muted)" }}>
+        <span>{last ? "edit: " + last : ""}</span><span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}><Keycap variant="flat" keys={["?"]} />shortcuts</span>
+      </div>
+      <HotkeySheet inline open={open} groups={groups} onClose={() => setOpen(false)} onEdit={id => setLast(id || "keymap")} width={720} />
+    </div>
+  );
+});
+</script>
+</body></html>

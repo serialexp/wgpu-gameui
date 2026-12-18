@@ -1,0 +1,7 @@
+/* Phosphor Icons (MIT, github.com/phosphor-icons/web) — the Forge icon set, @phosphor-icons/web 2.1.2, vendored under
+   vendor/phosphor/ (woff2 + one stylesheet per weight) so pages need no CDN: artifact pages block third-party stylesheets.
+   Use <i class="ph ph-play"></i> (regular), ph-bold, ph-fill. Browse names at phosphoricons.com. */
+@import url("../vendor/phosphor/regular/style.css");
+@import url("../vendor/phosphor/bold/style.css");
+@import url("../vendor/phosphor/fill/style.css");
+:root{--icon-key:14px;--icon-key-sm:12px;--icon-row:12px;--icon-empty:24px}

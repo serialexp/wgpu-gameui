@@ -1,0 +1,28 @@
+<!-- @dsCard group="Components · Feedback" viewport="560x170" name="Badge" subtitle="Sunken mono chip — state tones and hue identity chips (chip, tag, pill)" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { Badge } = DS;
+  const cap = { fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--ink-dim)", width: 44 };
+  const row = { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" };
+  return (
+    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={row}><span style={cap}>tone</span>{["draft", "baked", "stale", "error", "live"].map(t => <Badge key={t} tone={t}>{t}</Badge>)}<Badge tone="stale" icon="▲">2 warnings</Badge></div>
+      <div style={row}><span style={cap}>hue</span><Badge hue={290}>claude · opus</Badge><Badge hue={200}>forge-editor</Badge><Badge hue={145}>ci · main</Badge><Badge hue={25}>hotfix</Badge></div>
+      <div style={{ display: "flex", alignItems: "center", gap: 7, height: 22, padding: "0 8px", borderRadius: "var(--radius)", background: "var(--well-deep)", border: "1px solid var(--edge-hard)", boxShadow: "var(--well-inset-tall)" }}>
+        <span style={{ flex: 1, fontSize: "var(--text-menu)", color: "var(--ink-title)" }}>Fix gizmo snapping</span><Badge hue={290}>claude · opus</Badge><Badge tone="live">live</Badge>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

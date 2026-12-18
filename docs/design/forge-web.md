@@ -1,6 +1,6 @@
 # Forge on the web — Design
 
-Status: draft, not yet implemented
+Status: in progress (Phase 0 done)
 Owner: Bart
 Last updated: 2026-12-18
 
@@ -11,25 +11,25 @@ land; move whole phases to Done once everything inside them is checked.
 
 ### Done
 
-_(nothing yet)_
+- [x] **Phase 0 — Upstream snapshot.** `forge/upstream/` holds 504 DS files at
+  artifact version `1797569150-6948`, written by `pnpm snapshot:sync`
+  (`web/scripts/snapshot-sync.ts`); `forge/README.md` has what it holds, the
+  refresh procedure and the licences.
+- [x] **Phase 0 — Snapshot integrity test.** `web/scripts/snapshot.test.ts` (vitest,
+  `pnpm test` in `web/`) holds the tree to `SNAPSHOT.toml`: no file missing, extra
+  or changed.
+- [x] **Phase 0 — Shared manifest.** `pnpm manifest` writes `forge/manifest.json`:
+  131 components in 22 categories, cross-checked both ways against `index.d.ts`,
+  with five non-components excluded with reasons (`EXCLUDE` in
+  `web/scripts/manifest-lib.ts`). `manifest.test.ts` fails when it is stale.
+- [x] **Phase 0 — Rust gallery reads the manifest.** `FORGE_COMPONENTS` is gone; the
+  gallery reads the manifest at compile time, sections claim ids (their own, plus
+  `Flow::claim`), the index lists every DS category, and a full run writes
+  `test_output/widget_gallery/coverage.json`. First count: 98 of 131 covered in
+  wgpu. See "Manifest" for where this differs from the plan.
 
 ### Outstanding
 
-- [ ] **Phase 0 — Upstream snapshot.** `forge/upstream/` holds the Forge DS files
-  (tokens, component sources, READMEs, cards, Phosphor, cursors, guidelines) at a
-  recorded artifact version, with the refresh procedure written down.
-- [ ] **Phase 0 — Snapshot integrity test.** A test checks every file under
-  `forge/upstream/` against the sha256 in `SNAPSHOT.toml`, and checks that no file is
-  missing or extra.
-- [ ] **Phase 0 — Shared manifest.** `forge/manifest.json` is generated from the
-  snapshot by parsing the upstream sources with the TypeScript compiler API (every
-  exported component, its stable id, category, source file and source hash). A test
-  fails when it is stale.
-- [ ] **Phase 0 — Rust gallery reads the manifest.** `FORGE_COMPONENTS` and the closed
-  `Category` enum's Forge part are replaced by the manifest (ids and categories). Rust
-  sections claim manifest ids explicitly, and several sections may claim one id. The
-  gallery writes `coverage.json` with the manifest digest, git revision, theme and
-  image paths.
 - [ ] **Phase 1 — Token map.** Every custom property in the effective upstream CSS
   has a typed disposition in `token-map.toml` (see "Token map"). A test fails on a
   token without one.
@@ -68,7 +68,7 @@ _(nothing yet)_
   every manifest component with its wgpu and web status side by side.
 - [ ] **Phase 3 — Keys** (Key, Button, IconKey, Icon, Keycap, FilterChip,
   SplitButton, Toolbar).
-- [ ] **Phase 3 — Forms** (Checkbox, ChoiceCard if the manifest has it, ComboBox, Dropdown, FieldLabel, NumberField,
+- [ ] **Phase 3 — Forms** (Checkbox, ComboBox, Dropdown, FieldLabel, NumberField,
   ProgressBar, Radio, SearchField, Slider, Switch, TagInput, TextArea, TextField,
   VectorField).
 - [ ] **Phase 3 — Layout** (Breadcrumb, DocumentTabs, Group, Modal, Pager, Panel,
@@ -189,7 +189,10 @@ The DS is an artifact, not a git repo. Only an agent with the Artifact tool can
 read it. `forge/upstream/` is a committed copy of the files we port from:
 `README.md`, `tokens.json`, `tokens.css`, `tokens/*.css`,
 `components/**/*.{jsx,js,d.ts}`, `components/*/README.md`, the `*.card.html`
-specimens, `vendor/phosphor/`, `assets/cursors/` and `guidelines/`. It leaves out
+specimens, `vendor/phosphor/`, `assets/cursors/` and `guidelines/` (as built, also
+`styles.css`, `design-system.json`, the `*.prompt.md` notes, `docs/components/`
+and the Markdown of `design_handoff_forge_chrome/`; `forge/README.md` has the
+exact list). It leaves out
 the 1 MB compiled `_ds_bundle.js`/`bundle.js`, the artifact type's own files,
 screenshots, uploads, reference PNGs, `explorations/` and `ui_kits/`.
 
@@ -235,13 +238,29 @@ reason) covers any other export that is not a component.
 `manifest.test.ts` regenerates it in memory and fails if the file differs. The
 Rust gallery reads it with `serde_json` (dev-dependency) from the workspace path,
 since the gallery is a dev-only test and is not packaged. It replaces
-`FORGE_COMPONENTS` and the Forge part of the `Category` enum, so new DS categories
-(Graph, Profiler, HUD, Code, Cursor) show up with no Rust edit. Foundations and
-Engine stay as Rust-only categories. Each Rust section claims zero or more manifest
-ids explicitly. The duplicate-section panic becomes "two sections claim the same id
-in the same role", and composite specimens may claim several ids. The gallery
-writes `coverage.json`:
-`{ manifestDigest, gitRev, theme, ids: { id: { sections[], images[] } } }`.
+`FORGE_COMPONENTS`, so new DS categories (Graph, Profiler, HUD, Code, Cursor) show
+up on the index, with their components missing, with no Rust edit.
+
+As built (2026-12-18): the gallery's `Category` enum stays, as the closed set of
+categories its own sections are filed under, rather than every section call
+taking a string id. A section `(Category::Keys, "Key")` claims the manifest id
+`keys/Key` when the manifest has it, and `Flow::claim("<id>")` claims more (the
+`Icons` section claims `keys/Icon`, `SettingsView` claims `settings/SettingsPanel`
+and `settings/SettingRow`). The test `gallery_categories_are_forge_categories`
+holds every Forge-side variant to a manifest category, so the enum cannot drift;
+a variant is added only when a section first needs one. Each `(category,
+component)` still gets one section; several sections may claim one id.
+
+The manifest's rule for a component: an exported PascalCase function (or class,
+`forwardRef`, `memo`) in a PascalCase-named file. Helper files are the
+lowercase-named ones (`fileKit.jsx`, `chartKit.js`, `cursors.js`…). The DS has
+dropped ChoiceCard; the Rust gallery's ChoiceCard section now shows as "not in
+Forge".
+
+A full gallery run writes one `coverage.json` for all its themes (they draw the
+same sections), with image paths relative to the output directory; a run
+filtered with `GAMEUI_GALLERY_COMPONENT` writes none:
+`{ manifestDigest, gitRev, themes[], ids: { id: { sections[], images[] } } }`.
 
 ## Coverage index
 
@@ -560,7 +579,7 @@ finding was taken. They are folded into the sections above and summarised here:
   React→Solid traps (`onInput`, `children()`, …) became a porting rule.
 - **Manifest blind spots and a one-way gate** (both): an AST parse cross-checked
   against `index.d.ts`, stable ids and source hashes, and a completion gate in both
-  directions with a shrinking `pending.json`. ChoiceCard is in Forms.
+  directions with a shrinking `pending.json`. (ChoiceCard has since left the DS.)
 - **Rust coverage keyed by `(Category, name)` with a closed enum and an ignored GPU
   test** (both): the manifest supplies the categories, sections claim ids, the report
   separates "no report" from "missing", and PNGs are copied into the gallery.

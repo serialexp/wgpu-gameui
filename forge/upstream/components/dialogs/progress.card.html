@@ -1,0 +1,121 @@
+<!-- @dsCard group="Components · Dialogs" viewport="1020x790" name="Progress Dialog" subtitle="Step list · two bars (step i/n + item count) · single bar · cancel / background · retry" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const PLAN = [
+  { id: "scan", label: "Scan scene", total: 0 },
+  { id: "mesh", label: "Cook meshes", total: 42 },
+  { id: "tex", label: "Compress textures", total: 128 },
+  { id: "nav", label: "Build navmesh", total: 16 },
+  { id: "pak", label: "Write package", total: 0 },
+];
+// Defined outside Demo: a component created inside render is a new type every tick, which remounts the dialog.
+function Stage({ name, children, closed, reopen, msg, height = 440 }) {
+  const { Button } = window.ForgeDesignSystem_1f8b3b;
+  return (
+    <div style={{ position: "relative", height, borderRadius: "var(--radius)", border: "1px solid var(--edge-hard)", background: "var(--surface-viewport)", overflow: "hidden" }}>
+      <span style={{ position: "absolute", top: 7, left: 9, fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "0.08em", textTransform: "uppercase", color: "rgba(255,255,255,0.45)" }}>{name}</span>
+      {closed ? <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8 }}>
+        <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-caption)" }}>{msg}</span><Button onClick={reopen}>Open again</Button>
+      </div> : children}
+    </div>
+  );
+}
+// Looping sims for the two compact shapes; restart ~1.5 s after finishing.
+const SYNC = [{ id: "scan", label: "Scanning files", total: 39888 }, { id: "hash", label: "Hashing changed files", total: 2343 }, { id: "up", label: "Uploading", total: 186 }];
+function useLoop(make, stepFn, ms) {
+  const [v, setV] = React.useState(make);
+  React.useEffect(() => { const id = setInterval(() => setV(x => x.state === "done" ? (Date.now() - x.end > 1500 ? make() : x) : stepFn(x)), ms); return () => clearInterval(id); }, []);
+  return [v, setV];
+}
+function BarsDemo() {
+  const { ProgressDialog } = window.ForgeDesignSystem_1f8b3b;
+  const make = () => ({ state: "running", t0: Date.now(), steps: SYNC.map((x, i) => ({ ...x, state: i ? "pending" : "running", count: 0 })) });
+  const [v, setV] = useLoop(make, x => {
+    const steps = x.steps.map(s => ({ ...s })), i = steps.findIndex(s => s.state === "running");
+    if (i < 0) return { ...x, state: "done", end: Date.now() };
+    const s = steps[i]; s.count = Math.min(s.total, s.count + Math.ceil(s.total / (14 + Math.random() * 6)));
+    if (s.count >= s.total) { s.state = "done"; if (steps[i + 1]) steps[i + 1].state = "running"; else return { ...x, steps, state: "done", end: Date.now() }; }
+    return { ...x, steps };
+  }, 180);
+  return <ProgressDialog inline autoFocus={false} width={300} layout="bars" title="Syncing project" state={v.state} steps={v.steps} startedAt={v.t0}
+    summary={"Synced · 186 files uploaded"} onCancel={() => setV(x => ({ ...x, state: "done", end: Date.now() }))} onBackground={() => {}} onClose={() => setV(make())} />;
+}
+function SingleDemo() {
+  const { ProgressDialog } = window.ForgeDesignSystem_1f8b3b;
+  const make = () => ({ state: "running", t0: Date.now(), n: 0 });
+  const [v, setV] = useLoop(make, x => { const n = Math.min(412, x.n + 7 + Math.round(Math.random() * 9)); return n >= 412 ? { ...x, n, state: "done", end: Date.now() } : { ...x, n }; }, 160);
+  return <ProgressDialog inline autoFocus={false} width={300} title="Reimporting textures" state={v.state} progress={v.n / 412} status={"rock_cliff_" + String(v.n).padStart(3, "0") + ".png · " + v.n + " / 412"}
+    startedAt={v.t0} eta={v.state === "running" ? Math.round((412 - v.n) / 70) : undefined} summary="412 textures reimported" onCancel={() => setV(x => ({ ...x, state: "done", end: Date.now() }))} onBackground={() => {}} onClose={() => setV(make())} />;
+}
+const fresh = () => PLAN.map(p => ({ ...p, state: "pending", count: 0 }));
+mountForge(DS => function Demo() {
+  const { ProgressDialog, Button } = DS;
+  const [run, setRun] = React.useState(() => ({ state: "running", steps: fresh(), t0: Date.now(), log: ["forge build Level_01 --target=pc"] }));
+  const [hidden, setHidden] = React.useState(null);
+  const R = React.useRef(run); R.current = run;
+  React.useEffect(() => {
+    if (run.state !== "running" && run.state !== "cancelling") return;
+    const id = setInterval(() => {
+      const r = R.current, steps = r.steps.map(s => ({ ...s }));
+      let i = steps.findIndex(s => s.state === "running");
+      if (r.state === "cancelling") { if (i >= 0) steps[i].state = "skipped"; steps.forEach(s => { if (s.state === "pending") s.state = "skipped"; }); setRun({ ...r, state: "cancelled", steps, log: r.log.concat(["cancelled by user"]) }); return; }
+      if (i < 0) { i = steps.findIndex(s => s.state === "pending"); if (i < 0) { setRun({ ...r, state: "done" }); return; } steps[i].state = "running"; steps[i].t = Date.now(); setRun({ ...r, steps, log: r.log.concat(["» " + steps[i].label.toLowerCase()]) }); return; }
+      const s = steps[i];
+      if (s.total) { s.count = Math.min(s.total, s.count + Math.ceil(s.total / 9)); }
+      const line = s.total ? s.id + ": " + s.count + "/" + s.total : s.id + ": ok";
+      if (!s.total || s.count >= s.total) { s.state = s.id === "tex" ? "warn" : "done"; s.ms = Date.now() - s.t; if (s.id === "tex") s.detail = "3 textures over 2048 px were downscaled (rock_cliff_d, sky_hdri, water_n)"; }
+      setRun({ ...r, steps, log: r.log.concat([line]) });
+    }, 260);
+    return () => clearInterval(id);
+  }, [run.state]);
+  const restart = () => { setHidden(null); setRun({ state: "running", steps: fresh(), t0: Date.now(), log: ["forge build Level_01 --target=pc"] }); };
+  const left = run.state === "running" ? Math.max(0, Math.round((PLAN.length - run.steps.filter(s => s.state !== "pending" && s.state !== "running").length) * 2.4)) : undefined;
+
+  const FAIL = [
+    { id: "a", label: "Import 24 sprites", state: "done", ms: 840 },
+    { id: "b", label: "Slice sheets", state: "done", ms: 312 },
+    { id: "c", label: "Pack atlas", state: "error", ms: 96, detail: "hero_run.png: 4096×4096 exceeds the atlas limit (2048).\nProject › Sprites › Max Atlas Size, or split the sheet." },
+    { id: "d", label: "Write .atlas", state: "skipped" },
+  ];
+  const DONE = [
+    { id: "a", label: "Gather lights", state: "done", ms: 120 },
+    { id: "b", label: "Trace direct", state: "done", ms: 6400 },
+    { id: "c", label: "Trace indirect", state: "warn", ms: 21800, detail: "Crate_Stack has overlapping UVs — lightmap may bleed" },
+    { id: "d", label: "Denoise", state: "done", ms: 3100 },
+  ];
+  const [open2, setOpen2] = React.useState(true), [open3, setOpen3] = React.useState(true);
+  return (
+    <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 10 }}>
+      <Stage name="Bars · step i / n + item count" height={300}><BarsDemo /></Stage>
+      <Stage name="Single bar · no steps" height={300}><SingleDemo /></Stage>
+    </div>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 10 }}>
+      <Stage name="Live · cancel / background" closed={!!hidden} msg={hidden} reopen={restart}>
+        <ProgressDialog inline autoFocus={false} width={300} title="Building Level_01" state={run.state} steps={run.steps} startedAt={run.t0} eta={left} log={run.log}
+          onCancel={() => setRun({ ...R.current, state: "cancelling" })} onBackground={() => setHidden("→ running in background")}
+          onClose={() => setHidden(run.state === "done" ? "→ closed after build" : "→ closed")} onRetry={restart} onShowLog={() => setHidden("→ console")} />
+      </Stage>
+      <Stage name="Done · with warnings" closed={!open2} msg="→ closed" reopen={() => setOpen2(true)}>
+        <ProgressDialog inline autoFocus={false} width={300} title="Baking lightmaps" state="done" steps={DONE} startedAt={Date.now() - 31.5e3}
+          log={["bake: 12 lights · 4 probes", "direct 6.4 s", "indirect 21.8 s (1 warning)", "denoise 3.1 s"]} onClose={() => setOpen2(false)} onShowLog={() => setOpen2(false)} />
+      </Stage>
+      <Stage name="Error · retry" closed={!open3} msg="→ dismissed" reopen={() => setOpen3(true)}>
+        <ProgressDialog inline autoFocus={false} width={300} title="Importing sprites" state="error" steps={FAIL} startedAt={Date.now() - 1.3e3} defaultLogOpen
+          log={["import 24 files from /art/hero", "slice: 6 sheets", "pack: hero_run.png 4096×4096", "error: atlas limit 2048"]} onClose={() => setOpen3(false)} onRetry={() => setOpen3(false)} />
+      </Stage>
+    </div>
+    </div>
+  );
+});
+</script>
+</body></html>

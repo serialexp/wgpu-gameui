@@ -1,0 +1,88 @@
+<!-- @dsCard group="Components · Code" viewport="760x620" name="Code" subtitle="CodeView listing · CodeEditor with diagnostics, completion, auto-indent" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const RUST = `//! Bounded cache of message thumbnails, packed into a shared atlas.
+//! Decoding runs on worker threads; only tile-sized RGBA reaches the UI.
+
+use std::collections::{HashMap, VecDeque};
+
+const CAPACITY: usize = 256;
+const MAX_IN_FLIGHT: usize = 4;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Tile { pub slot: u32, pub uv: [f32; 4] }
+
+impl ThumbnailCache {
+    pub fn get(&mut self, key: &str) -> Option<Tile> {
+        let tile = self.tiles.get(key).copied()?;
+        self.touch(key);
+        Some(tile)
+    }
+
+    fn evict(&mut self) -> usize {
+        let mut n = 0;
+        while self.tiles.len() > CAPACITY {
+            let Some(old) = self.order.pop_front() else { break };
+            self.tiles.remove(&old);
+            n += 1;
+        }
+        println!("evicted {n} tiles");
+        n
+    }
+}`;
+const LUA = `-- hero.lua: runs once per frame on the player entity
+local speed = 6.5
+local jump_force = 12
+
+function on_update(self, dt)
+    local move = input.axis("move_x")
+    self.velocity.x = move * speed
+    if input.pressed("jump") and self.grounded then
+        self.velocity.y = jump_force
+        play_sound("jump.ogg", 0.8)
+    end
+    if self.position.y < -20 then
+        respawn(plyer)
+    end
+end
+`;
+const DIAG = [
+  { line: 13, col: 17, severity: "error", code: "E101", message: "Unknown global 'plyer'. Did you mean 'player'?" },
+  { line: 3, col: 7, severity: "warning", message: "Unused local 'jump_force' shadows a project constant." },
+];
+const COMP = [
+  { label: "spawn_entity", kind: "function", detail: "(kind, x, y)" },
+  { label: "play_sound", kind: "function", detail: "(name, volume)" },
+  { label: "respawn", kind: "function", detail: "(entity)" },
+  { label: "player", kind: "variable", detail: "Entity" },
+  { label: "input", kind: "field", detail: "Input" },
+  { label: "Vec2", kind: "type" },
+];
+const cap = { fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "0.16em", textTransform: "uppercase", color: "var(--ink-caption)", marginBottom: 6 };
+mountForge(DS => function Demo() {
+  const { CodeView, CodeEditor } = DS;
+  const [src, setSrc] = React.useState(LUA);
+  return (
+    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14, fontFamily: "var(--font-sans)" }}>
+      <div>
+        <div style={cap}>CodeView · thumbnails.rs</div>
+        <CodeView code={RUST} language="rust" maxHeight={230} marks={{ 25: "warning" }} />
+      </div>
+      <div>
+        <div style={cap}>CodeEditor · hero.lua · type to complete, hover the squiggle</div>
+        <CodeEditor value={src} onChange={setSrc} language="lua" diagnostics={DIAG} completions={COMP} height={300} />
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

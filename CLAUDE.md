@@ -44,8 +44,11 @@ A widget isn't done until **all** of these are true — treat it as the checklis
    let r = flow.cell(list, "Off", 80.0, 16.0); // then draw into `r`
    ```
    Use the Forge component name when Forge has the component (the list is
-   `FORGE_COMPONENTS` in the test), so it counts as covered on the index
-   page. Our own widgets go in the closest Forge category (the index marks
+   `forge/manifest.json`, generated from the Forge DS snapshot; see
+   `forge/README.md`), so the section claims that component and it counts as
+   covered on the index page and in `coverage.json`. A section that also
+   shows other Forge components claims them with `flow.claim("<category>/<Name>")`.
+   Our own widgets go in the closest Forge category (the index marks
    them "not in Forge"); text and icons go in `Foundations`, rendering and
    layout machinery in `Engine`. Each (category, component) pair may appear
    only once — add cells to the existing section instead of a second one.
@@ -59,7 +62,9 @@ A widget isn't done until **all** of these are true — treat it as the checklis
    cell to `crates/core/test_output/widget_gallery/<theme>/<category>/<Component>/`, and
    `crates/core/test_output/widget_gallery/index.html` browses them (filter, zoom, a
    switch between the themes or both side by side — `T` flips — and which
-   Forge components are still missing). Open your section's PNG in both
+   Forge components are still missing). A full run also writes
+   `crates/core/test_output/widget_gallery/coverage.json`, which
+   `web/scripts/coverage.ts` sets beside the web gallery's coverage. Open your section's PNG in both
    themes and look at it. Rendering has already caught real bugs
    (e.g. a too-large default padding that shrank an icon to a speck) that the
    unit tests passed straight through — so don't skip the eyeball pass.

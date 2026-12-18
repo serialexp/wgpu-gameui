@@ -1,0 +1,71 @@
+<!-- @dsCard group="Components · Data" viewport="940x820" name="LineChart · Usage" subtitle="Usage history vs limit, context compaction sawtooth, thinking share over bars (right axis)" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { LineChart, BarChart } = DS;
+  const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(11);
+  const pct = v => Math.round(v * 100) + "%";
+  const fmt = v => v >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : v >= 1e3 ? Math.round(v / 1e3) + "k" : String(Math.round(v));
+  const day = i => new Date(2026, 8, 8 + i);
+  const short = d => d.toLocaleDateString("en", { month: "short", day: "numeric" });
+  const [usage] = React.useState(() => {
+    const N = 30, weekly = [], five = [], proj = [];
+    let wk = 0;
+    for (let i = 0; i < N; i++) {
+      if (i % 7 === 0) wk = 0;
+      wk += 0.06 + rnd() * 0.1; weekly.push(i < N - 1 ? Math.min(wk, 1.04) : wk);
+      five.push(i === 12 || i === 13 ? null : 0.2 + rnd() * 0.7 + (i === 18 ? 0.25 : 0));
+    }
+    for (let i = 0; i < N + 5; i++) proj.push(i < N - 1 ? null : i === N - 1 ? weekly[N - 1] : weekly[N - 1] + (i - N + 1) * 0.11);
+    return { x: Array.from({ length: N + 5 }, (_, i) => day(i).getTime() + (i === N - 1 ? 0.55 * 864e5 : 0)), N,
+      weekly: weekly.concat([null, null, null, null, null]), five: five.concat([null, null, null, null, null]), proj };
+  });
+  const [ctx] = React.useState(() => {
+    const v = []; let c = 18e3;
+    for (let i = 0; i < 120; i++) { c += 1500 + rnd() * 3200 + (rnd() < 0.06 ? 14e3 : 0); if (c > 160e3) c = 26e3 + rnd() * 8e3; v.push(c); }
+    return v;
+  });
+  const [think] = React.useState(() => Array.from({ length: 21 }, (_, i) => {
+    const d = day(i + 9), out = 40e3 + rnd() * 90e3, th = i === 6 ? 0 : out * (0.3 + rnd() * 1.6), wkend = d.getDay() % 6 === 0;
+    const k = wkend ? 0.25 : 1;
+    return { label: short(d), long_label: d.toLocaleDateString("en", { weekday: "long", month: "short", day: "numeric" }), current: i === 20, segments: [out * k, th * k], share: i === 6 ? null : th / (out + th) };
+  }));
+  const cap = { fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "var(--track-caption)", textTransform: "uppercase", color: "var(--ink-caption)" };
+  const note = { fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-dim)", marginLeft: "auto" };
+  const head = (a, b) => <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}><span style={cap}>{a}</span><span style={note}>{b}</span></div>;
+  return (
+    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 22, color: "var(--ink-row)", fontFamily: "var(--font-sans)", fontSize: 11 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {head("Codex · share of limit per day", "time axis · hollow = running · dashed = projection · gap = no samples")}
+        <LineChart x={usage.x} time current={usage.N - 1} format={pct} referenceY={1} referenceLabel="limit" height={170}
+          series={[{ name: "Weekly window", colour: "oklch(0.68 0.1 230)", values: usage.weekly, area: true },
+            { name: "5-hour peak", colour: "oklch(0.68 0.1 160)", values: usage.five, dots: true },
+            { name: "Weekly · projected", colour: "oklch(0.68 0.1 230)", values: usage.proj, estimated: true }]} />
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 20, alignItems: "start" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {head("Context · tokens per turn", "drops = compactions")}
+          <LineChart labels={ctx.map((_, i) => "#" + (i + 1))} longLabels={ctx.map((_, i) => "Turn " + (i + 1))} format={fmt} height={130} referenceY={160e3} referenceLabel="compacts at" current
+            series={[{ name: "Context", colour: "oklch(0.68 0.1 200)", values: ctx, area: true }]} legend={false} />
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {head("Thinking · tokens per day", "line = share, right axis")}
+          <BarChart bars={think} format={fmt} height={130} maxBarWidth={18}
+            series={[{ name: "Visible output", colour: "oklch(0.68 0.1 160)" }, { name: "Thinking", colour: "oklch(0.68 0.1 300)", estimated: true }]}
+            overlay={{ values: think.map(t => t.share), max: 1, format: pct, colour: "oklch(0.86 0.08 300)", label: "Thinking share" }} />
+        </div>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

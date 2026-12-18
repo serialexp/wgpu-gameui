@@ -1,0 +1,64 @@
+<!-- @dsCard group="Components · Settings" viewport="700x540" name="SettingList" subtitle="Custom page · ordered entries · inline editor · status · reorder" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const SEED = [
+  { id: "s1", label: "Work", url: "wss://notify.example.dev/ws", on: true, state: "ok", detail: "connected · 2 calendar feeds" },
+  { id: "s2", label: "Home NAS", url: "ws://nas.local:9876/ws", on: true, state: "error", detail: "Connection refused · retry in 16 s" },
+  { id: "s3", label: "Staging", url: "wss://staging.example.dev/ws", on: false, state: "off", detail: "Switched off." },
+];
+const WORD = { ok: "connected", error: "down", waiting: "connecting", off: "off" };
+mountForge(DS => function Demo() {
+  const { SettingsPanel, SettingSection, SettingList, SettingField, SettingStatus, TextField, Key, EmptyState } = DS;
+  const [list, setList] = React.useState(SEED);
+  const [edit, setEdit] = React.useState("s2");
+  const [values, setValues] = React.useState({ "app.name": "laptop" });
+  const upd = (id, p) => setList(l => l.map(x => x.id === id ? { ...x, ...p } : x));
+  const move = (from, to) => setList(l => { const c = l.slice(), [m] = c.splice(from, 1); c.splice(to, 0, m); return c; });
+  const add = () => { const id = "s" + Date.now(); setList(l => l.concat([{ id, label: "", url: "", on: true, state: "waiting", detail: "", isNew: true }])); setEdit(id); };
+  const down = list.filter(s => s.on && s.state === "error").length;
+  const body = (
+    <SettingSection title="Servers" count={list.length} description="Every server's notifications arrive here. Exclusive notifications resolve on the first client that acts."
+      action={<Key tone="ghost" pad="0 8px" fontSize={10.5} faceStyle={{ height: "18px" }} onClick={add}>Add Server</Key>}>
+      <SettingList items={list} editing={edit} onEdit={setEdit} onDone={id => { upd(id, { isNew: false }); setEdit(null); }}
+        onToggle={(id, on) => upd(id, { on, state: on ? "waiting" : "off", detail: on ? "connecting…" : "Switched off." })} onReorder={move}
+        onRemove={id => { setList(l => l.filter(x => x.id !== id)); setEdit(null); }}
+        editTitle={s => s.isNew ? "new server" : "editing"} removeLabel={s => s.isNew ? "Discard" : "Remove"}
+        renderRow={s => <>
+          <span style={{ fontSize: "11px", color: "var(--ink-row)", textShadow: "var(--carve)" }}>{s.label || "Untitled"}</span>
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-dense)", color: "var(--ink-row)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.url || "no address"}</span>
+          <SettingStatus tone={s.state} label={WORD[s.state]} detail={s.detail} />
+        </>}
+        renderEditor={s => <>
+          <SettingField label="Label"><TextField value={s.label} onChange={v => upd(s.id, { label: v })} placeholder="Work" /></SettingField>
+          <SettingField label="Address" hint="ws:// or wss://, ending in /ws." error={s.url && !/^wss?:\/\//.test(s.url) ? "Address must start with ws:// or wss://." : null}>
+            <TextField mono value={s.url} onChange={v => upd(s.id, { url: v })} placeholder="wss://host:9876/ws" />
+          </SettingField>
+          <SettingField label="Status"><SettingStatus tone={s.state} label={WORD[s.state]} detail={s.detail} /></SettingField>
+        </>}
+        empty={<EmptyState glyph="plugs" title="No servers" hint="Local notifications still arrive on port 9876." action="Add Server" onAction={add} />} />
+    </SettingSection>
+  );
+  const schema = [{ id: "app", label: "Notifications", pages: [
+    { id: "servers", label: "Servers", glyph: "plugs-connected", badge: down ? down + " down" : null, badgeTone: "danger", content: body,
+      keywords: ["websocket", "connection"], search: q => { const n = list.filter(s => (s.label + " " + s.url).toLowerCase().includes(q)).length; return n ? { count: n, content: <div style={{ paddingTop: "6px", fontSize: "10.5px", color: "var(--ink-muted)" }}>{n} server{n > 1 ? "s" : ""} match — open the page to edit.</div> } : null; } },
+    { id: "general", label: "General", glyph: "gear", sections: [{ title: "Identity", settings: [
+      { key: "app.name", label: "Name", type: "text", default: "", placeholder: "this machine", description: "Shown as “Resolved by …” on exclusive notifications." },
+    ] }] },
+  ] }];
+  return (
+    <div style={{ padding: 18, display: "flex", justifyContent: "center" }}>
+      <SettingsPanel schema={schema} values={values} onChange={(k, v) => setValues(p => ({ ...p, [k]: v }))} onClose={() => {}} file="~/.config/notifier/config.json" width={664} height={500} />
+    </div>
+  );
+});
+</script>
+</body></html>

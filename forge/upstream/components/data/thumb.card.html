@@ -1,0 +1,93 @@
+<!-- @dsCard group="Components · Data" viewport="820x680" name="Thumb + Placeholder" subtitle="Leading row visuals for ListView / Tree; image & text stand-ins" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { ListView, Tree, Thumb, Placeholder } = DS;
+  const names = ["sorry-pulumi2", "claude-code-ui", "awsui", "billing-sync", "hexlab"];
+  const art = {
+    "sorry-pulumi2": "linear-gradient(135deg, #f0b35a 0 45%, #9a4fd0 45% 100%)",
+    "awsui": "radial-gradient(circle at 35% 35%, #ffb35c, #b0431d 70%)",
+    "hexlab": "conic-gradient(from 30deg, #3fb6a8, #1e4f7a, #3fb6a8)",
+  };
+  const [sel, setSel] = React.useState({});
+  const cols = [
+    { id: "glyph", title: "Glyph (today)", note: "Every row reads the same.", thumb: n => null, glyph: "▣" },
+    { id: "mono", title: "Monogram", note: "Hue hashed from the name — stable, no assets needed.", thumb: n => ({ name: n }) },
+    { id: "image", title: "Image → monogram", note: "Project icon when one exists; monogram fills gaps.", thumb: n => n === "sorry-pulumi2" ? { src: "../../assets/sample-project-icon.png", fit: "contain" } : art[n] ? { fill: art[n] } : { name: n } },
+    { id: "slot", title: "Slot", note: "Hatched ‘image goes here’ while authoring.", thumb: n => ({ slot: true }) },
+  ];
+  const Box = ({ title, count, note, children }) => (
+    <div style={{ display: "flex", flexDirection: "column", minWidth: 0, borderRadius: "var(--radius)", border: "1px solid var(--edge-hard)", background: "rgba(255,255,255,0.02)", overflow: "hidden" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, height: 22, padding: "0 9px", borderBottom: "1px solid rgba(0,0,0,0.55)", background: "rgba(255,255,255,0.025)" }}>
+        <span style={{ fontSize: 10, color: "var(--ink-caption)" }}>▤</span>
+        <span style={{ fontSize: 11, color: "var(--ink-muted)", flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</span>
+        {count != null ? <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-caption)" }}>{count}</span> : null}
+      </div>
+      {children}
+      {note ? <div style={{ padding: "6px 9px 8px", fontSize: 10.5, lineHeight: 1.4, color: "var(--ink-dim)", textWrap: "pretty", borderTop: "1px solid rgba(255,255,255,0.03)" }}>{note}</div> : null}
+    </div>
+  );
+  const sessions = [
+    { id: "a", label: "Fix websocket reconnect", sub: "claude-code-ui · 38 msgs", meta: "2h", thumb: { fill: "linear-gradient(160deg,#2c5a66,#0c1c23)" } },
+    { id: "b", label: "Billing retries", sub: "billing-sync · 12 msgs", meta: "5h", thumb: { name: "billing-sync" } },
+    { id: "c", label: "Untitled capture", sub: "no preview yet", meta: "1d", thumb: { slot: true } },
+  ];
+  const mats = [{ id: "m", label: "Materials", glyph: "▤", children: [
+    { id: "m1", label: "Brick_Red", thumb: { color: "#8a3b2a" } },
+    { id: "m2", label: "Concrete", thumb: { color: "#6d7174" } },
+    { id: "m3", label: "Moss", thumb: { color: "#4c6b34" } },
+    { id: "m4", label: "Marble_Hi", thumb: { fill: "linear-gradient(135deg,#e8e4dc,#b9b4ab 60%,#e8e4dc)" }, disabled: true, reason: "Streaming — not loaded" },
+  ] }];
+  const [ms, setMs] = React.useState("m1"), [ss, setSs] = React.useState("a");
+  return (
+    <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 10 }}>
+        {cols.map(c => (
+          <Box key={c.id} title="quiet projects" count={names.length} note={<span><b style={{ color: "var(--ink-muted)", fontWeight: 500 }}>{c.title}.</b> {c.note}</span>}>
+            <div style={{ height: 112, display: "flex" }}>
+              <ListView items={names.map(n => ({ id: n, label: n, mono: true, meta: 1, glyph: c.glyph, thumb: c.thumb(n) || undefined }))} selected={sel[c.id] || "claude-code-ui"} onSelect={v => setSel({ ...sel, [c.id]: v })} focused={true} />
+            </div>
+          </Box>
+        ))}
+      </div>
+      <Box title="Real image · raised tile at row sizes" note={<span><b style={{ color: "var(--ink-muted)", fontWeight: 500 }}>fit="contain"</b> for transparent icons — inset on a raised plate. <b style={{ color: "var(--ink-muted)", fontWeight: 500 }}>cover</b> crops photos edge-to-edge. The highlight is drawn over the image so both stay raised.</span>}>
+        <div style={{ display: "flex", alignItems: "center", gap: 22, padding: "10px 12px" }}>
+          {[14, 20, 26, 40].map(s => <div key={s} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}><Thumb src="../../assets/sample-project-icon.png" fit="contain" size={s} /><span style={{ fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--ink-dim)" }}>{s}</span></div>)}
+          <span style={{ width: 1, alignSelf: "stretch", background: "rgba(255,255,255,0.05)" }}></span>
+          {[14, 26, 40].map(s => <div key={"c" + s} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}><Thumb src="../../assets/sample-project-icon.png" fit="cover" size={s} /><span style={{ fontFamily: "var(--font-mono)", fontSize: 9, color: "var(--ink-dim)" }}>cover {s}</span></div>)}
+          <span style={{ width: 1, alignSelf: "stretch", background: "rgba(255,255,255,0.05)" }}></span>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, height: 22, padding: "0 10px", background: "var(--accent)", boxShadow: "var(--row-select-inset)", borderRadius: 2 }}><Thumb src="../../assets/sample-project-icon.png" fit="contain" selected /><span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-menu)", color: "var(--ink-on-accent)", fontWeight: 500 }}>sorry-pulumi2</span></div>
+        </div>
+      </Box>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.3fr)", gap: 10 }}>
+        <Box title="Sessions · 26px in two-line rows" note="Preview thumbnail, monogram fallback, slot when nothing captured.">
+          <div style={{ height: 104, display: "flex" }}><ListView twoLine items={sessions} selected={ss} onSelect={setSs} /></div>
+        </Box>
+        <Box title="Tree · swatches" note="Materials show their colour; disabled tiles dim with the row.">
+          <div style={{ height: 104, paddingTop: 2 }}><Tree visibility={false} nodes={mats} selected={ms} onSelect={setMs} defaultOpen={{ m: true }} /></div>
+        </Box>
+        <Box title="Placeholder · authoring stand-ins">
+          <div style={{ padding: 9, display: "grid", gridTemplateColumns: "minmax(0,1fr) 56px", gap: 9, alignItems: "start" }}>
+            <Placeholder label="Level preview · 16:9" />
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
+              <Placeholder ratio="1 / 1" width={56} label="" />
+              <div style={{ display: "flex", gap: 4 }}><Thumb slot /><Thumb slot size={20} /><Thumb slot round /></div>
+            </div>
+            <div style={{ gridColumn: "span 2" }}><Placeholder kind="text" label="Description" lines={3} /></div>
+          </div>
+        </Box>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

@@ -1,0 +1,38 @@
+<!-- @dsCard group="Components · Chrome" viewport="560x360" name="ToolRail" subtitle="Docked viewport tool rail" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { ToolRail } = DS;
+  const [tool, setTool] = React.useState("move");
+  const [tg, setTg] = React.useState({ snap: true });
+  const [edge, setEdge] = React.useState("left");
+  const flow = { left: "row", right: "row-reverse", top: "column", bottom: "column-reverse" }[edge];
+  const tools = [
+    { id: "select", glyph: "cursor", label: "Select", shortcut: "Q" }, { id: "move", glyph: "arrows-out-cardinal", label: "Move", shortcut: "W" },
+    { id: "rotate", glyph: "arrows-clockwise", label: "Rotate", shortcut: "E" }, { id: "scale", glyph: "arrows-out", label: "Scale", shortcut: "R" },
+    { separator: true },
+    { id: "box", glyph: "cube", label: "Box brush", shortcut: "B" }, { id: "paint", glyph: "paint-brush", label: "Paint", shortcut: "P" }, { id: "erase", glyph: "eraser", label: "Erase", shortcut: "X" },
+    { separator: true },
+    { id: "light", glyph: "lightbulb", label: "Place light", shortcut: "L" }, { id: "measure", glyph: "ruler", label: "Measure", shortcut: "M" },
+    { id: "snap", glyph: "grid-four", label: "Snap to grid", shortcut: "⇧G", toggle: true },
+  ];
+  return (
+    <div style={{ display: "flex", flexDirection: flow, height: 360 }}>
+      <ToolRail edge={edge} onEdgeChange={setEdge} tools={tools} value={tool} onChange={setTool} toggles={tg} onToggle={(id, on) => setTg({ ...tg, [id]: on })} />
+      <div style={{ flex: 1, background: "var(--surface-viewport)", display: "flex", alignItems: "flex-end", padding: 10, fontFamily: "var(--font-mono)", fontSize: 10, color: "rgba(255,255,255,0.5)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
+        {tool} · snap {tg.snap ? "on" : "off"} · docked {edge} — drag the grip
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

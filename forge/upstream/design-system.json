@@ -1,0 +1,75 @@
+{
+  "v": 3,
+  "assetGroups": {
+    "Other": {
+      "files": {},
+      "name": "Other",
+      "order": []
+    },
+    "cursors": {
+      "files": {},
+      "name": "cursors",
+      "order": []
+    },
+    "notes": {
+      "files": {},
+      "name": "notes",
+      "order": []
+    },
+    "reference": {
+      "files": {},
+      "name": "reference",
+      "order": []
+    }
+  },
+  "blobs": {},
+  "createdOnFiles": {
+    "at": "2026-11-19T16:24:39.997Z",
+    "v": 1
+  },
+  "docs": {
+    "readme": "project/README.md",
+    "sections": [
+      "project/design_handoff_forge_chrome/README.md",
+      "project/design_handoff_forge_chrome/opaque-colors.md",
+      "project/design_handoff_forge_chrome/splitter.md",
+      "project/design_handoff_forge_chrome/tokens.md",
+      "project/design_handoff_forge_chrome/widget-tokens.md",
+      "project/docs/components/cursor/Cursor.prompt.md",
+      "project/docs/components/hud/hud.prompt.md",
+      "project/docs/components/inspector/Inspector.prompt.md",
+      "project/docs/components/timeline/Timeline.prompt.md",
+      "project/docs/components/viewport/Viewport.prompt.md",
+      "project/github.md",
+      "project/ui_kits/city-hud/README.md",
+      "project/ui_kits/level-editor/README.md",
+      "project/ui_kits/node-editor/README.md"
+    ]
+  },
+  "groups": [
+    "cursors",
+    "notes",
+    "reference",
+    "Other"
+  ],
+  "lastChange": {
+    "by": "Bart",
+    "at": "2026-12-11T07:37:00Z",
+    "via": "claude.ai",
+    "note": "SplitButton: ▾ half matches the main half's height"
+  },
+  "layout": "files",
+  "libraries": [
+    {
+      "name": "react",
+      "version": "18"
+    },
+    {
+      "name": "react-dom",
+      "version": "18"
+    }
+  ],
+  "namespace": "ForgeDesignSystem_1f8b3b",
+  "sections": {},
+  "title": "Forge Design System"
+}

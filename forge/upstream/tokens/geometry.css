@@ -1,0 +1,23 @@
+/* Literal values now live in tokens.json (compiled to tokens.css); this sheet keeps what tokens.json cannot hold. */
+:root {
+
+  --stepper: flex; /* @kind other */ /* NumberField ▴▾ column; none on touch — type or drag instead */
+  --h-filter-chip: auto; /* @kind spacing */ /* touch: drawn FilterChip height (~32pt); auto on desktop */
+
+  --pad-well: 5px 7px;
+  --pad-key: 6px 10px;
+
+  --focus-offset-inset: -3px; /* @kind spacing */ /* tabs in a clipped bar */
+
+}
+
+/* Touch density — put data-density="touch" on the app root. Grows tap areas and the small
+   controls; drawn keys, wells and type keep their own sizes (scale type separately if needed). */
+[data-density="touch"] {
+  --hit-min: 44px;
+  --h-filter-chip: 32px;
+  --switch-w: 51px;
+  --switch-h: 31px;
+  --slider-track: 16px;
+  --stepper: none; /* @kind other */
+}

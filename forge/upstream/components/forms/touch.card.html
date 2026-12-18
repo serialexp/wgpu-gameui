@@ -1,0 +1,150 @@
+<!-- @dsCard group="Components · Forms" viewport="720x900" name="Inputs at touch scale" subtitle="Every input scaled onto a 390×844pt phone between AppBar and TabBar, with 44pt hit-target audit" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+mountForge(DS => function Demo() {
+  const { AppBar, TabBar, StatusDot, TextField, NumberField, Checkbox, Radio, Switch, Dropdown, SearchField, Slider, ProgressBar, TagInput, ComboBox, TextArea, SegmentedTabs, FilterChip, Button, IconKey, FieldLabel } = DS;
+  const [z, setZ] = React.useState("1.5");
+  const [audit, setAudit] = React.useState(true);
+  const [name, setName] = React.useState("Nightly refactor");
+  const [n, setN] = React.useState(4);
+  const [c1, setC1] = React.useState(true);
+  const [c2, setC2] = React.useState(false);
+  const [sp, setSp] = React.useState("ask");
+  const [sw, setSw] = React.useState(true);
+  const [dd, setDd] = React.useState("claude · opus");
+  const [q, setQ] = React.useState("");
+  const [r, setR] = React.useState(0.6);
+  const [tags, setTags] = React.useState(["repo", "tests"]);
+  const [tab, setTab] = React.useState("all");
+  const [f1, setF1] = React.useState(true);
+  const [f2, setF2] = React.useState(false);
+  const [boxes, setBoxes] = React.useState([]);
+  const [nav, setNav] = React.useState("sessions");
+  const [room, setRoom] = React.useState(0);
+  const screen = React.useRef(null);
+  const zoom = parseFloat(z);
+
+  React.useLayoutEffect(() => {
+    if (!audit || !screen.current) { setBoxes([]); return; }
+    const run = () => {
+      const root = screen.current; if (!root) return;
+      const o = root.getBoundingClientRect();
+      const els = root.querySelectorAll('input, textarea, [role="checkbox"], [role="radio"], [role="switch"], [role="slider"], [role="button"], [role="combobox"], [role="tab"], button, [tabindex="0"]');
+      const seen = new Set(); const out = [];
+      els.forEach(el => {
+        let t = el;
+        if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") {
+          for (let a = t, k = 0; a && a !== root && k < 4; a = a.parentElement, k++) {
+            if (parseFloat(getComputedStyle(a).borderTopWidth) > 0) { t = a; break; }
+          }
+        }
+        if (seen.has(t)) return; seen.add(t);
+        const b = t.getBoundingClientRect(); if (!b.width || !b.height) return;
+        out.push({ x: b.left - o.left + root.scrollLeft, y: b.top - o.top + root.scrollTop, w: b.width, h: b.height, ok: b.height >= 44 && b.width >= 44 });
+      });
+      setBoxes(out);
+      setRoom(Math.round(root.clientHeight));
+    };
+    const id = requestAnimationFrame(run); const t = setTimeout(run, 300);
+    return () => { cancelAnimationFrame(id); clearTimeout(t); };
+  }, [audit, z, tags.length]);
+
+  const fails = boxes.filter(b => !b.ok).length;
+  const cap = { fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "var(--track-badge)", textTransform: "uppercase", color: "var(--ink-caption)" };
+  const sec = { display: "flex", flexDirection: "column", gap: 9 };
+  const rowItem = { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 };
+  const label = { fontSize: 11.5, color: "var(--ink-title)" };
+
+  return (
+    <div style={{ height: "100vh", display: "grid", gridTemplateColumns: "minmax(0,1fr) 392px", gap: 24, padding: 20, boxSizing: "border-box" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={cap}>Scale</span>
+          <SegmentedTabs value={z} onChange={setZ} tabs={[{ id: "1", label: "1× desktop" }, { id: "1.5", label: "1.5× type" }, { id: "1.85", label: "1.85× hit" }]} />
+        </div>
+        <Checkbox checked={audit} onChange={setAudit} label="Show 44pt hit-target audit" />
+        <div style={{ fontSize: 11.5, lineHeight: 1.6, color: "var(--ink-glyph)", textWrap: "pretty", display: "flex", flexDirection: "column", gap: 8 }}>
+          <span><b style={{ color: "var(--ink-value)" }}>1.5×</b> puts body text at ~17pt, matching iOS/Android body type. Most controls still fall short of 44pt.</span>
+          <span><b style={{ color: "var(--ink-value)" }}>1.85×</b> brings keys and field wells to 44pt, but type grows to ~21pt. Checkboxes, radios, the switch, chips and slider handles still fall short, because they're drawn smaller than a key.</span>
+          <span>No single zoom factor works: type wants ×1.5, keys ×1.85, and the small toggles need a larger tap area than they draw. A real touch density would scale these separately.</span>
+          <span>At 1.5× and 1.85× the card applies the touch tokens: <b style={{ color: "var(--ink-value)" }}>--hit-min</b> gives checkbox, radio and chip rows a 44pt tap area without enlarging the box, <b style={{ color: "var(--ink-value)" }}>--h-filter-chip</b> draws chips at 32pt, <b style={{ color: "var(--ink-value)" }}>--switch-w/h</b> draws the switch at 51×31pt, <b style={{ color: "var(--ink-value)" }}>--slider-track</b> thickens the track to 16pt, and <b style={{ color: "var(--ink-value)" }}>--stepper: none</b> drops NumberField's ▴▾.</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4, fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-muted)" }}>
+          <span>screen 844pt · status inset 47 · app bar 49 · tab bar 53 · home inset 34</span>
+          <span style={{ color: "var(--ink-value)" }}>content {room}pt tall ({Math.round(room / 844 * 100)}%) · {Math.round(room / zoom)}px of desktop layout at {z}×</span>
+        </div>
+        {audit ? (
+          <div style={{ display: "flex", gap: 14, alignItems: "center", fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-muted)" }}>
+            <span style={{ display: "flex", gap: 6, alignItems: "center" }}><span style={{ width: 10, height: 10, border: "1.5px solid oklch(0.72 0.17 145)" }}></span>≥ 44pt</span>
+            <span style={{ display: "flex", gap: 6, alignItems: "center" }}><span style={{ width: 10, height: 10, border: "1.5px solid oklch(0.68 0.2 25)" }}></span>too small · {fails}</span>
+          </div>
+        ) : null}
+      </div>
+
+      <div style={{ width: 392, height: 846, alignSelf: "start", boxSizing: "border-box", borderRadius: 48, padding: 1, background: "var(--edge-hard)", boxShadow: "0 0 0 1px rgba(255,255,255,0.06), 0 20px 40px rgba(0,0,0,0.5)" }}>
+       <div style={{ width: 390, height: 844, borderRadius: 47, overflow: "hidden", display: "flex", flexDirection: "column", background: "var(--surface-dialog)", position: "relative" }}>
+        <span style={{ position: "absolute", top: 11, left: "50%", marginLeft: -62, width: 124, height: 36, borderRadius: 18, background: "#000", zIndex: 5 }}></span>
+        <AppBar safeTop={47} title="Session settings" subtitle="studio-mbp · connected" status={<StatusDot tone="ok" title="Connected" />}
+          leading={[{ id: "back", glyph: "‹", label: "Back" }]} trailing={[{ id: "save", glyph: "✓", label: "Save", tone: "accent" }]} />
+        <div ref={screen} style={{ position: "relative", flex: 1, minHeight: 0, overflow: "auto", scrollbarWidth: "none" }}>
+          <div style={{ zoom, width: 390 / zoom, ...(zoom > 1 ? { "--hit-min": 44 / zoom + "px", "--h-filter-chip": 32 / zoom + "px", "--switch-w": 51 / zoom + "px", "--switch-h": 31 / zoom + "px", "--slider-track": 16 / zoom + "px", "--stepper": "none" } : {}), padding: "14px 14px 20px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 16 }}>
+            <div style={sec}>
+              <span style={cap}>Text</span>
+              <TextField label="Session name" value={name} onChange={setName} />
+              <TextField label="Branch" value="main" error="Branch is protected" />
+              <SearchField value={q} onChange={setQ} placeholder="Filter sessions" />
+              <TextArea label="Prompt" placeholder="Describe the task…" />
+              <TagInput tags={tags} onChange={setTags} />
+            </div>
+            <div style={sec}>
+              <span style={cap}>Choice</span>
+              <Dropdown label="Model" options={["claude · opus", "claude · sonnet", "claude · haiku"]} value={dd} onChange={setDd} />
+              <ComboBox options={["forge-editor", "navmesh-tools", "agent-desktop"]} placeholder="Project…" />
+              <SegmentedTabs value={tab} onChange={setTab} tabs={[{ id: "all", label: "All" }, { id: "run", label: "Running" }, { id: "wait", label: "Waiting" }]} />
+              <div style={{ display: "flex", gap: zoom > 1 ? 0 : 5, flexWrap: "wrap" }}><FilterChip on={f1} onChange={setF1}>mine</FilterChip><FilterChip on={f2} onChange={setF2}>today</FilterChip></div>
+            </div>
+            <div style={sec}>
+              <span style={cap}>Toggles</span>
+              <div style={{ display: "flex", flexDirection: "column" }}>
+              <Checkbox checked={c1} onChange={setC1} label="Auto-approve reads" />
+              <Checkbox checked={c2} onChange={setC2} label="Auto-approve writes" />
+              <Checkbox mixed label="Notifications (mixed)" />
+              </div>
+              <Radio value={sp} onChange={setSp} options={[{ value: "ask", label: "Ask every time" }, { value: "allow", label: "Always allow" }]} />
+              <div style={rowItem}><span style={label}>Keep screen awake</span><Switch on={sw} onChange={setSw} /></div>
+            </div>
+            <div style={sec}>
+              <span style={cap}>Numbers</span>
+              <NumberField label="Max turns" value={n} step={1} onChange={setN} />
+              <Slider label="Temperature" value={r} onChange={setR} />
+              <ProgressBar label="Context" value={0.63} />
+            </div>
+            <div style={sec}>
+              <span style={cap}>Keys</span>
+              <div style={{ display: "flex", gap: 6 }}><Button flex>Deny</Button><Button variant="primary" flex>Approve</Button></div>
+              <div style={{ display: "flex", gap: 3 }}><IconKey glyph="↻" title="Retry" /><IconKey glyph="⏸" title="Pause" /><IconKey glyph="✕" title="Stop" tone="danger" /></div>
+            </div>
+          </div>
+          {audit ? boxes.map((b, i) => (
+            <span key={i} style={{ position: "absolute", left: b.x, top: b.y, width: b.w, height: b.h, boxSizing: "border-box", pointerEvents: "none",
+              border: "1.5px solid " + (b.ok ? "oklch(0.72 0.17 145 / 0.8)" : "oklch(0.68 0.2 25 / 0.9)"), background: b.ok ? "transparent" : "oklch(0.68 0.2 25 / 0.12)" }}></span>
+          )) : null}
+        </div>
+        <TabBar safeBottom={34} value={nav} onChange={setNav} tabs={[{ id: "sessions", label: "Sessions", glyph: "▤", badge: 2 }, { id: "approvals", label: "Approvals", glyph: "✓" }, { id: "logs", label: "Logs", glyph: "≡" }, { id: "settings", label: "Settings", glyph: "⚙" }]} />
+        <span style={{ position: "absolute", bottom: 8, left: "50%", marginLeft: -67, width: 134, height: 5, borderRadius: 3, background: "rgba(255,255,255,0.55)", zIndex: 5 }}></span>
+       </div>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>

@@ -1,0 +1,50 @@
+<!-- @dsCard group="Components · Inspector" viewport="700x560" name="Inspector" -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js" onerror="void 0"></script>
+<script src="../card-runtime.js"></script>
+</head>
+<body style="margin:0;background:var(--surface-app)"><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const Cap = ({ children }) => <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px", letterSpacing: "0.16em", textTransform: "uppercase", color: "var(--ink-caption)" }}>{children}</span>;
+mountForge(DS => function Demo() {
+
+  const { Inspector, PropertyGroup, PropertyRow, FileField, Slider, Checkbox, Dropdown, VectorField, SegmentedTabs } = DS;
+  const [sel, setSel] = React.useState("single");
+  const base = { x: 12.4, y: 0, z: -3.25, mass: 72, rough: 0.42, cast: true };
+  const [v, setV] = React.useState(base);
+  const [file, setFile] = React.useState({ name: "brick_wall_02.ktx2", meta: "2048 × 2048 · BC7 · 4.1 MB" });
+  const dirty = JSON.stringify(v) !== JSON.stringify(base);
+  const m = sel === "multi";
+  const set = k => x => setV({ ...v, [k]: x });
+  return (
+    <div style={{ padding: 18, display: "flex", gap: 18, alignItems: "flex-start" }}>
+      <Inspector selection={sel} name="Bridge_A" path="Level_01 / Bridge_A" dirty={dirty} onApply={() => {}} onRevert={() => setV(base)}>
+        <PropertyGroup title="Transform" summary={m ? "—" : "3"}>
+          <PropertyRow label="X" labelWidth={11} value={v.x} mixed={m} unit="m" onChange={set("x")} />
+          <PropertyRow label="Y" labelWidth={11} value={v.y} mixed={m} unit="m" onChange={set("y")} />
+          <PropertyRow label="Z" labelWidth={11} value={v.z} mixed={m} unit="m" onChange={set("z")} />
+        </PropertyGroup>
+        <PropertyGroup title="Material" summary={m ? "—" : "lit · 0.42"}>
+          <FileField label="Albedo" file={file} mixed={m} mixedCount={3} onBrowse={() => setFile({ name: "moss_tile_01.ktx2", meta: "1024 × 1024 · BC7 · 1.3 MB" })} onClear={() => setFile(null)} />
+          <PropertyRow label="Rough"><Slider value={v.rough} mixed={m} onChange={set("rough")} /></PropertyRow>
+          <PropertyRow label="Shadow"><Checkbox checked={v.cast} mixed={m} onChange={set("cast")} label="Cast" /></PropertyRow>
+        </PropertyGroup>
+        <PropertyGroup title="Physics" summary={m ? "—" : "72 kg"}>
+          <PropertyRow label="Mass" value={v.mass} mixed={m} unit="kg" step={1} precision={1} onChange={set("mass")} />
+        </PropertyGroup>
+      </Inspector>
+      <div style={{ width: 200, display: "flex", flexDirection: "column", gap: 8 }}>
+        <Cap>Selection</Cap>
+        <SegmentedTabs tabs={[{ id: "single", label: "One" }, { id: "multi", label: "Three" }, { id: "none", label: "None" }]} value={sel} onChange={setSel} />
+        <span style={{ fontSize: 11, lineHeight: 1.5, color: "var(--ink-muted)" }}>Scrub a label or step a value — Apply lights and an Edited chip appears. Revert returns to the baseline.</span>
+      </div>
+    </div>
+  );
+});
+</script>
+</body></html>
