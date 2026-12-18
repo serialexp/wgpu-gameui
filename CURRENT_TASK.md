@@ -20,8 +20,9 @@ checklist: `docs/design/forge-web.md` (keep its status current).
 - Phase 2: the package scaffold and theme store (`9f8bb3f`) and Foundations
   (`8cb85e3`..`c729767`: `sx`, focus ring, placement, `useDrag`, fonts,
   Phosphor, CSS entry points, the CSS as strings at
-  `@aeolun/forge-solid/css`) are done. Next: the consumer smoke fixtures,
-  then the web gallery and the coverage index.
+  `@aeolun/forge-solid/css`) are done, and the consumer smoke fixtures
+  (`1a712d7`, `web/fixtures/`, which brought `dedupeSolid()` for esbuild
+  consumers). Next: the web gallery and the coverage index.
 - After regenerating the theme CSS, also run `pnpm css-module` (in `web/`):
   `src/generated/css.ts` embeds the sheets and its staleness test fails
   otherwise.
