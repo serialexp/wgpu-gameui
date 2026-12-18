@@ -170,13 +170,24 @@ land; move whole phases to Done once everything inside them is checked.
   Overlay, open states included. Upstream's keyboard gaps (Dropdown,
   ComboBox, TagInput, VectorField, ProgressBar) are kept and listed in
   `TODO.md`. 108 pending after Forms.
+- [x] **Phase 3 — Layout** (Breadcrumb, DocumentTabs, Group, Modal, Pager, Panel,
+  Popover, ScrollArea, SegmentedTabs, Separator, Sheet, SpanTabs, Splitter),
+  with feedback/StatusIcon brought forward for Sheet and Modal. jsdom tests
+  cover Sheet's Enter-to-submit, Modal's autofocus, Escape, backdrop and focus
+  return, SpanTabs' roving keys (skipping disabled tabs, wrapping, Home/End),
+  DocumentTabs' hover close, the Pager window (`pagerCells`, seven cells at
+  any page) and Splitter's window drag; Chromium tests cover Modal's Tab trap
+  (it filters by `offsetParent`) and ScrollArea's measuring, eased step keys,
+  wheel, thumb drag, `--scroll-gutter` and fading bar. ScrollArea re-measures
+  on a MutationObserver and a ResizeObserver where upstream re-runs an effect
+  per render. `lint:ports` now counts tokens a port publishes inline
+  (`--scroll-gutter`) as defined. Checked under Forge and Overlay, including
+  the Modal trap in the gallery. 94 pending after Layout.
 
 ### Outstanding
 
-- [ ] **Phase 3 — Layout** (Breadcrumb, DocumentTabs, Group, Modal, Pager, Panel,
-  Popover, ScrollArea, SegmentedTabs, Separator, Sheet, SpanTabs, Splitter).
 - [ ] **Phase 3 — Feedback** (Badge, Banner, BusyDots, EmptyState, Placeholder,
-  Skeleton, Spinner, StatusDot, StatusIcon, Toast, Tooltip).
+  Skeleton, Spinner, StatusDot, Toast, Tooltip).
 - [ ] **Phase 3 — Data** (AssetGrid, BarChart, CountBubble, DragList, DropZone,
   LineChart, ListView, MiniMeter, ScatterPlot, Table, Thumb, Tree, Waffle). List
   virtualisation and chart rendering at scale are designed in this phase (see

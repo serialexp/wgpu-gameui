@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { definedTokens, lintSource, lintTree, packageTokens } from "./lint-ports-lib.ts";
+import { definedTokens, lintSource, lintTree, packageTokens, publishedTokens } from "./lint-ports-lib.ts";
 import { PACKAGE_DIR, PACKAGE_SRC_DIR } from "./paths.ts";
 
 const rules = (source: string) => lintSource("x.tsx", source).map((f) => `${f.line}:${f.rule}`);
@@ -36,15 +36,22 @@ describe("lint-ports", () => {
       "y: `var(--danger-key${k}-top)`",
     ].join("\n");
     expect(lintSource("x.tsx", source, tokens).map((f) => `${f.line}:${f.message}`)).toEqual([
-      "2:--key-fase is not defined by the package's sheets",
-      "4:--danger-key… is not defined by the package's sheets",
+      "2:--key-fase is defined by no sheet and published by no port",
+      "4:--danger-key… is defined by no sheet and published by no port",
     ]);
+  });
+
+  test("tokens a port publishes in an inline style count as defined", () => {
+    const published = publishedTokens(`style={sx({ overflowY: "auto", "--scroll-gutter": "13px", '--b': 0 })}`);
+    expect([...published]).toEqual(["--scroll-gutter", "--b"]);
+    expect(publishedTokens('padding: "var(--scroll-gutter, 0px)"').size).toBe(0);
   });
 
   test("the package has no traps and reads no undefined token", () => {
     const tokens = packageTokens(PACKAGE_DIR);
     expect(tokens.has("--key-face")).toBe(true);
     expect(tokens.has("--surface-glass")).toBe(true);
+    expect(tokens.has("--scroll-gutter")).toBe(false);
     expect(lintTree(PACKAGE_SRC_DIR, tokens)).toEqual([]);
   });
 });

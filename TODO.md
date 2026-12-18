@@ -19,8 +19,8 @@ still open.
 
 The web ports (`web/packages/forge-solid`, `docs/design/forge-web.md`) follow
 the Forge DS JSX, including where it has no keyboard or ARIA path. Found
-porting Forms; fixing them means a DS change and a snapshot refresh, or a
-port deviation, which is Bart's call.
+porting Forms and Layout; fixing them means a DS change and a snapshot
+refresh, or a port deviation, which is Bart's call.
 
 - [ ] **Dropdown's trigger can't be reached or opened from the keyboard**: a
       plain `div` with `onClick`, no `tabIndex`, no arrow keys over the rows,
@@ -29,6 +29,14 @@ port deviation, which is Bart's call.
       `combobox` role.
 - [ ] **TagInput's × and VectorField's axis tags are mouse-only.**
 - [ ] **ProgressBar has no `progressbar` role** or value attributes.
+- [ ] **Group's header is mouse-only** (no `tabIndex`, no `aria-expanded`).
+- [ ] **Breadcrumb's crumbs and Pager's cells are mouse-only** `span`s.
+- [ ] **Splitter has no keyboard resize** and no `separator` role.
+- [ ] **DocumentTabs' close × is mouse-only**: a keyboard user can't close a
+      document, and its tabs are all Tab stops (no roving tabindex or arrows,
+      unlike SpanTabs).
+- [ ] **ScrollArea's scroller isn't focusable**, so its content scrolls from
+      the keyboard only through focusable children.
 
 ---
 

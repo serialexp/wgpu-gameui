@@ -19,6 +19,7 @@ export {
 } from "./foundation/theme.tsx";
 export { hyphenate, type SxStyle, type SxValue, sx } from "./foundation/sx.ts";
 export { type MenuItem, MenuSheet, type MenuSheetProps } from "./chrome/MenuSheet.tsx";
+export { StatusIcon, type StatusIconProps, type StatusTone } from "./feedback/StatusIcon.tsx";
 export { Button, type ButtonProps } from "./keys/Button.tsx";
 export { FilterChip, type FilterChipProps } from "./keys/FilterChip.tsx";
 export { Icon, type IconProps, type IconWeight, isIconName, renderGlyph } from "./keys/Icon.tsx";
@@ -43,7 +44,20 @@ export { TextField, type TextFieldProps } from "./forms/TextField.tsx";
 export { useDrag } from "./forms/useDrag.ts";
 export { VectorField, type VectorFieldProps } from "./forms/VectorField.tsx";
 export { FIELD_H, keepControlled, type WellOptions, wellStyle } from "./forms/wellStyle.ts";
+export { Breadcrumb, type BreadcrumbProps } from "./layout/Breadcrumb.tsx";
+export { type DocumentTab, DocumentTabs, type DocumentTabsProps } from "./layout/DocumentTabs.tsx";
 export { type FocusRingHandlers, isActivate, type RingFit, ringStyle, useFocusRing } from "./layout/focus.ts";
+export { Group, type GroupProps } from "./layout/Group.tsx";
+export { Modal, type ModalProps } from "./layout/Modal.tsx";
+export { Pager, type PagerCell, type PagerProps, pagerCells } from "./layout/Pager.tsx";
+export { Panel, type PanelProps } from "./layout/Panel.tsx";
+export { Popover, type PopoverProps } from "./layout/Popover.tsx";
+export { ScrollArea, type ScrollAreaProps } from "./layout/ScrollArea.tsx";
+export { type SegmentedTab, SegmentedTabs, type SegmentedTabsProps } from "./layout/SegmentedTabs.tsx";
+export { Separator, type SeparatorProps } from "./layout/Separator.tsx";
+export { Sheet, type SheetProps } from "./layout/Sheet.tsx";
+export { type SpanTab, SpanTabs, type SpanTabsProps } from "./layout/SpanTabs.tsx";
+export { Splitter, type SplitterProps } from "./layout/Splitter.tsx";
 export {
   type PlacementOptions,
   type PlacementSide,

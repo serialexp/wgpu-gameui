@@ -4,7 +4,9 @@
 // then writes the comment so it doesn't match (`class Name`, not the prop).
 //
 // Also every `var(--token)` a port reads must be defined by the package's
-// sheets: a misspelt token draws nothing, silently, and jsdom can't tell.
+// sheets, or published by a port that sets it in an inline style (ScrollArea's
+// `--scroll-gutter`, read by the rows inside it): a misspelt token draws
+// nothing, silently, and jsdom can't tell.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -54,6 +56,11 @@ export function definedTokens(css: string): Set<string> {
   return new Set(Array.from(css.matchAll(/(--[\w-]+)\s*:/g), (match) => match[1]));
 }
 
+/** The custom properties a port's `source` publishes: quoted `"--name":` keys of an inline style object. */
+export function publishedTokens(source: string): Set<string> {
+  return new Set(Array.from(source.matchAll(/["'](--[\w-]+)["']\s*:/g), (match) => match[1]));
+}
+
 /** Every token the package's own sheets (styles/ and themes/) define. */
 export function packageTokens(packageDir: string): Set<string> {
   const tokens = new Set<string>();
@@ -82,7 +89,7 @@ export function lintSource(file: string, source: string, tokens?: ReadonlySet<st
           file,
           line: lineOf(source, match.index),
           rule: "token",
-          message: `${name}${template ? "…" : ""} is not defined by the package's sheets`,
+          message: `${name}${template ? "…" : ""} is defined by no sheet and published by no port`,
         });
       }
     }
@@ -115,11 +122,21 @@ function sources(dir: string): string[] {
     .sort();
 }
 
-/** Every trap under `dir` (tests and generated files excluded), with paths relative to it. */
+/**
+ * Every trap under `dir` (tests and generated files excluded), with paths relative to it.
+ * With `tokens`, the tokens any of those ports publishes count as defined too.
+ */
 export function lintTree(dir: string, tokens?: ReadonlySet<string>): Finding[] {
-  return sources(dir)
+  const files = sources(dir)
     .filter((path) => !relative(dir, path).startsWith("generated"))
-    .flatMap((path) => lintSource(relative(dir, path), readFileSync(path, "utf8"), tokens));
+    .map((path) => ({ path, source: readFileSync(path, "utf8") }));
+  let known = tokens;
+  if (tokens) {
+    const all = new Set(tokens);
+    for (const { source } of files) for (const token of publishedTokens(source)) all.add(token);
+    known = all;
+  }
+  return files.flatMap(({ path, source }) => lintSource(relative(dir, path), source, known));
 }
 
 export function formatFinding(finding: Finding): string {

@@ -27,8 +27,9 @@ checklist: `docs/design/forge-web.md` (keep its status current).
 - Phase 3: Keys (all eight) and chrome/MenuSheet (SplitButton needs it) are
   ported, with the completion gate (`web/pending.json`, held by
   `scripts/stories.test.ts` to exactly the unported ids) and a token check
-  in `lint:ports`. Forms (all 14) are ported too: web 23/131, 108 pending.
-  Next: Layout. Each port: the
+  in `lint:ports`. Forms (all 14) and Layout (all 13, plus
+  feedback/StatusIcon) are ported too: web 37/131, 94 pending.
+  Next: Feedback. Each port: the
   `.tsx` beside its upstream path, its export in `src/index.ts`, a story
   under `web/gallery/src/stories/<category>/`, jsdom tests of its
   keyboard/ARIA contract, its id out of `web/pending.json`, a look in

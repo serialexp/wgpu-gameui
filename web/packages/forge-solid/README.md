@@ -27,6 +27,15 @@ consume it are in `docs/design/forge-web.md`.
   delegates `onMouseDown` to the document, where `stopPropagation` comes too
   late for other document-level listeners (see MenuSheet below), so every
   port that stops a press does it on the element, as React effectively does.
+  The same goes for a stopped key (`Modal`'s Escape) and for handlers a
+  component takes to layer on another (`Sheet`'s `onKeyDown`/`onMouseDown`).
+- **What upstream redoes per render is observed instead.** Solid doesn't
+  re-run a component, so `ScrollArea` re-measures on a MutationObserver over
+  its content and a ResizeObserver on the scroller, where upstream's effect
+  re-runs whenever its children change.
+- **A token a port publishes inline is a token.** `ScrollArea` sets
+  `--scroll-gutter` on its scroller for the rows inside to read;
+  `lint:ports` counts such quoted `"--name":` style keys as defined.
 
 ## Deviations
 
@@ -50,6 +59,10 @@ Exports upstream doesn't have, each small and used by the ports:
   composites that draw a well) and `keepControlled` (see above).
 - `normOption(option)`: Dropdown's and ComboBox's option normaliser (upstream
   has a copy in each file).
+- `pagerCells(page, count)`: the Pager's strip as data (upstream computes it
+  inline), so the window is testable on its own.
+- `data-scroll-thumb` on ScrollArea's thumb, for tests and tools to find it.
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
-  `WellOptions`: upstream's inline prop types, named.
+  `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,
+  `DocumentTab`: upstream's inline prop types, named.
