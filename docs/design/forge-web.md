@@ -96,9 +96,15 @@ land; move whole phases to Done once everything inside them is checked.
   page of package components with its fonts, cursors and styles loaded. One uses
   agent-ui's Vite 8 config, one uses Studio's esbuild config (`.css` as text, no
   `solid` condition by default). Both check that a single `solid-js` copy loads.
-- [ ] **Phase 2 — Foundations.** Plex woff2 fonts, Phosphor, cursors, and the
-  CSS entry points for them (plus the one-string CSS module for text-CSS
-  consumers). Done: the theme store (see Package scaffold); `sx`
+- [ ] **Phase 2 — Foundations.** The one-string CSS module for text-CSS
+  consumers. Done: assets and CSS entry points. `assets/fonts/` holds
+  agent-ui's Plex subsets plus a new Mono 600 cut to the same 215 codepoints
+  (six DS components set mono at 600 or 700; `assets/fonts/README.md` has the
+  command), `assets/phosphor/` the snapshot's three weights. `forge.css`
+  imports `fonts.css`, `icons.css`, `tokens.css` and both themes, and a browser
+  test loads it through a `<link>` and checks every face loads and the tokens
+  arrive. Cursors need no files: upstream's are data URIs in `tokens.css`.
+  Also done: the theme store (see Package scaffold); `sx`
   (`foundation/sx.ts`, React DOM's hyphenation and unitless table, unit tests
   per rule and a browser check); the ports of upstream's shared helpers at
   their upstream paths: `layout/focus.ts` (`useFocusRing`, `ringStyle`,
@@ -563,7 +569,8 @@ a switch is one attribute write with no rerender. Overlay's per-title `--accent`
   don't run reliably for `link:` dependencies). This replaces upstream's Google Fonts
   import. No CDN.
 - **Icons:** Phosphor regular, bold and fill from the snapshot's `vendor/phosphor/`.
-- **Cursors:** `tokens/cursors.css` and the SVGs from the snapshot.
+- **Cursors:** `tokens/cursors.css`'s data URIs, which land in `styles/tokens.css`;
+  the snapshot's SVGs are only their sources.
 
 ## Consumers
 

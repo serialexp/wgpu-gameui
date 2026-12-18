@@ -1,0 +1,10 @@
+/* Everything a page using @aeolun/forge-solid needs: fonts, icons, the
+   static tokens and both built-in themes. The global resets are opt-in
+   (@aeolun/forge-solid/base.css); a preset is the app's own file from
+   gameui-theme-css. Cascade layers fix the order whatever the import order
+   (docs/design/forge-web.md, "Cascade"). */
+@import url("./fonts.css");
+@import url("./icons.css");
+@import url("./tokens.css");
+@import url("../themes/forge.css");
+@import url("../themes/overlay.css");

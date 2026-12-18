@@ -14,16 +14,21 @@
       "solid": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./forge.css": "./styles/forge.css",
+    "./fonts.css": "./styles/fonts.css",
+    "./icons.css": "./styles/icons.css",
     "./themes/forge.css": "./themes/forge.css",
     "./themes/overlay.css": "./themes/overlay.css",
     "./styles/tokens.css": "./styles/tokens.css",
     "./base.css": "./styles/base.css",
+    "./assets/*": "./assets/*",
     "./package.json": "./package.json"
   },
   "files": [
     "src",
     "themes",
-    "styles"
+    "styles",
+    "assets"
   ],
   "peerDependencies": {
     "solid-js": "^1.9.14"

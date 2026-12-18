@@ -1,0 +1,6 @@
+/* IBM Plex, self-hosted (assets/fonts/README.md). Replaces the DS's Google
+   Fonts import: Sans 400–700 from one variable file, Mono 400, 500 and 600. */
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 100 700; font-display: swap; src: url('../assets/fonts/plex-sans.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 400; font-display: swap; src: url('../assets/fonts/plex-mono-regular.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 500; font-display: swap; src: url('../assets/fonts/plex-mono-medium.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 600; font-display: swap; src: url('../assets/fonts/plex-mono-semibold.woff2') format('woff2'); }

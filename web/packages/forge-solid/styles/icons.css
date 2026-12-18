@@ -1,0 +1,5 @@
+/* Phosphor regular, bold and fill (MIT), vendored from the DS snapshot:
+   <i class="ph ph-play">, ph-bold, ph-fill, or the package's Icon. */
+@import url("../assets/phosphor/regular/style.css");
+@import url("../assets/phosphor/bold/style.css");
+@import url("../assets/phosphor/fill/style.css");
