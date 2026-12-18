@@ -36,6 +36,10 @@ consume it are in `docs/design/forge-web.md`.
 - **A token a port publishes inline is a token.** `ScrollArea` sets
   `--scroll-gutter` on its scroller for the rows inside to read;
   `lint:ports` counts such quoted `"--name":` style keys as defined.
+- **A component's own keyframes stay with the component.** `StatusDot`
+  adds its `forge-dot-breathe` keyframes and reduced-motion rule to the
+  document once, on first mount, as upstream does; the token sheets carry
+  only the system's shared loops (`--motion-spin`, `-shimmer`, `-pulse`).
 
 ## Deviations
 
@@ -65,4 +69,5 @@ Exports upstream doesn't have, each small and used by the ports:
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
   `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,
-  `DocumentTab`: upstream's inline prop types, named.
+  `DocumentTab`, `BadgeTone`, `BannerTone`, `StatusDotTone`, `ToastTone`,
+  `TooltipSide`: upstream's inline prop types, named.

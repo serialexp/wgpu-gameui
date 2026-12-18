@@ -19,7 +19,17 @@ export {
 } from "./foundation/theme.tsx";
 export { hyphenate, type SxStyle, type SxValue, sx } from "./foundation/sx.ts";
 export { type MenuItem, MenuSheet, type MenuSheetProps } from "./chrome/MenuSheet.tsx";
+export { Badge, type BadgeProps, type BadgeTone } from "./feedback/Badge.tsx";
+export { Banner, type BannerProps, type BannerTone } from "./feedback/Banner.tsx";
+export { BusyDots, type BusyDotsProps } from "./feedback/BusyDots.tsx";
+export { EmptyState, type EmptyStateProps } from "./feedback/EmptyState.tsx";
+export { Placeholder, type PlaceholderProps } from "./feedback/Placeholder.tsx";
+export { Skeleton, type SkeletonProps } from "./feedback/Skeleton.tsx";
+export { Spinner, type SpinnerProps } from "./feedback/Spinner.tsx";
+export { StatusDot, type StatusDotProps, type StatusDotTone } from "./feedback/StatusDot.tsx";
 export { StatusIcon, type StatusIconProps, type StatusTone } from "./feedback/StatusIcon.tsx";
+export { Toast, type ToastProps, type ToastTone } from "./feedback/Toast.tsx";
+export { Tooltip, type TooltipProps, type TooltipSide } from "./feedback/Tooltip.tsx";
 export { Button, type ButtonProps } from "./keys/Button.tsx";
 export { FilterChip, type FilterChipProps } from "./keys/FilterChip.tsx";
 export { Icon, type IconProps, type IconWeight, isIconName, renderGlyph } from "./keys/Icon.tsx";

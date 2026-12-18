@@ -19,7 +19,7 @@ still open.
 
 The web ports (`web/packages/forge-solid`, `docs/design/forge-web.md`) follow
 the Forge DS JSX, including where it has no keyboard or ARIA path. Found
-porting Forms and Layout; fixing them means a DS change and a snapshot
+porting Forms, Layout and Feedback; fixing them means a DS change and a snapshot
 refresh, or a port deviation, which is Bart's call.
 
 - [ ] **Dropdown's trigger can't be reached or opened from the keyboard**: a
@@ -37,6 +37,10 @@ refresh, or a port deviation, which is Bart's call.
       unlike SpanTabs).
 - [ ] **ScrollArea's scroller isn't focusable**, so its content scrolls from
       the keyboard only through focusable children.
+- [ ] **Tooltip opens only on mouse hover**: not on keyboard focus of its
+      host, and it has no `role="tooltip"` or `aria-describedby`, so its label
+      never reaches a keyboard or screen-reader user.
+- [ ] **Toast isn't announced**: no `role="status"` or live region.
 
 ---
 

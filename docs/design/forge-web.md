@@ -183,11 +183,21 @@ land; move whole phases to Done once everything inside them is checked.
   per render. `lint:ports` now counts tokens a port publishes inline
   (`--scroll-gutter`) as defined. Checked under Forge and Overlay, including
   the Modal trap in the gallery. 94 pending after Layout.
+- [x] **Phase 3 — Feedback** (Badge, Banner, BusyDots, EmptyState, Placeholder,
+  Skeleton, Spinner, StatusDot, Toast, Tooltip). jsdom tests cover Badge's
+  caps rule (tones caps, hue chips not) and hue tinting, the BusyDots
+  stagger, EmptyState's action, Placeholder's image and text forms (the short
+  last bar, the hidden caption on `label=""`), StatusDot's breathing defaults
+  and `pulse` override, the off socket, and its once-only keyframe sheet,
+  Toast's optional body and close, and Tooltip's zero-delay hover, pinning and
+  sides. StatusDot adds its `forge-dot-breathe` keyframes and reduced-motion
+  rule to the document on first mount, as upstream does (they belong to it,
+  not to the token sheets). Tooltip and Toast render in place, as upstream's
+  do (see "Portals"). Checked under Forge and Overlay, every Tooltip side
+  hovered. 84 pending after Feedback.
 
 ### Outstanding
 
-- [ ] **Phase 3 — Feedback** (Badge, Banner, BusyDots, EmptyState, Placeholder,
-  Skeleton, Spinner, StatusDot, Toast, Tooltip).
 - [ ] **Phase 3 — Data** (AssetGrid, BarChart, CountBubble, DragList, DropZone,
   LineChart, ListView, MiniMeter, ScatterPlot, Table, Thumb, Tree, Waffle). List
   virtualisation and chart rendering at scale are designed in this phase (see
@@ -561,10 +571,12 @@ browser cascade fixture covers that.
 - Upstream `base.css` (html and body resets, `a` colours, `* { transition: none }`)
   is an opt-in entry point (`@aeolun/forge-solid/base.css`), not imported by the
   token sheet, so a consumer that is migrating keeps its own globals.
-- Portals: components that portal (Modal, Popover, Tooltip, ContextMenu, Toast,
-  Dropdown) mount inside the nearest theme root (a context the store provides)
-  rather than `document.body`, so a scoped `[data-theme]` subtree themes its
-  popups too.
+- Portals: components that portal (Modal, Popover, ContextMenu, Dropdown) mount
+  inside the nearest theme root (a context the store provides) rather than
+  `document.body`, so a scoped `[data-theme]` subtree themes its popups too.
+  Tooltip and Toast don't portal: upstream's Tooltip is absolutely placed on
+  its host and a Toast renders where its owner puts it, so both inherit the
+  theme where they stand.
 
 **As built (2026-12-18).** Two things the bullets above leave open:
 
