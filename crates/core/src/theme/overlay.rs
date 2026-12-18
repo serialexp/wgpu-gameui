@@ -245,6 +245,12 @@ impl Theme {
         // `.fo-range` thumb.
         t.knob_top = hex(0xf4f4f1);
         t.knob_bottom = hex(0xa8a8a4);
+        // `--kbd-face`, `--kbd-ink`: the input-prompt keycap, the one light,
+        // warm object, readable on any scene. The chroma-free seeds above
+        // would grey it.
+        t.kbd_face_top = hex(0xf3f3f0);
+        t.kbd_face_bottom = hex(0xc6c6c2);
+        t.kbd_ink = hex(0x1a1a18);
         // A latched key is a pressed key ringed and inked in the accent.
         t.latch_face_top = white(0.07);
         t.latch_face_bottom = white(0.03);
