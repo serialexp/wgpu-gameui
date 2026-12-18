@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 (2026-12-18)
+
+### Features
+
+- soft wrap for CodeEditor
+
 ## 0.6.0 (2026-11-19)
 
 ### BREAKING CHANGES
