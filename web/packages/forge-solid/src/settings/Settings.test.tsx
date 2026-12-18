@@ -2,6 +2,8 @@ import { fireEvent, render } from "@solidjs/testing-library";
 import { createSignal, type JSX } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
 import type { FileListing } from "../dialogs/FileDialog.tsx";
+import { NO_LAYOUT_VIEW, OVERSCAN } from "../foundation/virtual.ts";
+import { bigSchema } from "./bigSchema.test-util.ts";
 import { SettingField, SettingList, type SettingListItem, SettingSection, SettingStatus } from "./SettingList.tsx";
 import { browseOpts, pathSegs, type Setting, SettingRow, segsPath } from "./SettingRow.tsx";
 import { type SettingsTab, SettingsPanel } from "./SettingsPanel.tsx";
@@ -435,5 +437,49 @@ describe("SettingsPanel", () => {
     const before = getAllByText("Projects").length;
     fireEvent.click(getByTitle("Choose folder…"));
     expect(getAllByText("Projects").length).toBeGreaterThan(before);
+  });
+});
+
+describe("SettingsPanel at scale", () => {
+  // jsdom has no layout: the window is NO_LAYOUT_VIEW tall plus the overscan below, and every row
+  // counts its estimate (38px headers, 40px or 70px rows).
+  const bound = Math.ceil((NO_LAYOUT_VIEW + OVERSCAN) / 38) + 1;
+  const mounted = (c: HTMLElement) => c.querySelectorAll("[data-setting-item]").length;
+  const search = (c: HTMLElement, q: string) =>
+    fireEvent.input(c.querySelector("input") as HTMLInputElement, { target: { value: q } });
+
+  for (const total of [2000, 10000]) {
+    test(`a search matching all ${total} settings mounts only the rows near the view`, () => {
+      const { container, getByText } = render(() => <SettingsPanel schema={bigSchema(total)} />);
+      search(container, "setting");
+      getByText(`${total} settings match “setting”`);
+      expect(mounted(container)).toBeGreaterThan(5);
+      expect(mounted(container)).toBeLessThanOrEqual(bound);
+      // The first result is first: its page header, then its rows.
+      const items = [...container.querySelectorAll("[data-setting-item]")].map((e) => e.getAttribute("data-setting-item"));
+      expect(items.slice(0, 2)).toEqual(["h:t0/p0", "r:t0/p0/s0"]);
+    });
+  }
+
+  test("narrowing keeps the rows that still match and stays bounded", () => {
+    const { container } = render(() => <SettingsPanel schema={bigSchema(2000)} />);
+    search(container, "setting");
+    const row = container.querySelector('[data-setting-item="r:t0/p0/s1"]');
+    expect(row).not.toBeNull();
+    // "setting 1" matches s1, s10–s19, s100–s199, s1000–s1999: s1 stays first and keeps its element.
+    search(container, "setting 1");
+    expect(container.querySelector('[data-setting-item="r:t0/p0/s1"]')).toBe(row);
+    expect(container.querySelector('[data-setting-item="r:t0/p0/s0"]')).toBeNull();
+    expect(mounted(container)).toBeLessThanOrEqual(bound);
+  });
+
+  test("a page with thousands of settings mounts only the rows near the view", () => {
+    const schema = bigSchema(2000);
+    // One page holding every setting.
+    const all = schema.flatMap((t) => t.pages.flatMap((p) => p.sections ?? []));
+    const one: SettingsTab[] = [{ id: "t", label: "T", pages: [{ id: "p", label: "P", sections: all }] }];
+    const { container, getByText } = render(() => <SettingsPanel schema={one} />);
+    getByText("Setting 0");
+    expect(mounted(container)).toBeLessThanOrEqual(bound);
   });
 });

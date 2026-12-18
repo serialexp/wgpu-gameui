@@ -5,12 +5,23 @@
 // their nearest scrolling ancestor (or the document), plus an overscan margin, between two
 // spacers that keep the full height. Row geometry is a prefix-sum `offsets` array
 // (offsets[i] = top of row i, offsets[count] = total), so variable but known heights
-// (ListView's headers) cost nothing extra, and finding the window is a binary search.
+// (ListView's headers) cost nothing extra, and finding the window is a binary search. Rows whose
+// height is only known once laid out take their offsets from `createMeasuredOffsets`.
 //
 // The components keep upstream's API: they don't take a height or own a scroll box (except
 // ListView, which already owns a ScrollArea); whoever scrolls them is found at mount.
 
-import { type Accessor, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import {
+  type Accessor,
+  createMemo,
+  createRenderEffect,
+  createRoot,
+  createSignal,
+  getOwner,
+  onCleanup,
+  onMount,
+  untrack,
+} from "solid-js";
 
 /** px mounted beyond each edge of the viewport. */
 export const OVERSCAN = 240;
@@ -140,6 +151,125 @@ export function createVirtualWindow(opts: {
   };
 
   return { start, end, measure, scrollToIndex };
+}
+
+/** Offsets for rows of differing heights, each measured once it is mounted. */
+export interface MeasuredOffsets {
+  /** offsets[i] = top of row i; a row not yet measured counts its estimate. */
+  offsets: Accessor<Float64Array>;
+  /** Measure `el` as the row with `key` while it stays mounted; stop when its owner is disposed. */
+  observe(el: HTMLElement, key: string): void;
+}
+
+/**
+ * Row geometry for lists whose rows differ in height and can only be known by laying them out
+ * (SettingsPanel: section headers, rows with and without descriptions, custom page bodies). A row
+ * counts `estimate(i)` until it is mounted; one ResizeObserver then reads its border box, keyed by
+ * the row's stable `key`, so the height survives the row scrolling away and a new list order.
+ * Recomputing the prefix sums is one pass over the keys per batch of measurements, not per row.
+ *
+ * Measure an element that contains its children's margins (`display: flow-root`), or the margins
+ * fall outside the measured height.
+ */
+export function createMeasuredOffsets(opts: {
+  keys: Accessor<readonly string[]>;
+  estimate: (index: number) => number;
+}): MeasuredOffsets {
+  const heights = new Map<string, number>();
+  const els = new Map<Element, string>();
+  const [version, setVersion] = createSignal(0);
+  const record = (el: Element, h: number): boolean => {
+    const key = els.get(el);
+    if (key == null || !(h > 0) || heights.get(key) === h) return false;
+    heights.set(key, h);
+    return true;
+  };
+  // New heights move rows and mount others; doing that inside the observer's callback would
+  // ask it to report the new rows in the same frame (the browser's "ResizeObserver loop"
+  // error), so the offsets update on the next frame, once per batch.
+  let frame = 0;
+  const ro =
+    typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver((entries) => {
+          let changed = false;
+          for (const e of entries) {
+            const box = e.borderBoxSize?.[0];
+            const h = box ? box.blockSize : e.target.getBoundingClientRect().height;
+            changed = record(e.target, h) || changed;
+          }
+          if (changed && !frame)
+            frame = requestAnimationFrame(() => {
+              frame = 0;
+              setVersion((v) => v + 1);
+            });
+        });
+  onCleanup(() => {
+    ro?.disconnect();
+    if (frame) cancelAnimationFrame(frame);
+  });
+  const offsets = createMemo(() => {
+    version();
+    const keys = opts.keys();
+    const o = new Float64Array(keys.length + 1);
+    for (let i = 0; i < keys.length; i++) o[i + 1] = o[i] + (heights.get(keys[i]) ?? opts.estimate(i));
+    return o;
+  });
+  const observe = (el: HTMLElement, key: string) => {
+    els.set(el, key);
+    ro?.observe(el);
+    onCleanup(() => {
+      els.delete(el);
+      ro?.unobserve(el);
+    });
+  };
+  return { offsets, observe };
+}
+
+/**
+ * Mount one element per key into `parent`, in the order of `keys`, without ever moving a row that
+ * stays. Solid's list diff may take an element out and put it back to reorder, and taking out the
+ * focused element blurs it; a windowed list whose keys keep row order (every window does) only
+ * ever needs rows removed and new ones inserted before their successor. A row keeping focus
+ * while it is scrolled away (SettingsPanel) relies on this. `render` runs once per key, under the
+ * caller's owner (so context reaches the rows), and its row is disposed when the key leaves.
+ * `parent` must hold nothing else.
+ */
+export function createOrderedRows(opts: {
+  parent: () => HTMLElement | undefined;
+  keys: Accessor<readonly string[]>;
+  render: (key: string) => Element;
+}): void {
+  const owner = getOwner();
+  const live = new Map<string, { node: Element; dispose: () => void }>();
+  createRenderEffect(() => {
+    const keys = opts.keys();
+    const parent = opts.parent();
+    if (!parent) return;
+    const want = new Set(keys);
+    for (const [k, row] of live) {
+      if (want.has(k)) continue;
+      row.node.remove();
+      row.dispose();
+      live.delete(k);
+    }
+    let at: ChildNode | null = parent.firstChild;
+    for (const k of keys) {
+      let row = live.get(k);
+      if (!row) {
+        row = untrack(() => createRoot((dispose) => ({ node: opts.render(k), dispose }), owner ?? undefined));
+        live.set(k, row);
+      }
+      // Rows that stay are already in order, so they are only stepped over; only a new row (or,
+      // if the keys ever reorder, a moved one) is inserted.
+      if (row.node === at) at = at.nextSibling;
+      else parent.insertBefore(row.node, at);
+    }
+  });
+  onCleanup(() => {
+    for (const row of live.values()) row.dispose();
+    live.clear();
+  });
 }
 
 /**

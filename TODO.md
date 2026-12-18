@@ -140,20 +140,6 @@ snapshot refresh, or a port deviation, which is Bart's call.
       CodeMirror-6 shape, built ourselves per the DS README's "build it
       in-house" rule). (b) and (c) are each a project of their own.
 
-## Forge web: SettingsPanel's broad search at 2 000 settings (2026-12-18)
-
-- [ ] **A search matching every setting takes about 430 ms** at 2 000
-      settings (5 tabs × 8 pages × 5 sections × 10; dev build, headless
-      Chromium): every result row is mounted, with its control. Narrowing,
-      400-row results, typing and clearing are 3–76 ms (design doc,
-      "Performance"). Bart's call between: (a) windowing the results over
-      variable-height rows (sections, descriptions, the row heights differ);
-      (b) `content-visibility: auto` with an intrinsic size, which saves
-      layout and paint but not building the rows; (c) mounting the results
-      in chunks over a few frames; (d) capping the shown results with a
-      "refine your search" line. A 400-row result, nearer a real
-      schema's size, mounts in 54 ms.
-
 ## Ignored GPU tests failing on macOS (2026-12-11)
 
 Found running `cargo test --workspace -- --include-ignored` on macOS (Metal);

@@ -348,6 +348,16 @@ land; move whole phases to Done once everything inside them is checked.
   real clips, completion, the diagnostic tip, and the 20 000- and
   100 000-line documents scrolled and typed into. 23 pending after these
   groups.
+- [x] **Perf — SettingsPanel's body is windowed** (Bart's question timed out;
+  option (a), the one that holds at any size). A page's sections and the
+  search results are one flat list of headers, rows and custom result
+  bodies whose heights are measured as they mount (`createMeasuredOffsets`:
+  an estimate per kind until a ResizeObserver reads the row, applied on the
+  next frame); only rows near the view are mounted. The focused row stays
+  mounted while scrolled away, and rows are mounted by `createOrderedRows`,
+  which only removes and inserts (Solid's list diff took the focused row out
+  and put it back, which blurs it). A broad search at 2 000 settings went
+  from ~430 ms to 16–18 ms ("Performance").
 
 ### Outstanding
 
@@ -897,11 +907,19 @@ out the whole log, which is why each growth is a block of its own.
 As built in the Settings and Palette groups (dev build, same conditions):
 CommandPalette over 10 000 commands keeps under 80 rows mounted. HotkeySheet
 mounts 2 000 rows in about 140 ms and filters in 38–95 ms. SettingsPanel at
-2 000 settings (5 tabs × 8 pages × 5 sections × 10) mounts every match of a
+2 000 settings (5 tabs × 8 pages × 5 sections × 10) mounted every match of a
 broad search in about 430 ms (widening back to all of them: 340 ms);
-narrowing takes 76 ms, a 400-row result 54 ms, typing into a result row 3 ms
-and clearing the search 61 ms. The broad search is over budget and open
-(`TODO.md`).
+narrowing took 76 ms, a 400-row result 54 ms, typing into a result row 3 ms
+and clearing the search 61 ms. The broad search was over budget, so its
+body is now windowed over measured rows (below).
+
+SettingsPanel windowed (dev build, headless Chromium, load average about 7):
+a search matching all 2 000 settings takes 16–18 ms to the next frame, and
+all 10 000 takes 17–24 ms; narrowing 11–17 ms, clearing 9–16 ms. 13–14 rows
+are mounted at either size. The tests count mounted rows (jsdom: within the
+no-layout window; Chromium: within the pane plus overscan at every scroll
+position, at 2 000 and 10 000) and check the focused row keeps its element
+and focus while scrolled away and back.
 
 As built in the Code group (dev build, same conditions, a machine under load,
 so ranges): at 100 000 lines CodeView mounts 1 563 chunks with at most two or

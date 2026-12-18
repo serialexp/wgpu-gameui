@@ -7,6 +7,17 @@ then the dated batches in the order they were written.
 
 ---
 
+## Forge web: SettingsPanel's broad search (2026-12-18, `docs/design/forge-web.md`)
+
+- [x] **A search matching every setting took about 430 ms** at 2 000
+      settings: every result row was mounted with its control. **Done
+      2026-12-18**, option (a). The page body and the search results are
+      windowed over measured rows (`createMeasuredOffsets`, mounted by
+      `createOrderedRows` so the focused row keeps its focus while scrolled
+      away): 16–18 ms at 2 000 settings, 17–24 ms at 10 000, 13–14 rows
+      mounted. Tests: `settings/Settings.test.tsx` ("at scale"),
+      `settings/SettingsPanel.browser.test.tsx`.
+
 ## Forge web: port bugs (2026-12-18, `docs/design/forge-web.md`)
 
 - [x] **A Key in a Modal or Sheet never showed its pressed state.** Surfaces

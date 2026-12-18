@@ -175,7 +175,14 @@ the source says why. The list:
   the page is shown**, not per render; its context has live getters
   (`values`, `query`, `onChange`) to read reactively. Search results are
   keyed by tab/page and rows by their setting, so typing into a result row or
-  narrowing the query keeps the rows that stay.
+  narrowing the query keeps the rows that stay. A page's sections and the
+  search results are **windowed**: headers, rows and custom result bodies form
+  one flat list of rows measured as they mount (`createMeasuredOffsets`), and
+  only those near the view are mounted (13–14 at any size; a search matching
+  all 2 000 settings mounted every row in ~430 ms). The row holding focus
+  stays mounted while scrolled away, and rows are mounted by
+  `createOrderedRows`, which never moves a row that stays, so an edit in
+  progress keeps its focus.
 - **`sidebar/DockStack` and `DockSection`: sections register through
   `DockStackContext`** instead of being cloned with `collapsed`, `first` and
   `onToggle` (Solid components can't be cloned). Inside a stack a section
@@ -260,6 +267,12 @@ Exports upstream doesn't have, each small and used by the ports:
   `gridColumns` (AssetGrid's auto-fill column count); `hueOf`, `initials`
   (Thumb); `allot` (Waffle's cell split); DragList's `moveTo`, `dropSlot`,
   `edgeStep`, `DRAG_EDGE`, `DRAG_SPEED`.
+- `createMeasuredOffsets` (row offsets for rows whose height is only known
+  once laid out: an estimate until a ResizeObserver measures each, keyed so a
+  height survives scrolling away) and `createOrderedRows` (mounts one element
+  per key in key order without ever moving a row that stays, so a focused row
+  keeps its focus; Solid's list diff may take an element out and put it back),
+  added for SettingsPanel's windowed body.
 - From the Chrome group: `consoleRows` (Console's filter and collapse as
   data), `CONSOLE_ROW`, `UNDO_ROW`, `isStatusZone` (StatusBar's zone-object
   test), `nearestEdge` (ToolRail's drag-to-dock rule: the parent's edge

@@ -136,7 +136,18 @@ export { Table, type TableColumn, type TableProps, type TableRow } from "./data/
 export { hueOf, initials, Thumb, type ThumbProps } from "./data/Thumb.tsx";
 export { Tree, type TreeNode, type TreeProps } from "./data/Tree.tsx";
 export { allot, Waffle, type WaffleProps, type WaffleSegment } from "./data/Waffle.tsx";
-export { createVirtualWindow, type VirtualHandle, type VirtualWindow, createRowHeight, scrollParent, rowAt, uniformOffsets } from "./foundation/virtual.ts";
+export {
+  createMeasuredOffsets,
+  createOrderedRows,
+  createRowHeight,
+  createVirtualWindow,
+  type MeasuredOffsets,
+  rowAt,
+  scrollParent,
+  uniformOffsets,
+  type VirtualHandle,
+  type VirtualWindow,
+} from "./foundation/virtual.ts";
 export { Badge, type BadgeProps, type BadgeTone } from "./feedback/Badge.tsx";
 export { Banner, type BannerProps, type BannerTone } from "./feedback/Banner.tsx";
 export { BusyDots, type BusyDotsProps } from "./feedback/BusyDots.tsx";

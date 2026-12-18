@@ -11,6 +11,11 @@
 //   reactively instead of being re-run.
 // - Search results are keyed by "tab/page" and rows by their setting, so typing a value into a
 //   result row (or narrowing the query) keeps the rows that stay.
+// - A page's sections and the search results are windowed (foundation/virtual.ts): headers, rows
+//   and custom result bodies are one flat list of measured rows, and only those near the view are
+//   mounted. A search matching every setting of a large schema otherwise mounts every row and its
+//   control (about 430 ms at 2 000 settings). The row holding focus stays mounted while it is
+//   scrolled away, so an edit in progress is never lost.
 
 import {
   createMemo,
@@ -21,6 +26,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { createMeasuredOffsets, createOrderedRows, createVirtualWindow } from "../foundation/virtual.ts";
 import { DockPanel, type DockTab } from "../chrome/DockPanel.tsx";
 import { FileDialog, type FileFavourite, type FileListing, type FilePlace } from "../dialogs/FileDialog.tsx";
 import { sx } from "../foundation/sx.ts";
@@ -278,6 +284,114 @@ interface SearchResult {
   content?: JSX.Element;
 }
 
+/** One row of the windowed body: a section header, a setting, or a custom page's search hits. */
+type Item =
+  | { key: string; kind: "head"; title: string; action?: JSX.Element }
+  | { key: string; kind: "row"; setting: Setting }
+  | { key: string; kind: "custom"; title: string; content: JSX.Element };
+
+// Heights until a row is measured: the 28px header plus its 10px gap; a row's 16px padding around
+// a 22px control, and two lines more with a description; a custom result's body.
+const estimate = (it: Item | undefined): number =>
+  !it ? 40 : it.kind === "head" ? 38 : it.kind === "row" ? (it.setting.description ? 70 : 40) : 120;
+
+/** The windowed list of headers and rows (see the header). */
+function SettingItems(props: {
+  items: Item[];
+  values: Values;
+  set: (k: string, v: unknown) => void;
+  highlight?: string;
+}): JSX.Element {
+  let box: HTMLDivElement | undefined;
+  const keys = createMemo(() => props.items.map((it) => it.key), [], { equals: sameList });
+  const at = createMemo(() => new Map(props.items.map((it, i) => [it.key, i])));
+  const geo = createMeasuredOffsets({ keys, estimate: (i) => estimate(props.items[i]) });
+  const win = createVirtualWindow({ el: () => box, offsets: geo.offsets });
+  // The row holding focus, kept mounted when it leaves the window.
+  const [held, setHeld] = createSignal<string | null>(null);
+  const heldOut = createMemo(() => {
+    const k = held();
+    const i = k == null ? undefined : at().get(k);
+    return i != null && (i < win.start() || i >= win.end()) ? (k as string) : null;
+  });
+  // The window plus the held row, in row order, mounted by createOrderedRows: the held row keeps its
+  // element, never moved, so it keeps its focus as it leaves and re-enters the window.
+  const mounted = createMemo(
+    () => {
+      const range = keys().slice(win.start(), win.end());
+      const k = heldOut();
+      if (k == null) return range;
+      return (at().get(k) ?? 0) < win.start() ? [k, ...range] : [...range, k];
+    },
+    [],
+    { equals: sameList },
+  );
+  const total = () => geo.offsets()[keys().length] ?? 0;
+  const top = () => geo.offsets()[win.start()] ?? 0;
+  const renderItem = (k: string) => {
+    // The last item seen under this key, so a row being removed never reads a missing one.
+    const it = createMemo<Item | undefined>((prev) => {
+      const i = at().get(k);
+      return i == null ? prev : props.items[i];
+    });
+    const kind = untrack(() => it()?.kind);
+    if (kind === "head") {
+      const h = () => it() as Extract<Item, { kind: "head" }>;
+      return <SettingSection title={h().title} action={h().action} />;
+    }
+    if (kind === "row") {
+      const s = () => (it() as Extract<Item, { kind: "row" }>).setting;
+      return <SettingRow setting={s()} value={props.values[s().key]} onChange={props.set} highlight={props.highlight} />;
+    }
+    const c = () => it() as Extract<Item, { kind: "custom" }>;
+    return <SettingSection title={c().title}>{c().content}</SettingSection>;
+  };
+  // In the window a row is in flow under the top padding; the held row outside it sits at its offset.
+  const wrap = (k: string): Element => {
+    const out = () => heldOut() === k;
+    return (
+      <div
+        ref={(el) => geo.observe(el, k)}
+        data-setting-item={k}
+        style={{
+          display: "flow-root",
+          position: out() ? "absolute" : undefined,
+          left: out() ? "0" : undefined,
+          right: out() ? "0" : undefined,
+          top: out() ? `${geo.offsets()[at().get(k) ?? 0]}px` : undefined,
+        }}
+      >
+        {renderItem(k)}
+      </div>
+    ) as Element;
+  };
+  const [rows, setRows] = createSignal<HTMLDivElement>();
+  createOrderedRows({ parent: rows, keys: mounted, render: wrap });
+  return (
+    <div
+      ref={(el) => {
+        box = el;
+        setRows(el);
+      }}
+      onFocusIn={(e) => {
+        const row = (e.target as Element).closest("[data-setting-item]");
+        setHeld(row?.getAttribute("data-setting-item") ?? null);
+      }}
+      onFocusOut={(e) => {
+        if (!box?.contains(e.relatedTarget as Node | null)) setHeld(null);
+      }}
+      style={{
+        position: "relative",
+        "box-sizing": "border-box",
+        height: `${total()}px`,
+        "padding-top": `${top()}px`,
+      }}
+    >
+      {/* Rows are mounted by createOrderedRows, in row order, so Tab walks them top to bottom. */}
+    </div>
+  );
+}
+
 const sameKeys = (a: string[] | null, b: string[] | null) =>
   a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
 const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -397,11 +511,36 @@ export function SettingsPanel(rawProps: SettingsPanelProps): JSX.Element {
     }),
   );
   const counts = createMemo(() => Object.fromEntries((results() ?? []).map((r) => [r.key, r.count])));
+  // The search results as one flat list of rows: a "Tab › Page" header and its settings, or a
+  // custom page's hits under its header.
+  const searchItems = createMemo((): Item[] => {
+    const out: Item[] = [];
+    for (const r of results() ?? []) {
+      const title = `${r.tab.label}  ›  ${r.page.label}`;
+      if (r.settings) {
+        out.push({ key: `h:${r.key}`, kind: "head", title });
+        for (const s of r.settings) out.push({ key: `r:${r.key}/${s.key}`, kind: "row", setting: s });
+      } else out.push({ key: `c:${r.key}`, kind: "custom", title, content: r.content });
+    }
+    return out;
+  });
   const total = () => (results() ?? []).reduce((a, r) => a + r.count, 0);
 
   const curNav = createMemo((): NavPage[] =>
     (cur()?.pages ?? []).map((p) => ({ id: p.id, label: p.label, glyph: p.glyph, page: p })),
   );
+
+  // A schema page's sections as one flat list of rows.
+  const pageItems = createMemo((): Item[] => {
+    const p = page();
+    if (!p || p.content != null) return [];
+    const out: Item[] = [];
+    (p.sections ?? []).forEach((sec, i) => {
+      out.push({ key: `h:${p.id}/${i}`, kind: "head", title: sec.title, action: sec.action });
+      for (const s of sec.settings) out.push({ key: `r:${p.id}/${s.key}`, kind: "row", setting: s });
+    });
+    return out;
+  });
 
   const changedAll = () => props.schema.flatMap((t) => t.pages).reduce((a, p) => a + pageChanged(p, props.values), 0);
   const custom = () => page()?.content != null;
@@ -530,15 +669,7 @@ export function SettingsPanel(rawProps: SettingsPanelProps): JSX.Element {
                                 for (const s of rowsChanged()) set(s.key, s.default);
                               }}
                             />
-                            <For each={pg().sections ?? []}>
-                              {(sec) => (
-                                <SettingSection title={sec.title} action={sec.action}>
-                                  <For each={sec.settings}>
-                                    {(s) => <SettingRow setting={s} value={props.values[s.key]} onChange={set} />}
-                                  </For>
-                                </SettingSection>
-                              )}
-                            </For>
+                            <SettingItems items={pageItems()} values={props.values} set={set} />
                           </>
                         }
                       >
@@ -585,32 +716,7 @@ export function SettingsPanel(rawProps: SettingsPanelProps): JSX.Element {
                     >
                       {total() === 1 ? "1 setting matches" : `${total()} settings match`} “{q().trim()}”
                     </div>
-                    <For each={keys()}>
-                      {(k) => {
-                        const r = () => byKey().get(k);
-                        const settings = createMemo(() => r()?.settings ?? null, null, {
-                          equals: (a, b) => a === b || (!!a && !!b && sameList(a, b)),
-                        });
-                        return (
-                          <SettingSection title={`${r()?.tab.label ?? ""}  ›  ${r()?.page.label ?? ""}`}>
-                            <Show when={settings()} fallback={r()?.content}>
-                              {(ss) => (
-                                <For each={ss()}>
-                                  {(s) => (
-                                    <SettingRow
-                                      setting={s}
-                                      value={props.values[s.key]}
-                                      onChange={set}
-                                      highlight={q().trim()}
-                                    />
-                                  )}
-                                </For>
-                              )}
-                            </Show>
-                          </SettingSection>
-                        );
-                      }}
-                    </For>
+                    <SettingItems items={searchItems()} values={props.values} set={set} highlight={q().trim()} />
                   </Show>
                 )}
               </Show>

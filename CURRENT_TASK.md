@@ -37,8 +37,10 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   ColorPicker are ported too, and so are Editors (CurveEditor,
   GradientRamp), Media (all 4, on `useMedia`) and Code (CodeView,
   CodeEditor, on `CodeDoc`): web 108/131, 23 pending. SettingsPanel's
-  broad search at 2 000 settings (~430 ms) and CodeEditor's full-text
-  textarea past ~10 000 lines wait on Bart's picks in `TODO.md`. Presses inside surfaces now reach the
+  body is windowed over measured rows (a broad search at 2 000 settings went
+  from ~430 ms to 16–18 ms; `createMeasuredOffsets`, `createOrderedRows`).
+  CodeEditor's full-text textarea past ~10 000 lines waits on Bart's pick in
+  `TODO.md`. Presses inside surfaces now reach the
   controls inside (`stopAtSurface` from delegated handlers; never stop a
   surface with a native `on:` listener, package README). A prop a handler
   reads is never an inline ternary over reads (README; it leaks a memo per
