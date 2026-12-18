@@ -75,21 +75,32 @@ land; move whole phases to Done once everything inside them is checked.
   touch reaching them. A mutant with the density and Overlay layers demoted
   fails 8 of the 20 cases. The portal case needs `ThemeRoot`'s context, so it
   moved to the Phase 2 foundations item.
+- [x] **Phase 2 — Package scaffold.** `web/packages/forge-solid`
+  (`@aeolun/forge-solid`, private, `solid-js` peer) ships source: `.` resolves
+  to `src/index.ts` under `solid`, `types` and `default`, beside explicit
+  `themes/*.css`, `styles/tokens.css` and `base.css` entries. `pnpm test` runs
+  three vitest projects: `node` (scripts), `dom` (jsdom +
+  `@solidjs/testing-library`, `*.test.tsx`) and `browser` (Chromium,
+  `*.browser.test.*`), under agent-ui's `NODE_ENV` guard; `pnpm tsc` checks
+  the scripts and the package; `pnpm lint:ports` (and a test) flags
+  `className`, `htmlFor`, `onDoubleClick` and `onChange` on native fields. The
+  first content is the theme store (`src/foundation/theme.tsx`): `theme()`,
+  `setTheme`, `density()`, `setDensity`, `setThemeRootElement`, `ThemeRoot`,
+  and `ForgePortal`, which mounts in the nearest `ThemeRoot`. jsdom tests
+  cover the attributes, slug checks and portal placement, and a browser test
+  shows a portal inside a scoped Overlay root drawn in Overlay.
 
 ### Outstanding
 
-- [ ] **Phase 2 — Package scaffold.** A pnpm workspace in `web/` with
-  `@aeolun/forge-solid`. It ships source with the `solid` export condition plus explicit
-  CSS and asset entry points, and has vitest (jsdom for logic, browser mode for
-  layout), a type check and the `NODE_ENV` guard agent-ui needed.
 - [ ] **Phase 2 — Consumer smoke fixtures.** Clean installs and builds that render a
   page of package components with its fonts, cursors and styles loaded. One uses
   agent-ui's Vite 8 config, one uses Studio's esbuild config (`.css` as text, no
   `solid` condition by default). Both check that a single `solid-js` copy loads.
 - [ ] **Phase 2 — Foundations.** The `sx` style helper (React's style semantics,
-  see "Porting rules"), focus ring, placement, `useDrag`, the SSR-safe theme store
-  (`setTheme`, `setDensity`), Plex woff2 fonts, Phosphor, cursors. A browser
-  test proves a portal mounted through `ThemeRoot`'s context takes its theme.
+  see "Porting rules"), focus ring, placement, `useDrag`, Plex woff2 fonts,
+  Phosphor, cursors, and the CSS entry points for them (plus the one-string CSS
+  module for text-CSS consumers). The theme store is done (see Package
+  scaffold).
 - [ ] **Phase 2 — Web gallery.** `web/gallery` (Vite): one section per manifest
   component, filed by category, with a theme switcher (Forge / Overlay /
   presets) and a density switch.

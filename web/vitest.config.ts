@@ -1,5 +1,17 @@
 import { playwright } from "@vitest/browser-playwright";
+import solid from "vite-plugin-solid";
 import { defineConfig } from "vitest/config";
+
+// Tests run as tests whatever the shell says. Under vitest, vite-plugin-solid
+// adds the `development` condition, so `solid-js/store` resolves to its dev
+// build; a shell's NODE_ENV=production (leviticus has one) would still resolve
+// `solid-js` itself to the production build, which has no DEV hooks for the
+// store's dev build to register with. Vite reads NODE_ENV after loading this
+// file, and the test workers inherit it. (agent-ui/web found this first.)
+if (process.env.VITEST) process.env.NODE_ENV = "test";
+
+const PACKAGE_TESTS = "packages/*/src/**/*.test.{ts,tsx}";
+const BROWSER_TESTS = ["tests/**/*.browser.test.ts", "packages/*/src/**/*.browser.test.{ts,tsx}"];
 
 export default defineConfig({
   test: {
@@ -12,11 +24,23 @@ export default defineConfig({
         },
       },
       {
+        // Component logic and ARIA in jsdom: fast, no layout.
+        plugins: [solid()],
+        test: {
+          name: "dom",
+          include: [PACKAGE_TESTS],
+          exclude: ["**/*.browser.test.*", "**/node_modules/**"],
+          environment: "jsdom",
+          setupFiles: ["@testing-library/jest-dom/vitest"],
+        },
+      },
+      {
         // Real Chromium: the cascade, computed styles and layout can't be faked
         // in jsdom. See docs/design/forge-web.md, "Cascade".
+        plugins: [solid()],
         test: {
           name: "browser",
-          include: ["tests/**/*.browser.test.ts"],
+          include: BROWSER_TESTS,
           browser: {
             enabled: true,
             headless: true,

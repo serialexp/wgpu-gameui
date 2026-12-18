@@ -1,0 +1,31 @@
+{
+  "name": "@aeolun/forge-solid",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Forge, the wgpu-gameui design system, as SolidJS components. Ships source: consumers compile it with their Solid transform. See docs/design/forge-web.md.",
+  "license": "MIT OR Apache-2.0",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "solid": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./themes/forge.css": "./themes/forge.css",
+    "./themes/overlay.css": "./themes/overlay.css",
+    "./styles/tokens.css": "./styles/tokens.css",
+    "./base.css": "./styles/base.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "themes",
+    "styles"
+  ],
+  "peerDependencies": {
+    "solid-js": "^1.9.14"
+  }
+}
