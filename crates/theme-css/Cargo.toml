@@ -10,3 +10,5 @@ publish = false
 
 [dependencies]
 wgpu-gameui = { path = "../core", default-features = false, features = ["preset"] }
+# Reading `forge/token-map.toml`; the version wgpu-gameui's `preset` feature uses.
+toml = "1.1"

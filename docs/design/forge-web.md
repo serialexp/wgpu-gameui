@@ -36,12 +36,16 @@ land; move whole phases to Done once everything inside them is checked.
   px lengths, wherever they sit (gradients, shadow lists, `color-mix()`). Its
   `map_colors`/`map_lengths` rewrite them, and printing keeps every unchanged part
   as the source wrote it. Unit tests cover each syntax.
+- [x] **Phase 1 — Token map.** `forge/token-map.toml` gives all 438 DS tokens a
+  disposition, with an Overlay override where Overlay differs.
+  `gameui_theme_css::upstream` reads the snapshot's sheets in `styles.css`
+  import order (`sheet` errors on a token in any scope but `:root`, Overlay or
+  touch). `map::TokenMap::check` fails on an unmapped token, a mapped non-token
+  and a disposition that doesn't fit the value it applies to. See "Token map,
+  as built".
 
 ### Outstanding
 
-- [ ] **Phase 1 — Token map.** Every custom property in the effective upstream CSS
-  has a typed disposition in `token-map.toml` (see "Token map"). A test fails on a
-  token without one.
 - [ ] **Phase 1 — Parity test.** For Forge and Overlay, every mapped token
   matches the DS value (±2/255, ±0.01 α). Today's known drift lives in an allowlist
   that only shrinks.
@@ -325,6 +329,36 @@ five kinds:
   `color-mix(... var(--accent) ...)` family, `var(--glass-a)` surfaces,
   touch-density, motion, the shell sheet. The generator does not emit it, and it
   lives in the static sheets.
+
+**As built (2026-12-18).** Three refinements of the above:
+
+- A sixth kind, **`static`**, for a theme-independent value in a hand-written
+  sheet (the 36 cursors, motion, the OS stacking order, the glass lever). It
+  stays in its sheet and is not generated. `preserve` is for values the
+  generated sheet (`tokens.css`) holds and the theme files replace. The check
+  enforces both: `static` and `derived` need a hand-written declaration, and
+  `derived` needs a `var()`.
+- In a `rust` list, `"-"` keeps one achromatic colour as written (the black
+  shade in `--key-inset-pressed` beside `edge_highlight_pressed`). The check
+  rejects `-` on a chromatic colour, which no seed would then move.
+- `rust` also names `hue.<family>` (components write `oklch(L C
+  var(--hue-accent))` inline, so a preset's seed hue has to reach them) and
+  `font.sans` / `font.mono`. No `ChromeTheme` accessor was needed: Rust's chrome
+  holds composited, opaque approximations of the DS's translucent surface
+  gradients, so those tokens are `family = "surface"`. They keep the DS look
+  and move with the surface seed exactly as the chrome does.
+
+The first map holds, for Forge and Overlay respectively: 145 / 124 `rust`, 80
+/ 50 `family`, 31 / 31 `length`, 88 / 91 `preserve`, 9 / 53 `derived`, 85 / 89
+`static`. A `family` token's chromatic colours must all classify into the
+stated family (Rust's rule), which caught `--danger-bubble-ink` (too faint a
+tint for danger: it is ink).
+
+The generator strips each generated token from the hand-written sheets'
+rules for that scope at import time, so a sheet's copy never competes with the
+generated one. Touch-density declarations (`[data-density="touch"]`) are not
+themed and stay in `geometry.css`; the cascade fixture must prove they win over a
+generated theme's value.
 
 `oklch(L C var(--hue-*))` values are evaluated with the theme's hue (a preset's
 seed hue for that family), then seeded and emitted as literals. Hue variables are

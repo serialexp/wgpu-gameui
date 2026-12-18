@@ -4,7 +4,8 @@
 //! It covers the syntaxes the Forge DS uses: `#rgb[a]`, `#rrggbb[aa]`,
 //! `rgb()`/`rgba()` in comma and space forms, `oklch()` with an optional
 //! alpha and with `var(--hue-*)` for the hue, and all of these inside
-//! gradients, shadow lists and other functions.
+//! gradients, shadow lists and other functions. Lengths are picked out when
+//! they are in `px` or `em`; every other unit stays text.
 
 use std::fmt;
 
@@ -29,12 +30,30 @@ enum Part {
         color: Rgba,
         original: Rgba,
     },
-    /// A length in px. `text` is how the source wrote it.
-    Px {
+    /// A length. `text` is how the source wrote it.
+    Length {
         text: String,
-        px: f32,
+        value: f32,
         original: f32,
+        unit: Unit,
     },
+}
+
+/// The unit of a length in a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unit {
+    Px,
+    Em,
+}
+
+impl Unit {
+    /// The unit as CSS writes it.
+    pub const fn suffix(self) -> &'static str {
+        match self {
+            Unit::Px => "px",
+            Unit::Em => "em",
+        }
+    }
 }
 
 /// Why a value could not be parsed.
@@ -115,16 +134,21 @@ impl Value {
                     .bytes()
                     .take_while(|b| b.is_ascii_alphabetic() || *b == b'%')
                     .count();
-                let unit = &rest[len..len + unit_len];
-                if unit.eq_ignore_ascii_case("px") {
-                    let px: f32 = number
+                let unit = match rest[len..len + unit_len].to_ascii_lowercase().as_str() {
+                    "px" => Some(Unit::Px),
+                    "em" => Some(Unit::Em),
+                    _ => None,
+                };
+                if let Some(unit) = unit {
+                    let value: f32 = number
                         .parse()
                         .map_err(|_| error(format!("{number:?} is not a number")))?;
                     flush(&mut verbatim, &mut parts);
-                    parts.push(Part::Px {
+                    parts.push(Part::Length {
                         text: rest[..len + unit_len].to_owned(),
-                        px,
-                        original: px,
+                        value,
+                        original: value,
+                        unit,
                     });
                 } else {
                     verbatim.push_str(&rest[..len + unit_len]);
@@ -148,12 +172,17 @@ impl Value {
         })
     }
 
-    /// The px lengths in the value, in order.
-    pub fn lengths(&self) -> impl Iterator<Item = f32> + '_ {
+    /// The lengths in the value, in order.
+    pub fn lengths(&self) -> impl Iterator<Item = (f32, Unit)> + '_ {
         self.parts.iter().filter_map(|part| match part {
-            Part::Px { px, .. } => Some(*px),
+            Part::Length { value, unit, .. } => Some((*value, *unit)),
             _ => None,
         })
+    }
+
+    /// Whether the value is nothing but text: no colour and no length.
+    pub fn is_text(&self) -> bool {
+        self.parts.iter().all(|part| matches!(part, Part::Text(_)))
     }
 
     /// Replace every colour with `f` of it.
@@ -165,11 +194,11 @@ impl Value {
         }
     }
 
-    /// Replace every px length with `f` of it.
-    pub fn map_lengths(&mut self, mut f: impl FnMut(f32) -> f32) {
+    /// Replace every length with `f` of it and its unit.
+    pub fn map_lengths(&mut self, mut f: impl FnMut(f32, Unit) -> f32) {
         for part in &mut self.parts {
-            if let Part::Px { px, .. } = part {
-                *px = f(*px);
+            if let Part::Length { value, unit, .. } = part {
+                *value = f(*value, *unit);
             }
         }
     }
@@ -178,7 +207,7 @@ impl Value {
 impl fmt::Display for Value {
     /// The value as CSS. Unchanged colours and lengths print as the source
     /// wrote them; changed colours as `#rrggbb` (opaque) or
-    /// `rgb(r g b / a)`, changed lengths as `<n>px`.
+    /// `rgb(r g b / a)`, changed lengths as `<n><unit>`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for part in &self.parts {
             match part {
@@ -194,11 +223,16 @@ impl fmt::Display for Value {
                         write_color(f, *color)?;
                     }
                 }
-                Part::Px { text, px, original } => {
-                    if px == original {
+                Part::Length {
+                    text,
+                    value,
+                    original,
+                    unit,
+                } => {
+                    if value == original {
                         f.write_str(text)?;
                     } else {
-                        write!(f, "{}px", format_number(*px))?;
+                        write!(f, "{}{}", format_number(*value), unit.suffix())?;
                     }
                 }
             }
@@ -446,7 +480,10 @@ mod tests {
                     inset 0 1px 0 rgba(255,255,255,0.06), 0 0 6px var(--warn-soft)";
         let v = parse(text);
         assert_eq!(v.colors().count(), 3);
-        assert_eq!(v.lengths().collect::<Vec<_>>(), [1.0, 6.0]);
+        assert_eq!(
+            v.lengths().collect::<Vec<_>>(),
+            [(1.0, Unit::Px), (6.0, Unit::Px)]
+        );
         assert_eq!(v.to_string(), text, "an untouched value prints as written");
     }
 
@@ -454,7 +491,7 @@ mod tests {
     fn rewriting_changes_only_what_moved() {
         let mut v = parse("0 1px 2px #000, 0 0 0 1px rgba(62,191,198,0.5)");
         v.map_colors(|c| if c[3] < 1.0 { [1.0, 0.0, 0.0, c[3]] } else { c });
-        v.map_lengths(|px| if px == 2.0 { 3.0 } else { px });
+        v.map_lengths(|px, _| if px == 2.0 { 3.0 } else { px });
         assert_eq!(
             v.to_string(),
             "0 1px 3px #000, 0 0 0 1px rgb(255 0 0 / 0.5)"
@@ -466,11 +503,22 @@ mod tests {
 
     #[test]
     fn identifiers_numbers_and_units_stay_text() {
-        let text = "var(--key-face) -3px .5em 160deg 55% cubic-bezier(.2,.8,.2,1) -webkit-box";
-        let v = parse(text);
-        assert_eq!(v.lengths().collect::<Vec<_>>(), [-3.0]);
+        let text =
+            "var(--key-face) -3px .5em 160deg 55% 220ms cubic-bezier(.2,.8,.2,1) -webkit-box";
+        let mut v = parse(text);
+        assert_eq!(
+            v.lengths().collect::<Vec<_>>(),
+            [(-3.0, Unit::Px), (0.5, Unit::Em)]
+        );
         assert_eq!(v.colors().count(), 0);
         assert_eq!(v.to_string(), text);
+        v.map_lengths(|value, unit| if unit == Unit::Em { 0.25 } else { value });
+        assert_eq!(
+            v.to_string(),
+            "var(--key-face) -3px 0.25em 160deg 55% 220ms cubic-bezier(.2,.8,.2,1) -webkit-box"
+        );
+        assert!(parse("var(--a) solid none").is_text());
+        assert!(!parse("1px solid var(--a)").is_text());
     }
 
     #[test]

@@ -1,0 +1,512 @@
+# What every Forge DS custom property becomes in a generated web theme.
+# Read by `crates/theme-css` (`gameui_theme_css::map`); the format and the
+# rules are in docs/design/forge-web.md, "Token map".
+#
+# A disposition is one of:
+#   { rust = "key" | ["key", ...] }  from the resolved Rust theme. The value's
+#       colours, in order, come from the colour keys ("-" keeps an achromatic
+#       one as the DS wrote it); its px/em lengths from the scalar keys, or
+#       stay as written when no scalar key is given. `hue.<family>` is a
+#       family's seed hue, `font.sans` / `font.mono` the preset's font.
+#   { family = "<surface|ink|accent|danger|warning|success|info>" }  the DS
+#       value with every chromatic colour moved by that family's seed.
+#   { length = "<density|text|radius|none>" }  a px length or shorthand,
+#       scaled with Rust's rounding.
+#   "preserve"  the DS value as written, in every theme.
+#   "derived"   live CSS over other tokens, kept in its hand-written sheet.
+#   "static"    a theme-independent value kept in its hand-written sheet.
+# `overlay = ...` gives the disposition under Overlay when it differs.
+#
+# Overlay's own values come from tokens.css's [data-theme="overlay"] block and
+# tokens/overlay.css; a token Overlay doesn't restate keeps Forge's value.
+# Achromatic literals in tokens.css (black shades, white sheens) are
+# "preserve": no seed moves them. The same in a hand-written sheet is
+# "static".
+
+[tokens]
+
+# --- accent (tokens.css). Overlay derives most of these from --accent in
+# tokens/overlay.css, so a title can set --accent at runtime.
+"--accent" = { rust = "accent" }
+"--accent-tick" = { rust = "accent_tick", overlay = "derived" }
+"--accent-match" = { rust = "accent_match", overlay = "derived" }
+"--accent-grip" = { rust = "accent_grip", overlay = "derived" }
+"--accent-dirty" = { rust = "accent_dirty", overlay = "derived" }
+"--accent-glyph" = { rust = "accent_glyph", overlay = "derived" }
+"--accent-ring" = { rust = "accent_ring", overlay = "derived" }
+"--accent-wash" = { family = "accent", overlay = "derived" }
+"--accent-glow" = { rust = "accent_glow", overlay = "derived" }
+"--accent-key-top" = { rust = "accent_face_top", overlay = "derived" }
+"--accent-key-bottom" = { rust = "accent_face_bottom", overlay = "derived" }
+"--accent-key-hover-top" = { rust = "accent_face_top_hover", overlay = "derived" }
+"--accent-key-hover-bottom" = { rust = "accent_face_bottom_hover", overlay = "derived" }
+"--accent-key-pressed-top" = { rust = "accent_face_top_pressed", overlay = "derived" }
+"--accent-key-pressed-bottom" = { rust = "accent_face_bottom_pressed", overlay = "derived" }
+"--accent-latch-top" = { rust = "latch_face_top" }
+"--accent-latch-bottom" = { rust = "latch_face_bottom" }
+"--accent-latch-shade" = { rust = "latch_shade" }
+"--accent-latch-hi" = { rust = "latch_highlight", overlay = "derived" }
+"--accent-toggle-top" = { family = "accent", overlay = "derived" }
+"--accent-toggle-bottom" = { family = "accent", overlay = "derived" }
+"--accent-switch" = { family = "accent", overlay = "derived" }
+"--accent-fill-top" = { family = "accent", overlay = "derived" }
+"--accent-fill-bottom" = { family = "accent", overlay = "derived" }
+"--accent-fill-live-top" = { family = "accent", overlay = "derived" }
+"--accent-fill-live-bottom" = { family = "accent", overlay = "derived" }
+"--accent-progress-top" = { family = "accent", overlay = "derived" }
+"--accent-progress-bottom" = { family = "accent", overlay = "derived" }
+"--accent-sweep" = { family = "accent", overlay = "derived" }
+"--accent-chip-top" = { rust = "accent_held_top", overlay = "derived" }
+"--accent-chip-bottom" = { rust = "accent_held_bottom", overlay = "derived" }
+"--accent-chip-ink" = { rust = "on_accent_held", overlay = "derived" }
+"--live-top" = { family = "accent", overlay = "derived" }
+"--live-bottom" = { family = "accent", overlay = "derived" }
+"--live-ink" = { family = "accent", overlay = "derived" }
+"--ink-on-accent" = { family = "accent", overlay = "preserve", note = "Overlay's is a near-black with no family" }
+"--ink-on-accent-key" = { rust = "on_accent" }
+"--ink-on-accent-2" = { rust = "ink.on_selection_second" }
+"--ink-on-latch" = { rust = "on_latch", overlay = "derived" }
+
+# --- danger
+"--danger-text" = { rust = "danger_text" }
+"--danger-hint" = { rust = "danger_hint" }
+"--danger-ring-edge" = { family = "danger" }
+"--danger-ring" = { family = "danger" }
+"--danger-rule" = { family = "danger" }
+"--danger-key-top" = { rust = "danger_face_top" }
+"--danger-key-bottom" = { rust = "danger_face_bottom" }
+"--danger-key-hover-top" = { rust = "danger_face_top_hover" }
+"--danger-key-hover-bottom" = { rust = "danger_face_bottom_hover" }
+"--danger-key-pressed-top" = { rust = "danger_face_top_pressed" }
+"--danger-key-pressed-bottom" = { rust = "danger_face_bottom_pressed" }
+"--danger-key-ink" = { rust = "on_danger" }
+"--danger-chip-top" = { family = "danger" }
+"--danger-chip-bottom" = { family = "danger" }
+"--danger-chip-ink" = { family = "danger" }
+"--danger-soft" = { family = "danger" }
+"--danger-soft-ink" = { family = "danger" }
+"--danger-bubble-top" = { family = "danger" }
+"--danger-bubble-bottom" = { family = "danger" }
+"--danger-bubble-ink" = { family = "ink", note = "too faint a tint to be danger; Rust's classification makes it ink" }
+"--danger-banner-bg" = { family = "danger" }
+"--danger-banner-ink" = { family = "danger" }
+
+# --- warning
+"--warn-meta" = { rust = "warn_meta" }
+"--warn-rule" = { rust = "warn_rule" }
+"--warn-soft" = { rust = "warn_soft" }
+"--warn-soft-ink" = { rust = "warn_soft_ink" }
+"--warn-chip-top" = { family = "warning" }
+"--warn-chip-bottom" = { family = "warning" }
+"--warn-chip-ink" = { family = "warning" }
+"--warn-banner-bg" = { family = "warning" }
+"--warn-banner-ink" = { rust = "warn_banner_ink" }
+"--log-warn-row" = { family = "warning" }
+"--log-error-row" = { family = "danger" }
+
+# --- success
+"--ok" = { rust = "status_ok" }
+"--ok-glow" = { family = "success" }
+"--ok-chip-top" = { family = "success" }
+"--ok-chip-bottom" = { family = "success" }
+"--ok-chip-ink" = { family = "success" }
+
+# --- axis tints
+"--axis-x" = { rust = "axis_x" }
+"--axis-y" = { rust = "axis_y" }
+"--axis-z" = { rust = "axis_z" }
+
+# --- ink ladder
+"--ink-white" = { rust = "ink.white" }
+"--ink-max" = { rust = "ink.max" }
+"--ink-value" = { rust = "ink.value" }
+"--ink-emph" = { rust = "ink.emph" }
+"--ink-menu" = { rust = "ink.menu" }
+"--ink-title" = { rust = "ink.title" }
+"--ink-row" = { rust = "ink.row" }
+"--ink-cell" = { rust = "ink.cell" }
+"--ink-2" = { rust = "ink.second" }
+"--ink-icon" = { rust = "ink.icon" }
+"--ink-chip" = { rust = "ink.chip" }
+"--ink-glyph" = { rust = "ink.glyph" }
+"--ink-tab" = { rust = "ink.tab" }
+"--ink-tip-hint" = { rust = "ink.tip_hint" }
+"--ink-body-2" = { rust = "ink.body2" }
+"--ink-muted" = { rust = "ink.muted" }
+"--ink-shortcut" = { rust = "ink.shortcut" }
+"--ink-label" = { rust = "ink.label" }
+"--ink-caption" = { rust = "ink.caption" }
+"--ink-dim" = { rust = "ink.dim" }
+"--ink-disabled" = { rust = "ink.disabled" }
+"--ink-disabled-glyph" = { rust = "ink.disabled_glyph" }
+"--ink-disabled-key" = { rust = "ink.disabled_key" }
+"--ink-empty" = { rust = "ink.empty" }
+"--ink-brand" = { rust = "ink.brand" }
+"--ink-primary" = { rust = "ink.primary" }
+
+# --- surfaces, rows, wells, edges
+"--surface-page" = { family = "surface", overlay = "preserve", note = "Overlay's page is transparent: the game is the ground" }
+"--surface-app" = { rust = "background", overlay = "preserve", note = "Overlay's Rust background is a clear colour for tests; the DS app surface is transparent" }
+"--surface-dropdown" = { family = "surface" }
+"--surface-tooltip" = { family = "surface" }
+"--surface-card" = { family = "surface", overlay = "derived" }
+"--row-zebra" = { rust = "row_zebra" }
+"--row-hover" = { rust = "row_hover" }
+"--row-select-inactive" = { rust = "row_held" }
+"--plinth" = { rust = "plinth" }
+"--key-border" = { rust = "button_border" }
+"--key-border-pressed" = "preserve"
+"--well" = { rust = "input_background" }
+"--well-focus" = "preserve"
+"--well-deep" = { rust = "well_deep" }
+"--well-border" = { rust = "input_border" }
+"--edge-dark" = "preserve"
+"--edge-hard" = { rust = "edge_hard" }
+"--edge-sheet" = "preserve"
+"--edge-light" = "preserve"
+"--edge-light-2" = "preserve"
+
+# --- node graph: port and category hues encode data types, not families
+"--port-float" = "preserve"
+"--port-int" = "preserve"
+"--port-bool" = "preserve"
+"--port-vector" = "preserve"
+"--port-color" = "preserve"
+"--port-texture" = "preserve"
+"--port-shader" = "preserve"
+"--port-string" = "preserve"
+"--port-object" = "preserve"
+"--port-exec" = "preserve"
+"--port-any" = "preserve"
+"--port-hollow" = "preserve"
+"--node-input" = "preserve"
+"--node-texture" = "preserve"
+"--node-color" = "preserve"
+"--node-math" = "preserve"
+"--node-vector" = "preserve"
+"--node-shader" = "preserve"
+"--node-output" = "preserve"
+"--node-event" = "preserve"
+"--node-flow" = "preserve"
+"--graph-bg" = { family = "surface", overlay = "derived" }
+"--graph-grid-minor" = "preserve"
+"--graph-grid-major" = "preserve"
+"--wire-shadow" = "preserve"
+"--socket-fill" = "preserve"
+"--socket-fill-hover" = "preserve"
+"--socket-border" = "preserve"
+"--rule" = "preserve"
+
+# --- code: syntax inks are categories, not families
+"--syn-comment" = "preserve"
+"--syn-string" = "preserve"
+"--syn-literal" = "preserve"
+"--syn-keyword" = "preserve"
+"--syn-function" = "preserve"
+"--syn-type" = "preserve"
+"--syn-symbol" = "preserve"
+"--syn-operator" = "preserve"
+"--syn-variable" = "preserve"
+"--code-bg" = { family = "surface" }
+"--code-number" = { family = "ink" }
+"--code-number-current" = { family = "ink" }
+"--code-line-current" = "preserve"
+"--code-caret" = { family = "accent" }
+"--code-selection" = { family = "accent" }
+"--code-added-row" = { family = "success" }
+"--code-removed-row" = { family = "danger" }
+
+# --- profiler: zone hues are categories
+"--prof-zone-0" = "preserve"
+"--prof-zone-1" = "preserve"
+"--prof-zone-2" = "preserve"
+"--prof-zone-3" = "preserve"
+"--prof-zone-4" = "preserve"
+"--prof-zone-5" = "preserve"
+"--prof-zone-6" = "preserve"
+"--prof-zone-7" = "preserve"
+"--prof-zone-ink" = { family = "ink" }
+"--prof-zone-ink-dim" = { family = "ink" }
+"--prof-zone-merged" = { family = "surface" }
+"--prof-zone-wait" = { family = "surface" }
+"--prof-well" = { family = "surface" }
+"--prof-lane" = { family = "surface" }
+"--prof-lane-alt" = { family = "surface" }
+"--prof-lane-header" = { family = "surface" }
+"--prof-ruler" = { family = "surface" }
+"--prof-frame-line" = "preserve"
+"--prof-grid" = "preserve"
+"--prof-frame-ok" = { family = "success" }
+"--prof-frame-warn" = { family = "warning" }
+"--prof-frame-bad" = { family = "danger" }
+
+# --- depth: shadows and inset lines
+"--hi-bar" = "preserve"
+"--hi-card" = "preserve"
+"--key-inset" = { rust = "edge_highlight" }
+"--key-inset-hover" = { rust = "edge_highlight_hover" }
+"--key-inset-pressed" = { rust = ["edge_highlight_pressed", "-"] }
+"--key-inset-latched" = { rust = ["latch_shade", "latch_highlight"], overlay = "derived" }
+"--accent-key-inset" = { rust = "accent_edge_highlight" }
+"--accent-key-inset-pressed" = "preserve"
+"--danger-key-inset" = { rust = "danger_edge_highlight" }
+"--danger-key-inset-pressed" = "preserve"
+"--sunken-key-inset" = "preserve"
+"--cast-down" = "preserve"
+"--cast-up" = "preserve"
+"--socket-inset" = "preserve"
+"--socket-rim" = "preserve"
+"--socket-rim-hover" = "preserve"
+"--well-inset" = { rust = ["inner_shadow", "edge_shadow"] }
+"--well-inset-row" = { rust = "inner_shadow" }
+"--well-inset-tall" = { rust = ["inner_shadow", "edge_shadow"] }
+"--well-focus-ring" = { rust = ["inner_shadow", "accent_ring"], overlay = "derived" }
+"--well-invalid-ring" = { family = "danger" }
+"--row-hover-inset" = "preserve"
+"--row-select-inset" = "preserve"
+"--tab-active-inset" = { rust = "nav_active_highlight" }
+"--shadow-sheet" = "preserve"
+"--shadow-popover" = "preserve"
+"--shadow-dropdown" = "preserve"
+"--shadow-tooltip" = "preserve"
+"--shadow-ghost" = "preserve"
+"--shadow-inspector" = "preserve"
+"--chip-inset-neutral" = "preserve"
+"--chip-inset" = "preserve"
+"--rule-hi" = "preserve"
+"--rule-hi-v" = "preserve"
+"--carve" = "preserve"
+"--carve-deep" = "preserve"
+"--carve-on-light" = "preserve"
+
+# --- geometry (tokens.css :root; Overlay restates most in tokens/overlay.css)
+"--travel" = { rust = "travel" }
+"--h-menubar" = { rust = "menu_bar_height" }
+"--h-statusbar" = { rust = "status_bar_height" }
+"--h-dock-header" = { rust = "dock_tab_height" }
+"--h-menu-row" = { rust = "menu_row_height" }
+"--h-list-row" = { rust = "list_row_height" }
+"--h-panel-row" = { length = "density" }
+"--h-drag-row" = { length = "density" }
+"--h-doc-tab" = { rust = "doc_tab_height" }
+"--h-chip" = { rust = "chip_height" }
+"--h-field" = { length = "density" }
+"--tab-gap" = { length = "density" }
+"--tab-pad-x" = { rust = "tab_pad_x" }
+"--tab-strip-pad" = { length = "density" }
+"--key" = { length = "density" }
+"--key-header" = { rust = "key_header_size" }
+"--key-status" = { rust = "key_status_size" }
+"--scrollbar" = { rust = "scrollbar_width" }
+"--hit-min" = { length = "density" }
+"--switch-w" = { rust = "switch_width" }
+"--switch-h" = { rust = "switch_height" }
+"--slider-track" = { rust = "slider_track" }
+"--splitter" = { rust = "dock_splitter_width" }
+"--gap-bar" = { length = "none" }
+"--gap-keys" = { rust = "key_gap" }
+"--gap-chips" = { rust = "chip_gap" }
+"--gap-fields" = { rust = "field_gap" }
+"--gap-section" = { rust = "section_gap" }
+"--gap-grid" = { rust = "grid_gap" }
+"--pad-panel" = { rust = "panel_padding" }
+"--pad-sheet" = { rust = "sheet_padding" }
+"--sheet-min" = { rust = "menu_item_min_width" }
+"--inspector-w" = { rust = "inspector_width" }
+"--inspector-label" = { rust = "inspector_label_width" }
+"--focus-offset" = { length = "none" }
+"--focus-offset-tight" = { length = "none" }
+"--radius" = { rust = "border_radius" }
+"--radius-panel" = { rust = "panel_radius" }
+"--radius-pill" = { rust = "pill_radius" }
+"--radius-search" = { length = "none", note = "999px: always a full pill" }
+
+# --- hues: components write oklch(L C var(--hue-*)) inline, so a preset's
+# seed hue has to reach them.
+"--hue-accent" = { rust = "hue.accent" }
+"--hue-danger" = { rust = "hue.danger" }
+"--hue-warn" = { rust = "hue.warning" }
+"--hue-warn-ink" = { rust = "hue.warning" }
+"--hue-ok" = { rust = "hue.success" }
+"--hue-z" = { rust = "hue.info", note = "the Z axis tint; Rust's classification puts it in info" }
+
+# --- type
+"--text-caption" = { rust = "text_size.caption" }
+"--text-meta" = { rust = "text_size.meta" }
+"--text-dense" = { rust = "text_size.dense" }
+"--text-row" = { rust = "text_size.row" }
+"--text-menu" = { rust = "text_size.menu" }
+"--text-body" = { rust = "font_size" }
+"--text-key-glyph" = { length = "text" }
+"--track-caption" = { rust = "tracking.caption" }
+"--track-section" = { rust = "tracking.section" }
+"--track-brand" = { rust = "tracking.brand" }
+"--track-badge" = { rust = "tracking.badge" }
+"--track-prop" = { rust = "tracking.prop" }
+"--weight-regular" = "preserve"
+"--weight-medium" = "preserve"
+"--weight-semibold" = "preserve"
+"--font-sans" = { rust = "font.sans" }
+"--font-mono" = { rust = "font.mono" }
+
+# --- stacking
+"--z-overlay" = "preserve"
+"--z-sticky" = "preserve"
+"--z-window" = "preserve"
+"--z-sheet" = "preserve"
+"--z-tooltip" = "preserve"
+"--z-drag" = "preserve"
+
+# --- tokens/colors.css: host surfaces and the key face
+"--surface-app-gradient" = { family = "surface", overlay = "static" }
+"--surface-menubar" = { family = "surface", overlay = "derived" }
+"--surface-toolbar" = { family = "surface", overlay = "derived" }
+"--surface-toolbar-v" = { family = "surface", overlay = "derived" }
+"--surface-sheet" = { family = "surface", overlay = "derived" }
+"--surface-dock" = { family = "surface", overlay = "derived" }
+"--surface-dock-opaque" = { family = "surface", overlay = "static" }
+"--surface-dock-header" = "static"
+"--surface-dock-header-opaque" = { family = "surface", overlay = "static" }
+"--surface-status" = { family = "surface", overlay = "derived" }
+"--surface-status-opaque" = { family = "surface", overlay = "static" }
+"--surface-dialog" = { family = "surface", overlay = "derived" }
+"--surface-toast" = { family = "surface", overlay = "derived" }
+"--surface-viewport" = { kind = "static", note = "a stand-in for the scene behind the UI, not a surface" }
+"--key-face" = { rust = ["face_top", "face_bottom"] }
+"--key-face-hover" = { rust = ["face_top_hover", "face_bottom_hover"] }
+"--key-face-pressed" = { rust = ["face_top_pressed", "face_bottom_pressed"] }
+
+# --- tokens/geometry.css
+"--stepper" = "static"
+"--h-filter-chip" = "static"
+"--pad-well" = { rust = ["well_pad_y", "well_pad_x"] }
+"--pad-key" = { rust = ["key_pad_y", "key_pad_x"] }
+"--focus-offset-inset" = "static"
+
+# --- tokens/depth.css
+"--focus-ring" = "derived"
+"--blur-sheet" = "static"
+"--blur-tooltip" = "static"
+
+# --- tokens/motion.css
+"--motion-spin" = "static"
+"--motion-shimmer" = "static"
+"--motion-pulse" = "static"
+"--indeterminate-tick" = "static"
+"--scroll-settle" = "static"
+"--ease-scroll" = "static"
+
+# --- tokens/icons.css
+"--icon-key" = "static"
+"--icon-key-sm" = "static"
+"--icon-row" = "static"
+"--icon-empty" = "static"
+
+# --- tokens/shell.css: OS window chrome
+"--h-os-titlebar" = { length = "density" }
+"--os-focus-line" = "static"
+"--os-focus-line-on" = "derived"
+"--os-focus-line-off" = { family = "surface" }
+"--os-focus-glow" = "derived"
+"--os-titlebar-on" = { family = "surface" }
+"--os-titlebar-off" = { family = "surface" }
+"--os-titlebar-hi-on" = "static"
+"--os-titlebar-hi-off" = "static"
+"--os-titlebar-edge" = { family = "surface" }
+"--os-app-icon" = { kind = "static", note = "the app's own art, at its own size" }
+"--os-caption-key-w" = { length = "density" }
+"--os-caption-key-h" = { length = "density" }
+"--os-close-key-w" = { length = "density" }
+"--os-caption-gap" = { length = "density" }
+"--split-seam" = "static"
+"--split-seam-hi" = "static"
+"--shadow-os-window-on" = "static"
+"--shadow-os-window-off" = "static"
+"--h-taskbar" = { length = "density" }
+"--w-taskbar-button" = { length = "density" }
+"--h-taskbar-button" = { length = "density" }
+"--h-taskbar-tall" = { length = "density" }
+"--w-taskbar-icon" = { length = "density" }
+"--h-taskbar-icon-key" = { length = "density" }
+"--os-app-icon-lg" = { kind = "static", note = "the app's own art, at its own size" }
+"--w-tray-key" = { length = "density" }
+"--w-tray-pop" = { length = "density" }
+"--tray-well" = "static"
+"--tray-well-inset" = "static"
+"--w-notify" = { length = "density" }
+"--h-notify" = { length = "density" }
+"--pad-notify" = { length = "density" }
+"--notify-status-w" = "static"
+"--notify-icon" = { length = "density" }
+"--notify-peek" = { length = "density" }
+"--notify-stack-shrink" = "static"
+"--notify-max-visible" = "static"
+"--notify-info" = { family = "info" }
+"--w-notify-center" = { length = "density" }
+"--attention-dot" = "static"
+"--attention-glow" = "derived"
+"--motion-attention" = "static"
+"--snap-edge" = "static"
+"--snap-preview-fill" = "derived"
+"--snap-preview-edge" = "derived"
+"--os-zoom" = "static"
+"--os-zoom-steps" = "static"
+"--os-zoom-outline" = "derived"
+"--z-os-desktop" = "static"
+"--z-os-window" = "static"
+"--z-os-taskbar" = "static"
+"--z-os-popup" = "static"
+"--z-os-notify" = "static"
+"--z-os-osd" = "static"
+"--z-os-modal" = "static"
+"--z-os-lock" = "static"
+
+# --- tokens/cursors.css: SVG data URIs, the same in every theme
+"--cursor-default" = "static"
+"--cursor-pointer" = "static"
+"--cursor-grab" = "static"
+"--cursor-grabbing" = "static"
+"--cursor-move" = "static"
+"--cursor-copy" = "static"
+"--cursor-busy" = "static"
+"--cursor-not-allowed" = "static"
+"--cursor-text" = "static"
+"--cursor-crosshair" = "static"
+"--cursor-eyedropper" = "static"
+"--cursor-zoom-in" = "static"
+"--cursor-zoom-out" = "static"
+"--cursor-ew-resize" = "static"
+"--cursor-ns-resize" = "static"
+"--cursor-nwse-resize" = "static"
+"--cursor-nesw-resize" = "static"
+"--cursor-col-resize" = "static"
+"--cursor-row-resize" = "static"
+"--cursor-build" = "static"
+"--cursor-repair" = "static"
+"--cursor-harvest" = "static"
+"--cursor-chop" = "static"
+"--cursor-mine" = "static"
+"--cursor-move-to" = "static"
+"--cursor-rally" = "static"
+"--cursor-attack" = "static"
+"--cursor-guard" = "static"
+"--cursor-assign" = "static"
+"--cursor-talk" = "static"
+"--cursor-zone" = "static"
+"--cursor-pickup" = "static"
+"--cursor-place" = "static"
+"--cursor-target" = "static"
+"--cursor-demolish" = "static"
+"--cursor-none" = "static"
+
+# --- declared only by Overlay (tokens/overlay.css)
+"--glass-a" = { kind = "static", note = "the per-title glass lever; an app sets it at runtime" }
+"--surface-glass" = "derived"
+"--surface-glass-2" = "derived"
+"--shadow-panel" = "static"
+"--kbd-face" = { rust = ["kbd_face_top", "kbd_face_bottom"] }
+"--kbd-ink" = { rust = "kbd_ink" }
+"--kbd-shadow" = "static"
+"--text-title" = { rust = "font_size_title" }
+"--text-display" = "static"
+"--lift" = "static"
