@@ -4,6 +4,7 @@
 //! the rect it covers, so painting is one pass that skips what the clip
 //! hides, and selectable text gets its keys in the order it reads.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use cosmic_text::{Style, Weight};
@@ -389,6 +390,8 @@ impl Lay<'_> {
         set: &Set,
         align: TextAlign,
     ) -> f32 {
+        let inline = self.resolved(inline);
+        let inline = inline.as_ref();
         let block = self.text_block(inline, set, width).with_align(align);
         let block = TextBlock { x, y, ..block };
         let decorations = self.decorate(&block, inline);
@@ -424,6 +427,77 @@ impl Lay<'_> {
             });
         }
         h
+    }
+
+    /// `inline` with its handles as the style's [`HandleResolver`] shows
+    /// them: their text replaced, their inks and links added, and its styles
+    /// and links moved to match. As it is with no resolver.
+    ///
+    /// [`HandleResolver`]: super::HandleResolver
+    fn resolved<'i>(&self, inline: &'i Inline) -> Cow<'i, Inline> {
+        let Some(resolver) = &self.style.handles else {
+            return Cow::Borrowed(inline);
+        };
+        if inline.handles.is_empty() {
+            return Cow::Borrowed(inline);
+        }
+        let mut text = String::with_capacity(inline.text.len());
+        // Each handle's range in the source text and in the new.
+        let mut moved: Vec<(Range<usize>, Range<usize>)> = Vec::new();
+        let mut handles = Vec::new();
+        let mut links = Vec::new();
+        let mut last = 0;
+        for (range, _) in &inline.handles {
+            text.push_str(&inline.text[last..range.start]);
+            let written = &inline.text[range.clone()];
+            let view = resolver.view(&written[1..]);
+            let start = text.len();
+            text.push_str(view.text.as_deref().unwrap_or(written));
+            let end = text.len();
+            moved.push((range.clone(), start..end));
+            handles.push((start..end, view.ink));
+            if let Some(url) = view.link {
+                links.push((start..end, url));
+            }
+            last = range.end;
+        }
+        text.push_str(&inline.text[last..]);
+        // Where a source offset lands in the new text; one inside a handle
+        // lands at its end.
+        let place = |at: usize| {
+            let mut to = at;
+            for (from, into) in &moved {
+                if at <= from.start {
+                    break;
+                }
+                if at < from.end {
+                    return into.end;
+                }
+                to = at - from.end + into.end;
+            }
+            to
+        };
+        let span = |range: &Range<usize>| place(range.start)..place(range.end);
+        let runs = inline
+            .runs
+            .iter()
+            .map(|(range, bits)| (span(range), *bits))
+            .filter(|(range, _)| range.start < range.end)
+            .collect();
+        links.extend(
+            inline
+                .links
+                .iter()
+                .map(|(range, url)| (span(range), url.clone()))
+                .filter(|(range, _)| range.start < range.end),
+        );
+        links.sort_by_key(|(range, _)| range.start);
+        Cow::Owned(Inline {
+            text,
+            runs,
+            links,
+            handles,
+        })
     }
 
     /// `inline` set in `set`, wrapped at `width`, at the origin, with its
@@ -471,6 +545,15 @@ impl Lay<'_> {
                 });
             }
         }
+        // Handles sit in plain text, so their inks overlap no other.
+        for (range, ink) in &inline.handles {
+            colours.push(TextStyleRange {
+                range: range.clone(),
+                color: Some(ink.unwrap_or(style.handle_ink)),
+                underline: Underline::None,
+            });
+        }
+        colours.sort_by_key(|range| range.range.start);
         let mut block = TextBlock::new(inline.text.clone(), 0.0, 0.0)
             .with_size(set.size)
             .with_line_height(set.line_height)
@@ -685,7 +768,8 @@ impl Lay<'_> {
             std::iter::once((&head, &head_set)).chain(rows.iter().map(|row| (row, set)))
         {
             for (column, inline) in row.iter().enumerate() {
-                let block = self.text_block(inline, row_set, 1.0);
+                let inline = self.resolved(inline);
+                let block = self.text_block(&inline, row_set, 1.0);
                 let line = self
                     .size(
                         &block

@@ -72,7 +72,10 @@ mod text_select;
 mod text_units;
 
 #[cfg(feature = "markdown")]
-pub use markdown::{Markdown, MarkdownLayout, MarkdownMetrics, MarkdownStyle, ScrollTable};
+pub use markdown::{
+    HandleResolver, HandleView, Markdown, MarkdownLayout, MarkdownMetrics, MarkdownStyle,
+    ScrollTable,
+};
 pub use shaping::{LayoutStats, PreparedLayout, PreparedText, SharedFontSystem};
 #[cfg(feature = "syntax-lua")]
 pub use syntax::SyntaxConfigurationError;

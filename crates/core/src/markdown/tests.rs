@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::layout::column_widths;
 use super::outline::{Outline, count_words, lines};
 use super::parse::{Block, Inline, flags, parse};
-use super::{Markdown, MarkdownStyle};
+use super::{HandleResolver, HandleView, Markdown, MarkdownStyle};
 use crate::layout::Rect;
 use crate::widgets::DrawList;
 use crate::{StyleResolver, TextAlign, TextKey, Theme, Weight};
@@ -409,4 +409,129 @@ fn an_estimate_is_near_the_measured_height_and_rarely_under_it() {
             );
         }
     }
+}
+
+/// The handles `inline` holds, as the text they cover.
+fn handles(inline: &Inline) -> Vec<&str> {
+    inline
+        .handles
+        .iter()
+        .map(|(range, _)| covered(inline, range))
+        .collect()
+}
+
+#[test]
+fn handles_are_found_in_plain_text_and_nowhere_else() {
+    let inline = paragraph(
+        "@lynx asked @Brisk-Falcon, not bart@example.com, `@code`, [@link](https://x.example), \
+         ~~@gone~~ or a lone @, and **@org/core-team**.",
+    );
+    assert_eq!(
+        handles(&inline),
+        ["@lynx", "@Brisk-Falcon", "@org/core-team"]
+    );
+    // A trailing hyphen is the sentence's, not the name's.
+    assert_eq!(handles(&paragraph("ask @lynx- now")), ["@lynx"]);
+    let blocks = parse("# For @lynx\n\n| who |\n|---|\n| @bart |");
+    let [Block::Heading { text, .. }, Block::Table(table)] = blocks.as_slice() else {
+        panic!("a heading and a table: {blocks:?}");
+    };
+    assert_eq!(handles(text), ["@lynx"]);
+    assert_eq!(handles(&table.rows[0][0]), ["@bart"]);
+}
+
+#[test]
+fn a_handle_is_drawn_in_the_handle_ink_and_links_nowhere_by_itself() {
+    let doc = Markdown::parse("thanks @lynx");
+    let mut list = list();
+    let look = style();
+    let layout = doc.layout(&mut list, &look, 600.0);
+    layout.paint(&mut list, 0.0, 0.0, &[], None);
+    let [block] = list.texts.as_slice() else {
+        panic!("one block");
+    };
+    assert_eq!(block.content, "thanks @lynx");
+    let colours: Vec<_> = block
+        .style_ranges
+        .iter()
+        .map(|range| (&block.content[range.range.clone()], range.color))
+        .collect();
+    assert_eq!(colours, vec![("@lynx", Some(look.handle_ink))]);
+    let line = look.size * look.line_height / 2.0;
+    assert!((0..80).all(|step| layout.link_at(step as f32 * 3.0, line, &[]).is_none()));
+}
+
+/// A resolver that knows `@lynx`: shown as "Lynx (agent)", in red, linked.
+fn knows_lynx() -> HandleResolver {
+    HandleResolver::new(|name| {
+        if name == "lynx" {
+            HandleView {
+                text: Some("Lynx (agent)".into()),
+                ink: Some([1.0, 0.0, 0.0, 1.0]),
+                link: Some("agent://lynx".into()),
+            }
+        } else {
+            HandleView::default()
+        }
+    })
+}
+
+#[test]
+fn a_resolver_decides_what_a_handle_shows_its_ink_and_its_link() {
+    let doc = Markdown::parse("hi @lynx and @bob, **bold** [docs](https://docs.example)");
+    let mut list = list();
+    let mut look = style();
+    look.handles = Some(knows_lynx());
+    let layout = doc.layout(&mut list, &look, 900.0);
+    layout.paint(&mut list, 0.0, 0.0, &[], None);
+    let [block] = list.texts.as_slice() else {
+        panic!("one block");
+    };
+    assert_eq!(block.content, "hi Lynx (agent) and @bob, bold docs");
+    let colours: Vec<_> = block
+        .style_ranges
+        .iter()
+        .map(|range| (&block.content[range.range.clone()], range.color))
+        .collect();
+    assert_eq!(
+        colours,
+        vec![
+            ("Lynx (agent)", Some([1.0, 0.0, 0.0, 1.0])),
+            ("@bob", Some(look.handle_ink)),
+            ("docs", Some(look.link_ink)),
+        ],
+        "the styles after a replaced handle move with their text"
+    );
+    let faces: Vec<_> = block
+        .face_ranges
+        .iter()
+        .map(|face| &block.content[face.range.clone()])
+        .collect();
+    assert_eq!(faces, ["bold"]);
+    let line = look.size * look.line_height / 2.0;
+    let links: Vec<&str> = (0..300)
+        .filter_map(|step| layout.link_at(step as f32 * 3.0, line, &[]))
+        .collect();
+    assert!(links.contains(&"agent://lynx"));
+    assert!(links.contains(&"https://docs.example"));
+    assert_eq!(
+        links.first(),
+        Some(&"agent://lynx"),
+        "the handle comes first"
+    );
+}
+
+#[test]
+fn the_same_resolver_keeps_the_layout_and_another_lays_out_again() {
+    let doc = Markdown::parse("hi @lynx");
+    let mut list = list();
+    let mut look = style();
+    look.handles = Some(knows_lynx());
+    let first = doc.layout(&mut list, &look, 400.0);
+    assert!(Arc::ptr_eq(
+        &first,
+        &doc.layout(&mut list, &look.clone(), 400.0)
+    ));
+    look.handles = Some(knows_lynx());
+    assert!(!Arc::ptr_eq(&first, &doc.layout(&mut list, &look, 400.0)));
 }

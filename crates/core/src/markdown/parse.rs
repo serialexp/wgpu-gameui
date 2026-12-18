@@ -15,13 +15,17 @@ pub(crate) mod flags {
     pub const LINK: u8 = 1 << 4;
 }
 
-/// Text with its inline styling: runs of [`flags`] over its bytes, and the
-/// links in it. Runs are sorted, don't overlap, and leave plain text out.
+/// Text with its inline styling: runs of [`flags`] over its bytes, the links
+/// in it, and its handles. Runs are sorted, don't overlap, and leave plain
+/// text out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Inline {
     pub text: String,
     pub runs: Vec<(Range<usize>, u8)>,
     pub links: Vec<(Range<usize>, String)>,
+    /// Each `@name` in plain text (`@` included), sorted, and its ink once a
+    /// [`HandleResolver`](super::HandleResolver) gave one.
+    pub handles: Vec<(Range<usize>, Option<[f32; 4]>)>,
 }
 
 impl Inline {
@@ -38,6 +42,22 @@ impl Inline {
             Some((run, last)) if *last == style && run.end == start => run.end = end,
             _ => self.runs.push((start..end, style)),
         }
+    }
+
+    /// Done collecting: trimmed, its handles found.
+    fn finished(self) -> Self {
+        let mut inline = self.trimmed();
+        inline.handles = handles(&inline.text)
+            .filter(|handle| {
+                let styled =
+                    |range: &Range<usize>| range.start < handle.end && handle.start < range.end;
+                !inline.runs.iter().any(|(range, bits)| {
+                    bits & (flags::CODE | flags::LINK | flags::STRIKE) != 0 && styled(range)
+                }) && !inline.links.iter().any(|(range, _)| styled(range))
+            })
+            .map(|handle| (handle, None))
+            .collect();
+        inline
     }
 
     /// Without the whitespace a soft break or the source left at its ends.
@@ -269,7 +289,7 @@ impl Parse {
                 if let Some((inline, _)) = self.inline.take()
                     && let Some(Frame::Table { row, .. }) = self.frames.last_mut()
                 {
-                    row.push(inline.trimmed());
+                    row.push(inline.finished());
                 }
             }
             TagEnd::TableHead => {
@@ -355,7 +375,7 @@ impl Parse {
         let Some((inline, kind)) = self.inline.take() else {
             return;
         };
-        let inline = inline.trimmed();
+        let inline = inline.finished();
         match kind {
             InlineKind::Paragraph if inline.text.is_empty() => {}
             InlineKind::Paragraph => self.push_block(Block::Paragraph(inline)),
@@ -413,6 +433,35 @@ impl Parse {
             }
         }
     }
+}
+
+/// The `@name`s in `text`: an `@` that doesn't follow a word (as in an
+/// address) or another handle's characters, then a letter or digit and any
+/// more letters, digits, `-` and `_`, and a team after a `/` (`@org/team`).
+/// A hyphen at the end is the sentence's.
+fn handles(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    let name_char = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    let name_end = move |from: usize| {
+        let rest = &text[from..];
+        if !rest.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+            return None;
+        }
+        let len = rest.find(|c: char| !name_char(c)).unwrap_or(rest.len());
+        Some(from + rest[..len].trim_end_matches('-').len())
+    };
+    text.match_indices('@').filter_map(move |(at, _)| {
+        let before = text[..at].chars().next_back();
+        if before.is_some_and(|c| name_char(c) || matches!(c, '.' | '@' | '/' | '+')) {
+            return None;
+        }
+        let mut end = name_end(at + 1)?;
+        if text[end..].starts_with('/')
+            && let Some(team) = name_end(end + 1)
+        {
+            end = team;
+        }
+        Some(at..end)
+    })
 }
 
 fn heading(level: HeadingLevel) -> u8 {

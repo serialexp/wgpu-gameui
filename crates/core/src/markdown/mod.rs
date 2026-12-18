@@ -13,6 +13,11 @@
 //! then draws at one width lays out once. The [`MarkdownLayout`] it returns
 //! has the height, paints itself, and answers which link is under a point.
 //!
+//! A handle, `@name` in plain text, is drawn in [`MarkdownStyle::handle_ink`].
+//! With a [`HandleResolver`] in the style, the caller decides per handle what
+//! it shows instead, its ink, and where it links ([`HandleView`]); a linked
+//! handle is found by [`MarkdownLayout::link_at`] like a link.
+//!
 //! A table's columns share the width: each gets at least its widest word and
 //! at most its longest line, and its cells wrap. When even the widest words
 //! don't fit, the table keeps them and scrolls sideways; the caller keeps
@@ -187,6 +192,11 @@ pub struct MarkdownStyle {
     pub code_ink: [f32; 4],
     /// Links, which are also underlined.
     pub link_ink: [f32; 4],
+    /// Handles (`@name`), unless [`handles`](Self::handles) gives one its own.
+    pub handle_ink: [f32; 4],
+    /// What each handle shows, its ink and its link; `None` draws handles as
+    /// written, in [`handle_ink`](Self::handle_ink).
+    pub handles: Option<HandleResolver>,
     /// Behind a code block, and behind a table.
     pub well: [f32; 4],
     /// The edge around a code block or table.
@@ -249,6 +259,8 @@ impl MarkdownStyle {
             muted_ink: style.ink(Ink::Muted),
             code_ink: style.ink(Ink::Value),
             link_ink: style.color(StyleKey::AccentGlyph),
+            handle_ink: style.color(StyleKey::AccentGlyph),
+            handles: None,
             well: [0.0, 0.0, 0.0, 0.3],
             edge: style.color(StyleKey::EdgeHard),
             rule: [1.0, 1.0, 1.0, 0.08],
@@ -288,5 +300,49 @@ impl MarkdownStyle {
             cell_pad: self.cell_pad,
             scrollbar_height: self.scrollbar_height,
         }
+    }
+}
+
+/// What a handle shows as, from a [`HandleResolver`]. Each `None` keeps the
+/// default: the handle as written, [`MarkdownStyle::handle_ink`], no link.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HandleView {
+    /// Shown in place of `@name`.
+    pub text: Option<String>,
+    /// Its colour, in place of [`MarkdownStyle::handle_ink`].
+    pub ink: Option<[f32; 4]>,
+    /// Where it leads, as [`MarkdownLayout::link_at`] answers.
+    pub link: Option<String>,
+}
+
+/// Decides what each handle in a document shows: called with the name (no
+/// `@`) when the document is laid out. Two resolvers are the same only when
+/// one is a clone of the other, so keep one while what it answers holds, and
+/// make a new one when that changes: a layout made with another is made
+/// again.
+#[derive(Clone)]
+pub struct HandleResolver(Arc<dyn Fn(&str) -> HandleView + Send + Sync>);
+
+impl HandleResolver {
+    /// A resolver that asks `resolve` about each handle by its name.
+    pub fn new(resolve: impl Fn(&str) -> HandleView + Send + Sync + 'static) -> Self {
+        Self(Arc::new(resolve))
+    }
+
+    /// What the handle `name` (without its `@`) shows.
+    pub fn view(&self, name: &str) -> HandleView {
+        (self.0)(name)
+    }
+}
+
+impl PartialEq for HandleResolver {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for HandleResolver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HandleResolver")
     }
 }
