@@ -22,7 +22,7 @@
 //   a child's keys changed, so an edit to one track costs that track, not the whole rig. A drop
 //   applies the edit and the new selection in one batch.
 
-import { batch, createEffect, createMemo, createSignal, For, Index, type JSX, mergeProps, on, onCleanup, onMount, Show } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, Index, type JSX, mergeProps, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { stopAtSurface } from "../foundation/surface.ts";
 import { type SxStyle, sx } from "../foundation/sx.ts";
 import { createVirtualWindow, OVERSCAN, uniformOffsets } from "../foundation/virtual.ts";
@@ -141,30 +141,86 @@ const sortedOf = (keys: TimelineKey[]): TimelineKey[] => {
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const sameRefs = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** A group's summary keys: built from its channels' key arrays the first time a reader asks. */
+interface SummarySrc {
+  srcs: (TimelineKey[] | undefined)[];
+  keys?: TimelineKey[];
+}
+/** Where a row's keys come from: its track's own array, or its group's summary. */
+type KeySrc = TimelineKey[] | SummarySrc;
+const NO_KEYS: TimelineKey[] = [];
+
+function summaryKeys(srcs: (TimelineKey[] | undefined)[]): TimelineKey[] {
+  const ts = new Set<number>();
+  for (const s of srcs) for (const k of s || NO_KEYS) ts.add(k.t);
+  const sorted = Float64Array.from(ts).sort();
+  const keys = new Array<TimelineKey>(sorted.length);
+  for (let j = 0; j < sorted.length; j++) keys[j] = { t: sorted[j] };
+  return keys;
+}
+const keysOf = (src: KeySrc): TimelineKey[] => (Array.isArray(src) ? sortedOf(src) : (src.keys ??= summaryKeys(src.srcs)));
+
 interface Row {
   tr: TimelineTrack;
   id: string;
   d: number;
-  keys: TimelineKey[];
+  /** Its keys sorted by frame; worked out on first read, so a rig's off-screen rows cost nothing. */
+  readonly keys: TimelineKey[];
+  src: KeySrc;
   kids: TimelineTrack[] | null;
   summary: boolean;
 }
 
+function makeRow(tr: TimelineTrack, d: number, src: KeySrc, kids: TimelineTrack[] | null, summary: boolean): Row {
+  return {
+    tr,
+    id: tr.id,
+    d,
+    src,
+    kids,
+    summary,
+    get keys() {
+      return keysOf(this.src);
+    },
+  };
+}
+
+/**
+ * One key's glyph by its interpolation, which is fixed for a key (read once): a square for hold,
+ * a circle for linear, a diamond otherwise. The shape is template; only the selection-dependent
+ * fill, border and glow are bindings.
+ */
 function KeyShape(props: { interp?: string; sel: boolean; dim?: boolean }): JSX.Element {
   const fill = () => (props.sel ? "var(--accent-tick)" : props.dim ? "var(--ink-caption)" : "var(--ink-cell)");
-  const base = (): SxStyle => ({
-    boxSizing: "border-box",
-    background: fill(),
-    border: `1px solid ${props.sel ? "var(--accent-latch-shade)" : "rgba(0,0,0,0.8)"}`,
-    boxShadow: props.sel ? "0 0 6px var(--accent-glow)" : "inset 0 1px 0 rgba(255,255,255,0.35)",
-  });
-  const shape = (): SxStyle =>
-    props.interp === "hold"
-      ? { width: "7px", height: "7px", borderRadius: "1px" }
-      : props.interp === "linear"
-        ? { width: "8px", height: "8px", borderRadius: "50%" }
-        : { width: "7px", height: "7px", transform: "rotate(45deg)", borderRadius: "1px" };
-  return <span style={sx(base(), shape())} />;
+  const edge = () => (props.sel ? "1px solid var(--accent-latch-shade)" : "1px solid rgba(0,0,0,0.8)");
+  const glow = () => (props.sel ? "0 0 6px var(--accent-glow)" : "inset 0 1px 0 rgba(255,255,255,0.35)");
+  const interp = untrack(() => props.interp);
+  if (interp === "hold")
+    return (
+      <span
+        style={{ "box-sizing": "border-box", width: "7px", height: "7px", "border-radius": "1px", background: fill(), border: edge(), "box-shadow": glow() }}
+      />
+    );
+  if (interp === "linear")
+    return (
+      <span
+        style={{ "box-sizing": "border-box", width: "8px", height: "8px", "border-radius": "50%", background: fill(), border: edge(), "box-shadow": glow() }}
+      />
+    );
+  return (
+    <span
+      style={{
+        "box-sizing": "border-box",
+        width: "7px",
+        height: "7px",
+        transform: "rotate(45deg)",
+        "border-radius": "1px",
+        background: fill(),
+        border: edge(),
+        "box-shadow": glow(),
+      }}
+    />
+  );
 }
 
 function MarkerInput(props: { text: string; onText: (t: string) => void; onCommit: () => void; onCancel: () => void }): JSX.Element {
@@ -250,9 +306,11 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
 
   // A row is reused (same object) while its track, its keys and its group's children are; a group's
   // summary keys are rebuilt only when one of its children's key arrays changed. An edit therefore
-  // touches the rows it edited, not every row of a rig.
+  // touches the rows it edited, not every row of a rig. Neither a summary nor the sorted check of a
+  // channel's keys is worked out until something reads the row's keys, which for a rig of 2 200
+  // tracks is the forty or so rows in view, not all 1.3 M keys at mount.
   const rowCache = new Map<string, Row>();
-  const summaryCache = new Map<string, { srcs: (TimelineKey[] | undefined)[]; keys: TimelineKey[] }>();
+  const summaryCache = new Map<string, SummarySrc>();
   const rows = createMemo(() => {
     const tracks = props.tracks;
     const c = collapsed();
@@ -264,35 +322,30 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
       if (d > hideBelow) return;
       hideBelow = Infinity;
       let kids: TimelineTrack[] | null = null;
-      let keys = tr.keys || [];
+      let src: KeySrc = tr.keys || NO_KEYS;
       if (tr.group) {
         kids = [];
         for (let j = i + 1; j < tracks.length && (tracks[j].depth || 0) > d; j++) if (!tracks[j].group) kids.push(tracks[j]);
         if (!tr.keys) {
           const srcs = kids.map((k) => k.keys);
           const hit = summaryCache.get(tr.id);
-          if (hit && sameRefs(hit.srcs, srcs)) keys = hit.keys;
+          if (hit && sameRefs(hit.srcs, srcs)) src = hit;
           else {
-            const ts = new Set<number>();
-            for (const s of srcs) for (const k of s || []) ts.add(k.t);
-            const sorted = Float64Array.from(ts).sort();
-            keys = new Array<TimelineKey>(sorted.length);
-            for (let j = 0; j < sorted.length; j++) keys[j] = { t: sorted[j] };
-            summaryCache.set(tr.id, { srcs, keys });
+            src = { srcs };
+            summaryCache.set(tr.id, src);
           }
         }
       }
-      const sk = sortedOf(keys);
       const summary = !!tr.group && !tr.keys;
       const prev = rowCache.get(tr.id);
       const same =
         !!prev &&
         prev.tr === tr &&
         prev.d === d &&
-        prev.keys === sk &&
+        prev.src === src &&
         prev.summary === summary &&
         (prev.kids === kids || (!!prev.kids && !!kids && sameRefs(prev.kids, kids)));
-      const row = same && prev ? prev : { tr, id: tr.id, d, keys: sk, kids, summary };
+      const row = same && prev ? prev : makeRow(tr, d, src, kids, summary);
       rowCache.set(tr.id, row);
       seen.add(tr.id);
       out.push(row);
@@ -932,54 +985,58 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
               };
               const s = createMemo(() => isSel(row(), k.t));
               const at = () => (s() && !row().summary && !locked().has(row().id) ? k.t + df() : k.t);
-              return (
-                <>
-                  <Show when={k.interp === "hold" && next()}>
+              // A rig view mounts thousands of keys, so each is lean: the constant style is part of
+              // the cloned template, each changing property is its own binding, and a key that
+              // isn't a hold gets no hold bar at all (a key's interp is fixed; an edit makes a new key).
+              const hold =
+                k.interp === "hold" ? (
+                  <Show when={next()}>
                     {(n) => (
                       <span
-                        style={sx({
+                        style={{
                           position: "absolute",
                           top: "50%",
-                          marginTop: "-1.5px",
+                          "margin-top": "-1.5px",
                           height: "3px",
+                          "border-radius": "1px",
                           left: `${Xc(at())}px`,
                           width: `${Math.max(0, (shown(row(), n().t) - at()) * ppf())}px`,
                           background: dim() || row().tr.locked ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.36)",
-                          borderRadius: "1px",
-                        })}
+                        }}
                       />
                     )}
                   </Show>
+                ) : undefined;
+              return (
+                <>
+                  {hold}
                   <span
                     data-key={k.t}
                     onMouseDown={(e) => keyDown(e, row(), k.t)}
                     title={`${row().tr.label} · ${k.t}${k.interp ? ` · ${k.interp}` : ""}`}
-                    style={sx({
+                    style={{
                       position: "absolute",
-                      top: 0,
-                      left: `${Xc(at()) - 6}px`,
+                      top: "0",
                       width: "12px",
                       height: `${ROW}px`,
                       display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
+                      "align-items": "center",
+                      "justify-content": "center",
+                      left: `${Xc(at()) - 6}px`,
                       cursor: row().tr.locked ? "default" : "ew-resize",
-                      opacity: dim() ? 0.45 : 1,
-                      zIndex: s() ? 1 : 0,
-                    })}
+                      opacity: dim() ? "0.45" : "1",
+                      "z-index": s() ? "1" : "0",
+                    }}
                   >
-                    <Show
-                      when={row().summary}
-                      fallback={<KeyShape interp={k.interp} sel={s()} dim={row().tr.locked} />}
-                    >
+                    <Show when={row().summary} fallback={<KeyShape interp={k.interp} sel={s()} dim={row().tr.locked} />}>
                       <span
-                        style={sx({
+                        style={{
                           width: "5px",
                           height: "5px",
                           transform: "rotate(45deg)",
-                          background: s() ? "var(--accent-tick)" : "var(--ink-caption)",
                           border: "1px solid rgba(0,0,0,0.75)",
-                        })}
+                          background: s() ? "var(--accent-tick)" : "var(--ink-caption)",
+                        }}
                       />
                     </Show>
                   </span>

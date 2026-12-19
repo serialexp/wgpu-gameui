@@ -85,6 +85,33 @@ describe("Timeline at scale", () => {
     expect(keys()).toBeLessThanOrEqual(rows() * perRow);
   });
 
+  test("mounting a rig reads the keys of the rows in view, not every key of every track", async () => {
+    // Count every element read of every key array: building all 200 group summaries and checking
+    // all 2 000 channels are sorted read each of the 2.4 M keys at least once.
+    let reads = 0;
+    const counted = (keys: TimelineTrack["keys"]) =>
+      keys &&
+      new Proxy(keys, {
+        get(target, p, recv) {
+          if (typeof p === "string" && p.charCodeAt(0) <= 57) reads++;
+          return Reflect.get(target, p, recv);
+        },
+      });
+    const tracks = rig(200, 2400, 2).map((t) => (t.keys ? { ...t, keys: counted(t.keys) } : t));
+    const r = mount(() => (
+      <div style={{ width: `${WIDTH}px` }}>
+        <Timeline tracks={tracks} length={2400} height={HEIGHT} />
+      </div>
+    ));
+    await expect.poll(() => r.container.querySelectorAll("[data-key]").length).toBeGreaterThan(100);
+    await nextFrame();
+    // In view: at most ROWS rows, each channel's sorted check reading its 1 201 keys twice, the
+    // groups those rows meet (a group is 11 rows) whose summaries read their ten channels once,
+    // and each row's binary searches and mounted keys. All of it, as before, is over 4.8 M.
+    const groups = Math.ceil(ROWS / 11) + 1;
+    expect(reads).toBeLessThan(ROWS * 2 * 1201 + groups * 10 * 1201 + ROWS * 200);
+  });
+
   test("below 1 px per frame a row mounts at most one key per pixel", async () => {
     const tracks = rig(3, 2400, 1);
     const r = mount(() => (
