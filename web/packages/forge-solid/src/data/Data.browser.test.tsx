@@ -8,7 +8,8 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import forgeEntry from "../../styles/forge.css?url";
 import type { VirtualHandle } from "../foundation/virtual.ts";
 import { AssetGrid } from "./AssetGrid.tsx";
-import { BAR_CANVAS_AT, type Bar, BarChart } from "./BarChart.tsx";
+import { bars, barSeries as series, dragItems, lineValues, listItems, SCALE as N, scatterPoints as pts, tableRows, treeNodes } from "../scale.test-util.ts";
+import { BAR_CANVAS_AT, BarChart } from "./BarChart.tsx";
 import { DragList } from "./DragList.tsx";
 import { LineChart } from "./LineChart.tsx";
 import { ListView } from "./ListView.tsx";
@@ -34,7 +35,6 @@ afterEach(() => {
   cleanup = undefined;
 });
 
-const N = 10_000;
 const VIEW = 300;
 /** Rows a window of VIEW px plus 240 px of overscan each side can mount, with one partial row each end. */
 const bound = (rowH: number) => Math.ceil((VIEW + 2 * 240) / rowH) + 2;
@@ -67,7 +67,7 @@ function painted(canvas: HTMLCanvasElement): number {
 
 describe("virtualised lists in a real scroller", () => {
   test("ListView mounts a window, scrolls to an index and keys past the window", async () => {
-    const items = Array.from({ length: N }, (_, i) => ({ id: `i${i}`, label: `Item ${i}` }));
+    const items = listItems(N);
     const [sel, setSel] = createSignal<string | undefined>("i8999");
     let handle: VirtualHandle | undefined;
     const r = mount(() => (
@@ -97,9 +97,7 @@ describe("virtualised lists in a real scroller", () => {
   });
 
   test("Tree mounts a window of its open rows and follows its scroller", async () => {
-    const nodes = [
-      { id: "root", label: "Root", children: Array.from({ length: N - 1 }, (_, i) => ({ id: `n${i}`, label: `Node ${i}` })) },
-    ];
+    const nodes = treeNodes(N);
     let sc: HTMLDivElement | undefined;
     let handle: VirtualHandle | undefined;
     const r = mount(() => (
@@ -121,7 +119,7 @@ describe("virtualised lists in a real scroller", () => {
   });
 
   test("Table mounts a window of body rows and scrolls to an index", async () => {
-    const rows = Array.from({ length: N }, (_, i) => ({ id: `r${i}`, name: `row ${i}`, size: i }));
+    const rows = tableRows(N);
     let handle: VirtualHandle | undefined;
     const r = mount(() => (
       <Scroller>
@@ -162,7 +160,7 @@ describe("virtualised lists in a real scroller", () => {
   });
 
   test("DragList auto-scrolls its scroller while a drag is held at the edge, then drops there", async () => {
-    const items = Array.from({ length: N }, (_, i) => ({ id: `d${i}`, label: `Drag ${i}` }));
+    const items = dragItems(N);
     const onChange = vi.fn();
     let sc: HTMLDivElement | undefined;
     const r = mount(() => (
@@ -196,7 +194,7 @@ describe("virtualised lists in a real scroller", () => {
 
 describe("charts at 10 000 points", () => {
   test("LineChart reduces to pixel columns and hovering never rewrites a path", async () => {
-    const values = Array.from({ length: N }, (_, i) => 50 + Math.sin(i / 40) * 40 + ((i * 7919) % 13));
+    const values = lineValues(N);
     const onHover = vi.fn();
     const r = mount(() => (
       <div style={{ width: "600px" }}>
@@ -230,13 +228,6 @@ describe("charts at 10 000 points", () => {
     // The legend and the tooltip both name the series.
     expect(r.getAllByText("load").length).toBe(2);
   });
-
-  const bars = (n: number): Bar[] =>
-    Array.from({ length: n }, (_, i) => ({ label: `b${i}`, segments: [10 + (i % 7), 5 + (i % 3)], current: i === n - 1 }));
-  const series = [
-    { name: "in", colour: "oklch(0.68 0.1 200)" },
-    { name: "out", colour: "oklch(0.68 0.1 80)", estimated: true },
-  ];
 
   test(`BarChart draws elements up to ${BAR_CANVAS_AT} bars and one painted canvas past it`, async () => {
     const few = bars(BAR_CANVAS_AT);
@@ -275,9 +266,6 @@ describe("charts at 10 000 points", () => {
 });
 
 describe("ScatterPlot", () => {
-  const pts = (n: number) =>
-    Array.from({ length: n }, (_, i) => ({ x: (i % 100) / 99, y: 10 + ((i * 37) % 90), flagged: i % 17 === 0 }));
-
   test(`draws an element per point up to ${SCATTER_CANVAS_AT}, one canvas past it, and hovers the nearest`, async () => {
     const few = pts(SCATTER_CANVAS_AT);
     const dom = mount(() => (

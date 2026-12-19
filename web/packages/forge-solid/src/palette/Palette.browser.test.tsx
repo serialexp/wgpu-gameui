@@ -3,7 +3,8 @@
 
 import { fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, test } from "vitest";
-import { CommandPalette, type PaletteCommand } from "./CommandPalette.tsx";
+import { paletteCommands } from "../scale.test-util.ts";
+import { CommandPalette } from "./CommandPalette.tsx";
 
 let cleanup: (() => void) | undefined;
 afterEach(() => {
@@ -11,11 +12,7 @@ afterEach(() => {
   cleanup = undefined;
 });
 
-const many: PaletteCommand[] = Array.from({ length: 10_000 }, (_, i) => ({
-  id: `c${i}`,
-  label: `Command ${i}`,
-  group: `Group ${Math.floor(i / 50)}`,
-}));
+const many = paletteCommands(10_000);
 
 describe("CommandPalette at 10 000 commands", () => {
   test("keyboard moves keep the active row mounted and in view, while the mounted rows stay bounded", async () => {

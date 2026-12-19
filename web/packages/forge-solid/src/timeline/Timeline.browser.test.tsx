@@ -49,20 +49,8 @@ const centre = (el: Element) => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
 import { OVERSCAN } from "../foundation/virtual.ts";
+import { timelineRig as rig } from "../scale.test-util.ts";
 import { Timeline, type TimelineTrack } from "./Timeline.tsx";
-
-function rig(bones: number, length: number, step: number): TimelineTrack[] {
-  const out: TimelineTrack[] = [];
-  for (let b = 0; b < bones; b++) {
-    out.push({ id: `b${b}`, label: `Bone ${b}`, group: true });
-    for (let c = 0; c < 10; c++) {
-      const keys = [];
-      for (let t = 0; t <= length; t += step) keys.push({ t });
-      out.push({ id: `b${b}.${c}`, label: `ch ${c}`, depth: 1, keys });
-    }
-  }
-  return out;
-}
 
 const HEIGHT = 320;
 const WIDTH = 900;

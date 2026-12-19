@@ -5,8 +5,9 @@ import { render } from "@solidjs/testing-library";
 import { createSignal, type JSX } from "solid-js";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import forgeEntry from "../../styles/forge.css?url";
+import { consoleLine as line, consoleLines, SCALE as N } from "../scale.test-util.ts";
 import { FloatingWindow } from "../windows/FloatingWindow.tsx";
-import { CONSOLE_ROW, Console, type ConsoleLine } from "./Console.tsx";
+import { CONSOLE_ROW, Console } from "./Console.tsx";
 import { ContextMenu } from "./ContextMenu.tsx";
 import { type RailEdge, ToolRail } from "./ToolRail.tsx";
 import { UNDO_ROW, UndoHistory, type UndoStep } from "./UndoHistory.tsx";
@@ -29,7 +30,6 @@ afterEach(() => {
   cleanup = undefined;
 });
 
-const N = 10_000;
 const VIEW = 300;
 /** Rows a window of VIEW px plus 240 px of overscan each side can mount, with one partial row each end. */
 const bound = (rowH: number) => Math.ceil((VIEW + 2 * 240) / rowH) + 2;
@@ -49,13 +49,12 @@ function Stage(props: { children: JSX.Element; w: number; h: number }) {
   );
 }
 
-const line = (i: number): ConsoleLine => ({ t: "12:00:00", level: "info", msg: `line ${i}` });
 const mouse = (target: EventTarget, type: string, x: number, y: number) =>
   target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y }));
 
 describe("Console", () => {
   test("10 000 lines mount a window at the tail; scrolling away stops following and counts new lines", async () => {
-    const [lines, setLines] = createSignal(Array.from({ length: N }, (_, i) => line(i)));
+    const [lines, setLines] = createSignal(consoleLines(N));
     const r = mount(() => <Console lines={lines()} height={VIEW + 30} />);
     const log = r.getByRole("log");
     const mounted = () => log.querySelectorAll(`div[style*="height: ${CONSOLE_ROW}px"]`).length;

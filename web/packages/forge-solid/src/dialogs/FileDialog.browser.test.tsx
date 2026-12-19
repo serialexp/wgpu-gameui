@@ -7,8 +7,8 @@ import { render } from "@solidjs/testing-library";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import forgeEntry from "../../styles/forge.css?url";
 import { OVERSCAN } from "../foundation/virtual.ts";
+import { fileEntries, SCALE as N } from "../scale.test-util.ts";
 import { FileDialog, type FileDialogProps, fileGridColumns, GRID_ALL } from "./FileDialog.tsx";
-import type { FileEntry } from "./fileKit.tsx";
 
 beforeAll(async () => {
   const link = document.createElement("link");
@@ -28,13 +28,7 @@ afterEach(() => {
   cleanup = undefined;
 });
 
-const N = 10_000;
-const big: FileEntry[] = Array.from({ length: N }, (_, i) => ({
-  name: `tile_${String(i).padStart(5, "0")}.lvl`,
-  kind: "file",
-  size: 1000 + i,
-  modified: 0,
-}));
+const big = fileEntries(N);
 
 function mount(props: Partial<FileDialogProps>) {
   const r = render(() => (

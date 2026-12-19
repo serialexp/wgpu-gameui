@@ -50,26 +50,8 @@ const centre = (el: Element) => {
 };
 import { createSignal } from "solid-js";
 import { FrameGraph } from "./FrameGraph.tsx";
-import { type ProfThread, type ProfZone, ZoneTimeline } from "./ZoneTimeline.tsx";
-
-/** Two threads: a long outer zone per frame with `per` children, back to back. */
-function capture(frames: number, per: number) {
-  const fr: { start: number; end: number }[] = [];
-  const main: ProfZone[] = [];
-  const work: ProfZone[] = [];
-  for (let f = 0; f < frames; f++) {
-    const s = f * 16;
-    fr.push({ start: s, end: s + 16 });
-    main.push({ name: "GameLoop::tick", start: s, end: s + 15, depth: 0, src: "loop.rs:1" });
-    for (let i = 0; i < per; i++) main.push({ name: `child ${i % 7}`, start: s + (i * 15) / per, end: s + ((i + 0.8) * 15) / per, depth: 1 });
-    work.push({ name: "Job", start: s + 2, end: s + 9, depth: 0 });
-  }
-  const threads: ProfThread[] = [
-    { id: "main", name: "Main", zones: main },
-    { id: "w", name: "Worker", zones: work },
-  ];
-  return { frames: fr, threads, zones: main.length + work.length };
-}
+import { profCapture as capture } from "../scale.test-util.ts";
+import { ZoneTimeline } from "./ZoneTimeline.tsx";
 
 function spyCtx(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;

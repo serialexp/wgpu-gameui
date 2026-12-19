@@ -5,6 +5,7 @@ import { fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CodeEditor, OVERSCAN_ROWS } from "./CodeEditor.tsx";
+import { codeLines as lines } from "../scale.test-util.ts";
 import { CHUNK, CodeView } from "./CodeView.tsx";
 
 let cleanup: (() => void) | undefined;
@@ -38,8 +39,6 @@ function editor(initial: string, extra: Record<string, unknown> = {}) {
   };
   return { result, ta, value, caret, type };
 }
-
-const lines = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join("\n");
 
 describe("CodeEditor keys", () => {
   test("brackets auto-close, typing the closer steps over it, Backspace eats the pair", () => {
