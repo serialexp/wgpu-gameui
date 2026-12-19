@@ -311,7 +311,8 @@ land; move whole phases to Done once everything inside them is checked.
   keeps focus), reconciling a replaced item in place (SettingList's live
   item), and cloning children (DockStack's sections register through
   context). CommandPalette is windowed over its headers and commands;
-  HotkeySheet keeps every row mounted in CSS columns to a 2 000-row budget;
+  HotkeySheet keeps every row mounted in CSS columns to a 2 000-row budget
+  (Phase 5 measured that as over a frame: see Outstanding);
   SettingsPanel mounts its search results (the open question in
   `TODO.md`). 62 jsdom tests (Inspector 12, Settings 29, Sidebar 6, Palette
   15: each component's roles, keys and callbacks)
@@ -439,6 +440,25 @@ land; move whole phases to Done once everything inside them is checked.
   role="button"`, the bar title is no `<h1>`, a disabled row has no button
   role, and the row's meta doesn't ellipsize. agent-ui's vitest (536) passes;
   its `tsc` fails only in two Data-tab test fixtures that predate this work.
+- [x] **Phase 5 — Scale benchmarks** (`ad95bf0`, `051737f`, `1e518ed`,
+  `00b9d05`, `8fc3f09`, `13b0236`). There are 72 vitest browser-mode benches in
+  `web/bench/*.bench.tsx`, run with `pnpm bench` and never by `pnpm test`.
+  They measure the production Solid build and cover every scale the
+  Performance section names: the five lists, the three charts, the dialogs,
+  CodeView and CodeEditor next to a bare textarea, the editors, and a theme
+  switch over a heavy page. `bench/baseline.json` records the median, p75,
+  min and sample count of each bench, with the machine it ran on.
+  `pnpm bench:compare` reports against it and never gates;
+  `pnpm bench:record` rewrites it. The data generators are shared with the
+  tests (`src/scale.test-util.ts`). Measuring found four Rule #20 bugs, each
+  fixed with a counting test:
+  - Console appended in time proportional to the log and scrolled per line.
+  - ProgressDialog laid out every log block.
+  - NodeCanvas mounted all 2 000 nodes before its first measure (514 → 7 ms).
+  - Timeline built every row's keys and summaries and gave keys a heavy template
+    (rig mount 280 → 76 ms).
+
+  What is still over a frame is listed under Outstanding and in Performance → Benchmarks.
 
 ### Outstanding
 
@@ -447,9 +467,27 @@ land; move whole phases to Done once everything inside them is checked.
   textarea upstream draws over costs Chromium itself time in proportion to
   the document (see Performance). Which scalable input to build is Bart's
   call.
-- [ ] **Phase 5 — Scale benchmarks.** ListView, Tree, Table, Console and DragList at
-  10 000 rows, plus LineChart, BarChart and ScatterPlot at 10 000 points, as
-  browser-mode vitest benches with recorded baselines.
+- [ ] **Open — HotkeySheet past a real keymap** (`TODO.md`). It mounts every
+  row in CSS columns: at 300 rows a mount takes 17 ms and a filter 11 ms, but
+  at the stated budget of 2 000 rows a mount takes 104 ms and a filter 70 ms.
+  There are three options:
+  - window it with in-house masonry columns;
+  - use `content-visibility` on the groups, which leaves the scripting cost;
+  - lower the budget to about 300 rows.
+- [ ] **Open — Timeline rig whole-view jumps** (`TODO.md`). Wheel steps fit
+  (vstep 10 ms, hstep 14 ms), but mount (76 ms) and a jump to a new region
+  (50–65 ms) rebuild about 3 200 key elements, and their layout alone takes
+  about 17 ms. There are four options:
+  - canvas-painted lanes;
+  - row and key DOM pooled by slot;
+  - one element per key, which still leaves a jump over budget;
+  - accept a jump costing 3–4 frames.
+- [ ] **Note — CodeView at 100 000 lines** mounts in 45 ms (8 ms at 10 000)
+  because the whole text stays in the document for find-in-page and
+  selection. Windowing the chunks would lose find-in-page.
+- [ ] **Note — theme switch over a heavy page** takes 33 ms. The switch is one
+  attribute write with no rerender, as designed, but Chromium restyles the
+  whole page and the canvases repaint.
 - [ ] **Defer — live presets in the browser** (gameui's preset code as wasm),
   until a web theme designer or user-picked presets are wanted (Bart, 2026-12-18).
 - [ ] **Defer — Studio (voxbuild/www) on the package**: a separate task after
@@ -1025,9 +1063,83 @@ about 160 keys, 11 ms; a group and its ten channels: about 900 keys, 34 ms;
 a jsdom test counts it).
 
 Correctness tests assert countable behaviour, such as mounted rows after a scroll,
-path rebuilds per hover, and effect runs per theme switch. Phase 5 adds browser-mode
-vitest benches (real Chromium layout; jsdom has none) with recorded baselines.
-Speed is never asserted in a test.
+path rebuilds per hover, and effect runs per theme switch. Speed is never asserted
+in a test. It is measured by the benches below.
+
+The hand measurements above were taken on dev builds, often on a loaded
+machine. The baseline below supersedes them.
+
+### Benchmarks
+
+`web/bench/*.bench.tsx` uses vitest's `bench` in browser mode (project `perf`),
+because the costs that matter are Chromium's style, layout and paint, and
+jsdom has none of them. The project builds Solid in production mode
+(`solid({dev: false})`, the `production` resolve condition), and the harness
+refuses to run if Solid's `DEV` is set. Headless Chromium keeps a 60 Hz frame
+clock whatever flags it is given, so a bench doesn't time wall-clock frames.
+It times main-thread work and hands the result to tinybench as
+`overriddenDuration`. That work has two parts:
+
+- the action itself, its microtasks and a forced layout;
+- the next frame, from a `requestAnimationFrame` queued before the action until
+  a message posted from a `ResizeObserver` callback runs, which is after style,
+  layout and paint.
+
+A name ends in `.frame` for that measure, or in `.held` for one frame of
+something animating on its own (DragList's auto-scroll). The budget is one
+60 Hz frame: 16.7 ms.
+
+Commands, from `web/`:
+
+- `pnpm bench` runs every bench and prints tinybench's table. Pass a file
+  filter to run fewer, for example `pnpm bench lists`.
+- `pnpm bench:compare [--no-run] [filters]` runs the benches and reports each
+  median against `bench/baseline.json`. It shows slower or faster (when the
+  change is over both 0.5 ms and 20%), new, gone and over budget. It never
+  fails a run. It warns when the 1-minute load is above half the cores, or
+  when the host differs from the baseline's.
+- `pnpm bench:record` reruns everything and rewrites the baseline. It records
+  the date, commit, host, CPU, Chromium, node and load average. Record only on
+  a quiet machine: under load the numbers came out 10–50% higher.
+- `BENCH_PROFILE=<regex> pnpm bench …` takes a CDP CPU profile of each matching
+  bench. It writes the `.cpuprofile` and prints self and total time per
+  function, mapped back to source lines through Vite's sourcemaps. A
+  function's self time includes any layout it forces.
+
+Baseline (2026-12-19, leviticus, Ryzen 9 9900X, Chromium 160, starting load 4;
+medians in ms, **bold** = over 16.7 ms):
+
+| Component (scale) | Mount | Operations |
+|---|---|---|
+| ListView (10k) | 1.9 | select 0.7, scrollToIndex 1.6, filter 1.8 |
+| Tree (10k) | 2.8 | select 0.9, scrollToIndex 2.4, toggle 0.4 |
+| Table (10k) | 1.8 | select 0.7, scrollToIndex 1.5, sort 1.6 |
+| Console (10k) | 4.5 | append 1 line 1.7, append 100 6.3, filter 2.8, scroll 2.3 |
+| DragList (10k) | 1.8 | auto-scroll frame 1.2 |
+| LineChart (10k) | 2.6 | hover 0.7, data change 3.1 |
+| BarChart (10k) | 6.4 | hover 1.0, legend fade 3.5, data change 4.8 |
+| ScatterPlot (10k) | 7.9 | hover 0.6, data change 8.3 |
+| FileDialog (10k) | **17.4** | filter 7.4, sort 6.1 |
+| ProgressDialog (10k log) | open 3.5 | append 100 2.7 |
+| CommandPalette (10k) | 4.3 | filter 3.9 |
+| HotkeySheet (300 / 2k) | 16.8 / **104** | filter 10.6 / **70** |
+| SettingsPanel (2k / 10k) | 4.1 / 5.4 | search all 5.6 / 8.0, narrow 4.4 / 4.2, clear 4.0 / 3.6 |
+| CodeView (10k / 100k) | 8.0 / **44.8** | scroll (100k) 6.7 |
+| CodeEditor (10k / 100k) | **44.0** / **441** | keystroke 5.5 / **58.6** |
+| bare textarea (10k / 100k) | **42.0** / **418** | keystroke 5.0 / **62.0** |
+| NodeCanvas (2k nodes) | 6.9 | node drag 2.8, pan 6.7 |
+| ZoneTimeline (2k frames) | 9.3 | zoom 3.8, hover 1.1 |
+| Timeline rig (200 groups) | **76** | vstep 10.3, hstep 13.9, vscroll **65**, hscroll **50**, drop 8.3 |
+| Theme switch (heavy page) | — | **33** |
+
+What is over budget, and why:
+
+- FileDialog's mount sits at the edge: 13 ms in a quiet run, 17 ms in this
+  one.
+- CodeEditor is within a few ms of the bare textarea at both sizes, so the
+  cost belongs to the textarea (the open decision above).
+- HotkeySheet, the Timeline rig's jumps, CodeView at 100k and the theme switch
+  are covered under Outstanding.
 
 ## Phasing
 

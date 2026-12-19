@@ -147,6 +147,44 @@ snapshot refresh, or a port deviation, which is Bart's call.
       line-per-row surface with an in-house selection and input model (the
       CodeMirror-6 shape, built ourselves per the DS README's "build it
       in-house" rule). (b) and (c) are each a project of their own.
+      The Phase 5 benches (production build, quiet machine) put a keystroke
+      at 5.5 ms against the textarea's 5.0 at 10 000 lines, and at 59 ms
+      against 62 at 100 000. Mount takes 44 ms against 42 at 10 000 lines, and
+      441 ms against 418 at 100 000. The floor is the textarea at both sizes.
+
+## Forge web: over a frame in the Phase 5 benches (2026-12-19)
+
+See `docs/design/forge-web.md` → Performance → Benchmarks. The numbers come
+from `web/bench/baseline.json`, and `pnpm bench:compare` reruns them.
+
+- [ ] **HotkeySheet at 2 000 rows**: every row stays mounted in CSS columns.
+      Mount takes 104 ms and a filter 70 ms; at 300 rows they take 17 and
+      11 ms. Bart's call between:
+      - (a) in-house masonry columns, windowed per column;
+      - (b) `content-visibility: auto` on each group, which cuts layout but not
+        the scripting;
+      - (c) lowering the documented budget to a real keymap (about 300 rows).
+- [ ] **Timeline rig whole-view jumps**: mount takes 76 ms, a jump to a new
+      vertical region 65 ms and a horizontal one 50 ms. Each jump replaces
+      about 3 200 key elements, and their layout alone takes about 17 ms.
+      Wheel steps fit (10 and 14 ms). Bart's call between:
+      - (a) canvas-painted lanes with hit-testing done in math, a rewrite of
+        the lane body whose tests would move off `data-key`;
+      - (b) rows and keys pooled by slot (`Index`), so a jump reuses elements;
+      - (c) one element per key, about 2× faster but still over a frame;
+      - (d) accepting a jump costing 3–4 frames.
+- [ ] **CodeView at 100 000 lines** mounts in 45 ms, against 8 ms at 10 000. It
+      keeps all 1 563 chunks in the document so find-in-page and selection
+      work. Windowing the chunks fits a frame but loses find-in-page; decide
+      whether that trade is wanted.
+- [ ] **Theme switch over a heavy page** takes 33 ms. That page holds ListView,
+      Tree, Table, Console, BarChart, ScatterPlot, NodeCanvas and the
+      Timeline rig. The switch is one attribute write with no rerender; the
+      rest is Chromium's whole-page restyle plus canvas repaints. Look
+      for a cheaper style invalidation (fewer custom properties read per
+      element) only if switching ever needs to be live-animated.
+- [ ] **FileDialog's 10 000-entry mount** takes 13–17 ms, at the edge of a
+      frame. Profile it before the budget tightens.
 
 ## Ignored GPU tests failing on macOS (2026-12-11)
 
