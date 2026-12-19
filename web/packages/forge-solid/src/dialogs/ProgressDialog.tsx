@@ -9,9 +9,14 @@
 // (quadratic over the run). Here a log that grew past the lines already shown appends one block
 // holding the new lines (a block, not a text node: the browser then lays out only the new block,
 // where more text in one block re-lays out the whole history); anything else (a shorter or
-// replaced log) rewrites it as one block. And the log follows its tail when it was at the tail
-// before the new lines arrived, so it opens at the tail and a burst of lines doesn't drop it off
-// (upstream measured after adding them, within 40px).
+// replaced log) rewrites it. A log written whole is cut into blocks of LOG_BLOCK lines, and every
+// block is `content-visibility: auto`, so the browser lays out and paints only the blocks in view
+// (the text stays in the document for selection and find-in-page): opening a 10 000-line log
+// costs a screenful. And the log follows its tail when it was at the tail before the new lines
+// arrived, so it opens at the tail and a burst of lines doesn't drop it off (upstream measured
+// after adding them, within 40px); whether it was is kept from its scroll events, and the scroll
+// to the tail waits for the next animation frame (before it paints), so a burst of appends lays
+// the log out once instead of once per line.
 
 import { createEffect, createMemo, createSignal, For, type JSX, mergeProps, onCleanup, Show, untrack } from "solid-js";
 import { type SxStyle, sx } from "../foundation/sx.ts";
@@ -128,12 +133,24 @@ function Mark(props: { state: ProgressStep["state"] }): JSX.Element {
   );
 }
 
-/** One block of log lines. */
-function logBlock(lines: string[]): HTMLSpanElement {
-  const b = document.createElement("span");
-  b.style.display = "block";
-  b.textContent = lines.join("\n");
-  return b;
+/** Lines per block of a log written whole (see the deviation above). */
+export const LOG_BLOCK = 500;
+/** A log line's height: 10px type at line-height 1.5. Off-screen blocks are sized by it until laid out. */
+const LOG_LINE = 15;
+
+/** Blocks of log lines, LOG_BLOCK at most each, laid out only when in view. */
+function logBlocks(lines: string[]): HTMLSpanElement[] {
+  const out: HTMLSpanElement[] = [];
+  for (let i = 0; i < lines.length; i += LOG_BLOCK) {
+    const part = lines.slice(i, i + LOG_BLOCK);
+    const b = document.createElement("span");
+    b.style.display = "block";
+    b.style.setProperty("content-visibility", "auto");
+    b.style.setProperty("contain-intrinsic-block-size", `auto ${part.length * LOG_LINE}px`);
+    b.textContent = part.join("\n");
+    out.push(b);
+  }
+  return out;
 }
 
 /** The log <pre>: appends what was added since the last render (see the deviation above). */
@@ -142,22 +159,33 @@ function LogText(props: { lines: string[] }): JSX.Element {
   let count = 0;
   let first: string | undefined;
   let last: string | undefined;
+  let follow = true;
+  let frame = 0;
+  const stick = () => {
+    frame = 0;
+    if (pre && follow) pre.scrollTop = pre.scrollHeight;
+  };
+  const onScroll = () => {
+    // A scroll to the tail is due this frame: a scroll event from before it must not stop following.
+    if (!pre || frame) return;
+    follow = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  };
   createEffect(() => {
     const lines = props.lines;
     if (!pre) return;
-    const atTail = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
     const grew = count > 0 && lines.length > count && lines[0] === first && lines[count - 1] === last;
-    if (grew) pre.append(logBlock(lines.slice(count)));
-    else if (lines.length !== count || lines[0] !== first || lines[count - 1] !== last)
-      pre.replaceChildren(...(lines.length ? [logBlock(lines)] : []));
+    if (grew) pre.append(...logBlocks(lines.slice(count)));
+    else if (lines.length !== count || lines[0] !== first || lines[count - 1] !== last) pre.replaceChildren(...logBlocks(lines));
     count = lines.length;
     first = lines[0];
     last = lines[count - 1];
-    if (atTail) pre.scrollTop = pre.scrollHeight;
+    if (follow && !frame) frame = requestAnimationFrame(stick);
   });
+  onCleanup(() => cancelAnimationFrame(frame));
   return (
     <pre
       ref={pre}
+      onScroll={onScroll}
       style={sx({
         margin: 0,
         padding: "6px 8px",

@@ -138,10 +138,15 @@ the source says why. The list:
   selection). Escape and presses stop at the surface (`stopAtSurface`).
 - **`dialogs/ProgressDialog`: the log appends.** A log that grew past the
   lines shown appends one block holding the new lines; anything else
-  rewrites it as one block. Upstream sets the whole joined text per render,
-  and even appending text to the one `<pre>` re-lays out the whole history
-  (3.2 s for 100 lines onto 10 000; 21 ms as blocks). The log follows its tail
-  when it was at the tail before the new lines arrived. `steps` and `log` are
+  rewrites it, in blocks of `LOG_BLOCK` (500) lines. Every block is
+  `content-visibility: auto`, so only the blocks in view are laid out and
+  painted (the text stays in the document): a 10 000-line log opens in about
+  2.6 ms of main thread instead of about 20. Upstream sets the whole joined
+  text per render, and even appending text to the one `<pre>` re-lays out the
+  whole history (3.2 s for 100 lines onto 10 000; about 2.5 ms as blocks). The
+  log follows its tail when it was at the tail before the new lines arrived,
+  kept from its scroll events, and scrolls there on the next animation frame
+  (before paint), so a burst lays it out once. `steps` and `log` are
   read through memos, since an inline `steps={…map()}` is a new array per
   read and the step lookups compare by identity.
 

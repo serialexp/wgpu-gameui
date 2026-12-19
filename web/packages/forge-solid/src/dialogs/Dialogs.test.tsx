@@ -11,7 +11,7 @@ import { AlertDialog } from "./AlertDialog.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { type FileDialogProps, FileDialog, fileGridColumns, type FileListing, GRID_ALL } from "./FileDialog.tsx";
 import { baseOf, extOf, type FileEntry, fmtDate, fmtSize, isHidden, samePath } from "./fileKit.tsx";
-import { ProgressDialog, type ProgressStep } from "./ProgressDialog.tsx";
+import { LOG_BLOCK, ProgressDialog, type ProgressStep } from "./ProgressDialog.tsx";
 import { PromptDialog } from "./PromptDialog.tsx";
 
 const key = (el: Element, k: string, init: KeyboardEventInit = {}) =>
@@ -243,15 +243,18 @@ describe("ProgressDialog", () => {
     expect(button(r, "Close")).toBeTruthy();
   });
 
-  test("a 10 000-line log that grows by 100 appends them and removes nothing", () => {
+  test("a 10 000-line log that grows by 100 appends them and removes nothing", async () => {
     const base = Array.from({ length: 10_000 }, (_, i) => `line ${i}`);
     const [log, setLog] = createSignal(base);
     const r = render(() => <ProgressDialog title="Build" log={log()} defaultLogOpen autoFocus={false} />);
     const pre = r.container.querySelector("pre") as HTMLPreElement;
     // Blocks break the lines between them; within a block they are joined with "\n".
     const text = () => [...pre.children].map((b) => b.textContent).join("\n");
-    expect(pre.children.length).toBe(1);
+    // Written whole, the log is cut into blocks of LOG_BLOCK lines.
+    expect(pre.children.length).toBe(10_000 / LOG_BLOCK);
     expect(text().split("\n").length).toBe(10_000);
+    await new Promise((res) => requestAnimationFrame(res));
+    const writes = vi.spyOn(pre, "scrollTop", "set");
     let added = 0;
     let removed = 0;
     const mo = new MutationObserver((records) => {
@@ -273,6 +276,11 @@ describe("ProgressDialog", () => {
     mo.disconnect();
     expect(removed).toBe(0);
     expect(added).toBe(100);
+    // Following the tail scrolls once for the burst, on the next frame.
+    expect(writes).not.toHaveBeenCalled();
+    await new Promise((res) => requestAnimationFrame(res));
+    expect(writes).toHaveBeenCalledTimes(1);
+    writes.mockRestore();
     expect(text().split("\n").length).toBe(10_100);
     expect(text().endsWith("more 99")).toBe(true);
     // A replaced log (a new run) rewrites, as one block.
