@@ -2,7 +2,7 @@ import { fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
 import { FloatingWindow } from "../windows/FloatingWindow.tsx";
-import { type ConsoleLine, Console, consoleRows } from "./Console.tsx";
+import { type ConsoleLine, Console, consoleRows, createConsoleRows } from "./Console.tsx";
 import { ContextMenu } from "./ContextMenu.tsx";
 import { DockPanel } from "./DockPanel.tsx";
 import { MenuBar } from "./MenuBar.tsx";
@@ -43,6 +43,54 @@ describe("consoleRows", () => {
   test("levels and the case-blind query (over message and source) filter before collapsing", () => {
     expect(consoleRows(lines, { info: true }, "GPU", true).map((r) => r.id)).toEqual([2]);
     expect(consoleRows(lines, { debug: true, warn: true }, "", false)).toHaveLength(3);
+  });
+});
+
+/** `lines` behind a proxy that counts the elements read. */
+function counted(lines: ConsoleLine[], reads: { n: number }): ConsoleLine[] {
+  return new Proxy(lines, {
+    get(target, p, r) {
+      if (typeof p === "string" && /^\d+$/.test(p)) reads.n++;
+      return Reflect.get(target, p, r);
+    },
+  });
+}
+
+describe("createConsoleRows", () => {
+  const levels = { info: true, warn: true };
+  test("an append reads only the appended lines, and matches a full pass", () => {
+    const rows = createConsoleRows();
+    const base = Array.from({ length: 10_000 }, (_, i) => L("info", `line ${i}`));
+    rows(base, levels, "", true);
+    const reads = { n: 0 };
+    let next = base;
+    for (let i = 0; i < 100; i++) {
+      next = [...next, L(i % 3 ? "info" : "warn", `more ${i >> 1}`)];
+      rows(counted(next, reads), levels, "", true);
+    }
+    // Each append reads its one line, and both ends of the old and new arrays to see the old
+    // lines are kept: 5 reads, where a full pass reads 10 000.
+    expect(reads.n).toBeLessThanOrEqual(100 * 5);
+    expect(rows(next, levels, "", true)).toEqual(consoleRows(next, levels, "", true));
+  });
+
+  test("a repeat appended to a collapsed run gets a new row object; the old one is unchanged", () => {
+    const rows = createConsoleRows();
+    const a = [L("warn", "x"), L("warn", "x")];
+    const first = rows(a, levels, "", true);
+    const before = first[0];
+    const after = rows([...a, L("warn", "x", { t: "12:00:09" })], levels, "", true);
+    expect(after[0]).not.toBe(before);
+    expect([before.n, after[0].n, after[0].t]).toEqual([2, 3, "12:00:09"]);
+  });
+
+  test("new filters, or lines that don't extend the old ones, rebuild", () => {
+    const rows = createConsoleRows();
+    const a = [L("info", "a"), L("warn", "b")];
+    expect(rows(a, levels, "", true)).toHaveLength(2);
+    expect(rows(a, { warn: true }, "", true)).toHaveLength(1);
+    expect(rows([L("info", "c")], { warn: true }, "", true)).toHaveLength(0);
+    expect(rows([L("info", "c"), L("info", "d")], levels, "", true).map((r) => r.msg)).toEqual(["c", "d"]);
   });
 });
 
@@ -90,6 +138,28 @@ describe("Console", () => {
     getByText("No messages match the filters");
     fireEvent.click(getByTitle("Clear console"));
     expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  test("a burst of 100 appends to 10 000 lines reads only the new lines and scrolls the log once", async () => {
+    const base = Array.from({ length: 10_000 }, (_, i) => L("info", `line ${i}`));
+    const [lines, setLines] = createSignal(base);
+    const { container } = render(() => <Console lines={lines()} height={300} />);
+    await new Promise((r) => requestAnimationFrame(r));
+    const log = container.querySelector("[role=log]") as HTMLElement;
+    const writes = vi.spyOn(log, "scrollTop", "set");
+    const reads = { n: 0 };
+    let next = base;
+    for (let i = 0; i < 100; i++) {
+      next = [...next, L("info", `more ${i}`)];
+      setLines(counted(next, reads));
+    }
+    // Rows and level counts each read the appended line and the arrays' ends: a dozen reads per
+    // append, where a pass over the lines reads 10 000.
+    expect(reads.n).toBeLessThanOrEqual(100 * 12);
+    expect(writes).not.toHaveBeenCalled();
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(writes).toHaveBeenCalledTimes(1);
+    writes.mockRestore();
   });
 
   test("10 000 lines mount a window of rows; the rows are computed in one pass per change", () => {

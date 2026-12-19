@@ -113,8 +113,12 @@ the source says why. The list:
   virtualised** over the same `foundation/virtual.ts`. Console's rows are
   upstream's 19px (`CONSOLE_ROW`) plus the open row's detail, measured once it
   has layout; filtering and collapsing are one pass (`consoleRows`) per change
-  of the lines, levels or query, and following the tail sets the scroller to
-  its end, which moves the window with it. Console's `role="log"` has no item
+  of the levels or query, and an append (a new `lines` array that starts with
+  the old one's lines) reads only the lines appended: rows, level counts and
+  offsets are extended, not rebuilt. Following the tail sets the scroller to
+  its end on the next animation frame (before it paints) rather than in the
+  render, so a burst of appends lays the log out and scrolls it once, which
+  moves the window with it. Console's `role="log"` has no item
   role, so its rows carry no positional ARIA. UndoHistory keeps upstream's 21px
   rows (`UNDO_ROW`), its options carry `aria-setsize`/`-posinset`, and the
   keys move over every step, scrolling the current one into view (so

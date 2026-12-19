@@ -7,7 +7,9 @@
 // Deviation: virtualised (docs/design/forge-web.md, "Performance"). Rows are upstream's fixed 19px;
 // the one open row adds its detail's measured height. Only the rows in view of the log's scroller,
 // plus the overscan, are mounted, so a 10 000-line log costs one pass over the lines per change
-// (filter, collapse, counts) and a screenful of rows.
+// of the filters and a screenful of rows. Appending lines (a new `lines` array that keeps the old
+// one's lines as its start) costs only the lines appended: rows, counts and offsets are extended,
+// not rebuilt.
 
 import {
   createEffect,
@@ -73,6 +75,42 @@ const LV: Record<ConsoleLevel, { tag: string; msg: string; row: string | null }>
 /** Upstream's row height. */
 export const CONSOLE_ROW = 19;
 
+/**
+ * Add `lines[from..]` to `out`: level and text filters, then consecutive identical lines collapsed.
+ * A run continuing into `out`'s last row from before `from` gets a fresh row object, so a row
+ * already handed out (and rendered) is never changed in place.
+ */
+function addRows(
+  out: ConsoleRow[],
+  lines: readonly ConsoleLine[],
+  from: number,
+  levels: Partial<Record<ConsoleLevel, boolean>>,
+  q: string,
+  collapse: boolean,
+) {
+  const ql = q.toLowerCase();
+  const before = out.length;
+  let copied = false;
+  for (let i = from; i < lines.length; i++) {
+    const l = lines[i];
+    if (!levels[l.level]) continue;
+    if (q && !`${l.msg} ${l.source || ""}`.toLowerCase().includes(ql)) continue;
+    let prev = out[out.length - 1];
+    if (collapse && prev && prev.level === l.level && prev.msg === l.msg && prev.source === l.source) {
+      if (out.length === before && !copied) {
+        prev = { ...prev };
+        out[out.length - 1] = prev;
+        copied = true;
+      }
+      prev.n++;
+      prev.t = l.t;
+      prev.last = i;
+      continue;
+    }
+    out.push({ ...l, n: 1, id: i, last: i });
+  }
+}
+
 /** The rows a log shows: level and text filters, then consecutive identical lines collapsed. One pass. */
 export function consoleRows(
   lines: readonly ConsoleLine[],
@@ -81,21 +119,89 @@ export function consoleRows(
   collapse: boolean,
 ): ConsoleRow[] {
   const out: ConsoleRow[] = [];
-  const ql = q.toLowerCase();
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    if (!levels[l.level]) continue;
-    if (q && !`${l.msg} ${l.source || ""}`.toLowerCase().includes(ql)) continue;
-    const prev = out[out.length - 1];
-    if (collapse && prev && prev.level === l.level && prev.msg === l.msg && prev.source === l.source) {
-      prev.n++;
-      prev.t = l.t;
-      prev.last = i;
-      continue;
-    }
-    out.push({ ...l, n: 1, id: i, last: i });
-  }
+  addRows(out, lines, 0, levels, q, collapse);
   return out;
+}
+
+/** Whether `next` keeps all of `prev`'s lines as its start (an append), judged by its ends. */
+function extendsLines(prev: readonly ConsoleLine[], next: readonly ConsoleLine[]): boolean {
+  return (
+    prev.length > 0 &&
+    next.length >= prev.length &&
+    next[0] === prev[0] &&
+    next[prev.length - 1] === prev[prev.length - 1]
+  );
+}
+
+/**
+ * `consoleRows` kept up to date across calls: when the filters are unchanged and the new `lines`
+ * extends the previous ones, only the appended lines are read and the same array is returned,
+ * extended. Anything else rebuilds it.
+ */
+export function createConsoleRows() {
+  let src: readonly ConsoleLine[] = [];
+  let key: unknown[] = [];
+  let rows: ConsoleRow[] = [];
+  return (
+    lines: readonly ConsoleLine[],
+    levels: Partial<Record<ConsoleLevel, boolean>>,
+    q: string,
+    collapse: boolean,
+  ): ConsoleRow[] => {
+    const next = [levels, q, collapse];
+    const same = next.every((v, i) => v === key[i]);
+    if (same && lines === src) return rows;
+    if (same && extendsLines(src, lines)) addRows(rows, lines, src.length, levels, q, collapse);
+    else rows = consoleRows(lines, levels, q, collapse);
+    src = lines;
+    key = next;
+    return rows;
+  };
+}
+
+/** Per-level line counts, kept up to date the same way: an append counts only the lines appended. */
+function createLevelCounts() {
+  let src: readonly ConsoleLine[] = [];
+  let c: Record<ConsoleLevel, number> = { debug: 0, info: 0, warn: 0, error: 0 };
+  return (lines: readonly ConsoleLine[]): Record<ConsoleLevel, number> => {
+    let from = 0;
+    if (lines === src) return c;
+    if (extendsLines(src, lines)) {
+      from = src.length;
+      c = { ...c };
+    } else c = { debug: 0, info: 0, warn: 0, error: 0 };
+    for (let i = from; i < lines.length; i++) c[lines[i].level] = (c[lines[i].level] || 0) + 1;
+    src = lines;
+    return c;
+  };
+}
+
+/**
+ * Row offsets (`CONSOLE_ROW` each, the open row's detail added below it) in a buffer that grows
+ * by doubling. When only rows were appended, only their offsets are written.
+ */
+function createOffsets() {
+  let buf = new Float64Array(64);
+  let n = -1;
+  let at = -1;
+  let extra = 0;
+  let src: ConsoleRow[] | null = null;
+  return (rows: ConsoleRow[], openAt: number, detail: number): Float64Array => {
+    const e = openAt >= 0 ? detail : 0;
+    const from = rows === src && openAt === at && e === extra && rows.length >= n ? n + 1 : 1;
+    if (rows.length + 1 > buf.length) {
+      const grown = new Float64Array(Math.max(buf.length * 2, rows.length + 1));
+      grown.set(buf.subarray(0, Math.max(0, n + 1)));
+      buf = grown;
+    }
+    buf[0] = 0;
+    for (let i = from; i <= rows.length; i++) buf[i] = i * CONSOLE_ROW + (openAt >= 0 && i > openAt ? e : 0);
+    src = rows;
+    n = rows.length;
+    at = openAt;
+    extra = e;
+    return buf.subarray(0, n + 1);
+  };
 }
 
 function Hl(props: { text: string; q: string }): JSX.Element {
@@ -130,41 +236,54 @@ export function Console(rawProps: ConsoleProps): JSX.Element {
   let box: HTMLDivElement | undefined;
   let list: HTMLDivElement | undefined;
 
-  const counts = createMemo(() => {
-    const c: Record<ConsoleLevel, number> = { debug: 0, info: 0, warn: 0, error: 0 };
-    for (const l of props.lines) c[l.level] = (c[l.level] || 0) + 1;
-    return c;
-  });
-  const rows = createMemo(() => consoleRows(props.lines, lv(), q(), props.collapse));
-  /** Index in `rows` of the open row, or -1. */
+  const countLevels = createLevelCounts();
+  const counts = createMemo(() => countLevels(props.lines));
+  const keepRows = createConsoleRows();
+  // An append extends the same array, so every change must notify.
+  const rows = createMemo(() => keepRows(props.lines, lv(), q(), props.collapse), undefined, { equals: false });
+  /** Index in `rows` of the open row, or -1: rows are in line order, so a binary search on `id`. */
   const openAt = createMemo(() => {
     const o = open();
     if (o == null) return -1;
-    return rows().findIndex((r) => r.id === o && !!r.detail);
-  });
-  const offsets = createMemo(() => {
     const rs = rows();
-    const at = openAt();
-    const extra = at >= 0 ? detailH() : 0;
-    const off = new Float64Array(rs.length + 1);
-    for (let i = 1; i <= rs.length; i++) off[i] = i * CONSOLE_ROW + (at >= 0 && i > at ? extra : 0);
-    return off;
+    let lo = 0;
+    let hi = rs.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (rs[mid].id < o) lo = mid + 1;
+      else if (rs[mid].id > o) hi = mid - 1;
+      else return rs[mid].detail ? mid : -1;
+    }
+    return -1;
   });
+  const keepOffsets = createOffsets();
+  const offsets = createMemo(() => keepOffsets(rows(), openAt(), detailH()));
   const win = createVirtualWindow({ el: () => list, offsets });
   const slice = createMemo(() => rows().slice(win.start(), win.end()));
 
-  // Upstream's layout effect: follow the tail on new rows while following.
+  // Upstream's layout effect: follow the tail on new rows while following. Deviation: the scroll
+  // waits for the next animation frame, still before that frame paints, so a burst of appends
+  // lays the log out and scrolls it once rather than once per line.
+  let followFrame = 0;
+  const stick = () => {
+    followFrame = 0;
+    if (!box || !follow()) return;
+    box.scrollTop = box.scrollHeight;
+    setSeen(props.lines.length);
+    win.measure();
+  };
   createEffect(
     on([rows, follow], () => {
-      if (!box || !follow()) return;
-      box.scrollTop = box.scrollHeight;
-      setSeen(props.lines.length);
-      win.measure();
+      if (box && follow() && !followFrame) followFrame = requestAnimationFrame(stick);
     }),
   );
+  onCleanup(() => cancelAnimationFrame(followFrame));
   const onScroll = () => {
-    if (!box) return;
+    // A scroll to the tail is due this frame: a scroll event from before it (the browser
+    // dispatches them at the start of the frame) must not turn following off.
+    if (!box || followFrame) return;
     const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 4;
+
     if (atEnd !== follow()) setFollow(atEnd);
     if (atEnd) setSeen(props.lines.length);
   };
