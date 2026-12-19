@@ -6,3 +6,5 @@ gallery/dist/
 gallery/public/rust/
 # Browser-mode failure screenshots and attachments.
 .vitest/
+# The last `pnpm bench` run's per-bench results and profiles (bench/README.md).
+bench/.latest/

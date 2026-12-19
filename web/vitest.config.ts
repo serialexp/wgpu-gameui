@@ -3,6 +3,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { searchForWorkspaceRoot } from "vite";
 import solid from "vite-plugin-solid";
 import { defineConfig } from "vitest/config";
+import { profileStart, profileStop } from "./bench/commands.ts";
 
 // Tests run as tests whatever the shell says. Under vitest, vite-plugin-solid
 // adds the `development` condition, so `solid-js/store` resolves to its dev
@@ -52,6 +53,34 @@ export default defineConfig({
           environment: "node",
           testTimeout: 300_000,
           hookTimeout: 300_000,
+        },
+      },
+      {
+        // Benchmarks at scale, in real Chromium on the production Solid build.
+        // Never part of `pnpm test`: run with `pnpm bench`. See bench/README.md
+        // and docs/design/forge-web.md, "Performance".
+        plugins: [solid({ dev: false, hot: false })],
+        // No `development` condition: solid-js resolves to its production
+        // build, without DEV hooks, as a consumer's production bundle would.
+        resolve: { conditions: ["browser", "module", "production"] },
+        // `BENCH_PROFILE=<regex>`: CPU-profile the benches whose names match.
+        define: { __BENCH_PROFILE__: JSON.stringify(process.env.BENCH_PROFILE ?? "") },
+        server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), MANIFEST] } },
+        test: {
+          name: "perf",
+          include: [],
+          benchmark: { include: ["bench/**/*.bench.{ts,tsx}"] },
+          browser: {
+            enabled: true,
+            headless: true,
+            // Headless Chromium keeps its 60 Hz frame clock whatever the flags,
+            // so a bench measures the main thread's time, not the wait for the
+            // frame (bench/harness.tsx, `frameCost`).
+            provider: playwright(),
+            commands: { profileStart, profileStop },
+            instances: [{ browser: "chromium" }],
+            viewport: { width: 1280, height: 900 },
+          },
         },
       },
       {

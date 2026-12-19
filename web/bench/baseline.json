@@ -1,0 +1,450 @@
+{
+  "meta": {
+    "recorded": "2026-12-19T03:40:50.403Z",
+    "commit": "8fc3f09+dirty",
+    "hostname": "leviticus",
+    "cpu": "AMD Ryzen 9 9900X 12-Core Processor",
+    "cpus": 24,
+    "chromium": "160.0.8195.19",
+    "node": "v24.22.3",
+    "loadavg": [
+      3.98,
+      13.87,
+      17.23
+    ]
+  },
+  "benches": {
+    "barchart.10k.data.frame": {
+      "median": 4.8,
+      "p75": 4.925,
+      "min": 4.6,
+      "samples": 20
+    },
+    "barchart.10k.hover.frame": {
+      "median": 0.95,
+      "p75": 1.2,
+      "min": 0.7,
+      "samples": 20
+    },
+    "barchart.10k.legendfade.frame": {
+      "median": 3.5,
+      "p75": 3.625,
+      "min": 3.2,
+      "samples": 20
+    },
+    "barchart.10k.mount.frame": {
+      "median": 6.4,
+      "p75": 6.725,
+      "min": 5.9,
+      "samples": 20
+    },
+    "codeeditor.100k.keystroke.frame": {
+      "median": 58.6,
+      "p75": 60.275,
+      "min": 51.5,
+      "samples": 30
+    },
+    "codeeditor.100k.mount.frame": {
+      "median": 440.75,
+      "p75": 451.1,
+      "min": 416.8,
+      "samples": 10
+    },
+    "codeeditor.10k.keystroke.frame": {
+      "median": 5.45,
+      "p75": 5.9,
+      "min": 4.3,
+      "samples": 30
+    },
+    "codeeditor.10k.mount.frame": {
+      "median": 43.95,
+      "p75": 45.3,
+      "min": 40.9,
+      "samples": 10
+    },
+    "codeview.100k.mount.frame": {
+      "median": 44.8,
+      "p75": 45.85,
+      "min": 41.6,
+      "samples": 10
+    },
+    "codeview.100k.scroll.frame": {
+      "median": 6.7,
+      "p75": 7.5,
+      "min": 3.9,
+      "samples": 20
+    },
+    "codeview.10k.mount.frame": {
+      "median": 8,
+      "p75": 8.65,
+      "min": 7.6,
+      "samples": 10
+    },
+    "commandpalette.10k.filter.frame": {
+      "median": 3.85,
+      "p75": 4.5,
+      "min": 2.8,
+      "samples": 20
+    },
+    "commandpalette.10k.mount.frame": {
+      "median": 4.25,
+      "p75": 5.125,
+      "min": 3.5,
+      "samples": 20
+    },
+    "console.10k.append1.frame": {
+      "median": 1.65,
+      "p75": 1.7,
+      "min": 1.2,
+      "samples": 20
+    },
+    "console.10k.append100.frame": {
+      "median": 6.25,
+      "p75": 6.8,
+      "min": 5.7,
+      "samples": 20
+    },
+    "console.10k.filter.frame": {
+      "median": 2.75,
+      "p75": 3.225,
+      "min": 1.9,
+      "samples": 20
+    },
+    "console.10k.mount.frame": {
+      "median": 4.45,
+      "p75": 4.7,
+      "min": 4,
+      "samples": 20
+    },
+    "console.10k.scroll.frame": {
+      "median": 2.3,
+      "p75": 2.5,
+      "min": 2,
+      "samples": 20
+    },
+    "draglist.10k.autoscroll.held": {
+      "median": 1.15,
+      "p75": 1.5,
+      "min": 0.6,
+      "samples": 40
+    },
+    "draglist.10k.mount.frame": {
+      "median": 1.8,
+      "p75": 1.925,
+      "min": 1.5,
+      "samples": 20
+    },
+    "filedialog.10k.filter.frame": {
+      "median": 7.35,
+      "p75": 7.55,
+      "min": 5.8,
+      "samples": 20
+    },
+    "filedialog.10k.mount.frame": {
+      "median": 17.4,
+      "p75": 20.7,
+      "min": 11.9,
+      "samples": 15
+    },
+    "filedialog.10k.sort.frame": {
+      "median": 6.05,
+      "p75": 6.225,
+      "min": 5.2,
+      "samples": 20
+    },
+    "hotkeysheet.2k.filter.frame": {
+      "median": 70,
+      "p75": 73.175,
+      "min": 55.6,
+      "samples": 20
+    },
+    "hotkeysheet.2k.mount.frame": {
+      "median": 104.1,
+      "p75": 107.3,
+      "min": 92.3,
+      "samples": 15
+    },
+    "hotkeysheet.300.filter.frame": {
+      "median": 10.6,
+      "p75": 13.625,
+      "min": 6.3,
+      "samples": 20
+    },
+    "hotkeysheet.300.mount.frame": {
+      "median": 16.8,
+      "p75": 17.25,
+      "min": 15,
+      "samples": 15
+    },
+    "linechart.10k.data.frame": {
+      "median": 3.05,
+      "p75": 3.55,
+      "min": 2.2,
+      "samples": 20
+    },
+    "linechart.10k.hover.frame": {
+      "median": 0.7,
+      "p75": 0.725,
+      "min": 0.4,
+      "samples": 20
+    },
+    "linechart.10k.mount.frame": {
+      "median": 2.6,
+      "p75": 2.825,
+      "min": 2.3,
+      "samples": 20
+    },
+    "listview.10k.filter.frame": {
+      "median": 1.8,
+      "p75": 1.925,
+      "min": 1.6,
+      "samples": 20
+    },
+    "listview.10k.mount.frame": {
+      "median": 1.9,
+      "p75": 2.05,
+      "min": 1.6,
+      "samples": 20
+    },
+    "listview.10k.scrolltoindex.frame": {
+      "median": 1.6,
+      "p75": 1.7,
+      "min": 1.4,
+      "samples": 20
+    },
+    "listview.10k.select.frame": {
+      "median": 0.7,
+      "p75": 0.825,
+      "min": 0.5,
+      "samples": 20
+    },
+    "nodecanvas.2k.drag.frame": {
+      "median": 2.8,
+      "p75": 3.1,
+      "min": 1.9,
+      "samples": 20
+    },
+    "nodecanvas.2k.mount.frame": {
+      "median": 6.9,
+      "p75": 7.1,
+      "min": 6.5,
+      "samples": 15
+    },
+    "nodecanvas.2k.pan.frame": {
+      "median": 6.65,
+      "p75": 7.8,
+      "min": 5,
+      "samples": 20
+    },
+    "progressdialog.10k.append100.frame": {
+      "median": 2.7,
+      "p75": 2.8,
+      "min": 2.3,
+      "samples": 20
+    },
+    "progressdialog.10k.open.frame": {
+      "median": 3.5,
+      "p75": 4,
+      "min": 2.8,
+      "samples": 20
+    },
+    "scatterplot.10k.data.frame": {
+      "median": 8.3,
+      "p75": 8.325,
+      "min": 7.9,
+      "samples": 20
+    },
+    "scatterplot.10k.hover.frame": {
+      "median": 0.6,
+      "p75": 0.725,
+      "min": 0.3,
+      "samples": 20
+    },
+    "scatterplot.10k.mount.frame": {
+      "median": 7.9,
+      "p75": 8.125,
+      "min": 7.8,
+      "samples": 20
+    },
+    "settingspanel.10k.clear.frame": {
+      "median": 3.6,
+      "p75": 3.7,
+      "min": 3.2,
+      "samples": 20
+    },
+    "settingspanel.10k.mount.frame": {
+      "median": 5.35,
+      "p75": 5.55,
+      "min": 5,
+      "samples": 20
+    },
+    "settingspanel.10k.narrow.frame": {
+      "median": 4.2,
+      "p75": 4.5,
+      "min": 3.8,
+      "samples": 20
+    },
+    "settingspanel.10k.searchall.frame": {
+      "median": 8,
+      "p75": 8.2,
+      "min": 7.3,
+      "samples": 20
+    },
+    "settingspanel.2k.clear.frame": {
+      "median": 4,
+      "p75": 4.425,
+      "min": 3.4,
+      "samples": 20
+    },
+    "settingspanel.2k.mount.frame": {
+      "median": 4.05,
+      "p75": 4.6,
+      "min": 3.6,
+      "samples": 20
+    },
+    "settingspanel.2k.narrow.frame": {
+      "median": 4.35,
+      "p75": 4.55,
+      "min": 3.6,
+      "samples": 20
+    },
+    "settingspanel.2k.searchall.frame": {
+      "median": 5.55,
+      "p75": 5.875,
+      "min": 5,
+      "samples": 20
+    },
+    "table.10k.mount.frame": {
+      "median": 1.75,
+      "p75": 1.9,
+      "min": 1.4,
+      "samples": 20
+    },
+    "table.10k.scrolltoindex.frame": {
+      "median": 1.5,
+      "p75": 1.625,
+      "min": 1.3,
+      "samples": 20
+    },
+    "table.10k.select.frame": {
+      "median": 0.7,
+      "p75": 0.825,
+      "min": 0.4,
+      "samples": 20
+    },
+    "table.10k.sort.frame": {
+      "median": 1.55,
+      "p75": 1.725,
+      "min": 1.3,
+      "samples": 20
+    },
+    "textarea.100k.keystroke.frame": {
+      "median": 62,
+      "p75": 65.875,
+      "min": 53.8,
+      "samples": 30
+    },
+    "textarea.100k.mount.frame": {
+      "median": 418.45,
+      "p75": 446.55,
+      "min": 402.8,
+      "samples": 10
+    },
+    "textarea.10k.keystroke.frame": {
+      "median": 5,
+      "p75": 5.575,
+      "min": 3.9,
+      "samples": 30
+    },
+    "textarea.10k.mount.frame": {
+      "median": 42,
+      "p75": 42.55,
+      "min": 41,
+      "samples": 10
+    },
+    "theme.heavypage.switch.frame": {
+      "median": 33.15,
+      "p75": 33.85,
+      "min": 30.9,
+      "samples": 20
+    },
+    "timeline.rig.drop.frame": {
+      "median": 8.25,
+      "p75": 10.35,
+      "min": 7,
+      "samples": 20
+    },
+    "timeline.rig.hscroll.frame": {
+      "median": 49.7,
+      "p75": 55.8,
+      "min": 41.8,
+      "samples": 20
+    },
+    "timeline.rig.hstep.frame": {
+      "median": 13.9,
+      "p75": 14.15,
+      "min": 13.1,
+      "samples": 20
+    },
+    "timeline.rig.mount.frame": {
+      "median": 76.25,
+      "p75": 79.625,
+      "min": 62.5,
+      "samples": 20
+    },
+    "timeline.rig.vscroll.frame": {
+      "median": 64.9,
+      "p75": 71.875,
+      "min": 43.9,
+      "samples": 20
+    },
+    "timeline.rig.vstep.frame": {
+      "median": 10.25,
+      "p75": 10.875,
+      "min": 8.9,
+      "samples": 20
+    },
+    "tree.10k.mount.frame": {
+      "median": 2.75,
+      "p75": 2.9,
+      "min": 2.3,
+      "samples": 20
+    },
+    "tree.10k.scrolltoindex.frame": {
+      "median": 2.4,
+      "p75": 2.625,
+      "min": 2.2,
+      "samples": 20
+    },
+    "tree.10k.select.frame": {
+      "median": 0.9,
+      "p75": 1,
+      "min": 0.7,
+      "samples": 20
+    },
+    "tree.10k.toggle.frame": {
+      "median": 0.35,
+      "p75": 0.4,
+      "min": 0.2,
+      "samples": 20
+    },
+    "zonetimeline.2k.hover.frame": {
+      "median": 1.05,
+      "p75": 1.2,
+      "min": 0.7,
+      "samples": 20
+    },
+    "zonetimeline.2k.mount.frame": {
+      "median": 9.3,
+      "p75": 9.95,
+      "min": 8.5,
+      "samples": 20
+    },
+    "zonetimeline.2k.zoom.frame": {
+      "median": 3.75,
+      "p75": 4.4,
+      "min": 2.6,
+      "samples": 20
+    }
+  }
+}

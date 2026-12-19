@@ -13,8 +13,11 @@
     "css-module": "node scripts/css-module.ts",
     "coverage": "node scripts/coverage.ts",
     "gallery": "pnpm --filter forge-gallery dev",
-    "tsc": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project packages/forge-solid/tsconfig.json && tsc --noEmit --project gallery/tsconfig.json",
-    "test": "vitest run"
+    "tsc": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project packages/forge-solid/tsconfig.json && tsc --noEmit --project gallery/tsconfig.json && tsc --noEmit --project bench/tsconfig.json",
+    "test": "vitest run",
+    "bench": "vitest bench --project \"perf*\" --run",
+    "bench:record": "node scripts/bench.ts record",
+    "bench:compare": "node scripts/bench.ts compare"
   },
   "devDependencies": {
     "@solidjs/testing-library": "^0.8.10",

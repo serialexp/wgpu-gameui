@@ -26,5 +26,11 @@ export const STORIES_DIR = fileURLToPath(new URL("../gallery/src/stories/", impo
 export const GALLERY_RUST_DIR = fileURLToPath(new URL("../gallery/public/rust/", import.meta.url));
 /** `<repo>/forge/manifest.json`. */
 export const MANIFEST_PATH = fileURLToPath(new URL("../../forge/manifest.json", import.meta.url));
+/** `<repo>/web/`: the web workspace (where `pnpm bench` runs). */
+export const WEB_DIR = fileURLToPath(new URL("../", import.meta.url));
+/** `<repo>/web/bench/.latest/`: the last bench run's per-bench results (gitignored). */
+export const BENCH_LATEST_DIR = fileURLToPath(new URL("../bench/.latest/", import.meta.url));
+/** `<repo>/web/bench/baseline.json`: the recorded baseline `pnpm bench:compare` reads. */
+export const BENCH_BASELINE_PATH = fileURLToPath(new URL("../bench/baseline.json", import.meta.url));
 /** `<repo>/web/pending.json`: manifest ids not ported yet (the completion gate). */
 export const PENDING_PATH = fileURLToPath(new URL("../pending.json", import.meta.url));
