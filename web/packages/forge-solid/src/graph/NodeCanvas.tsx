@@ -27,6 +27,7 @@
 //   still a span, so panning repaints nothing.
 
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -318,6 +319,9 @@ export function NodeCanvas(rawProps: NodeCanvasProps): JSX.Element {
     props.onViewChange?.(v);
   };
   const [size, setSize] = createSignal({ w: 0, h: 0 }, { equals: (a, b) => a.w === b.w && a.h === b.h });
+  // False until onMount has read the canvas's size: until then nothing is mounted, so the first
+  // render doesn't build every node only for the cull to dispose all but the visible ones.
+  const [measured, setMeasured] = createSignal(false);
   const [mode, setMode] = createSignal<"pan" | "space" | "move" | null>(null);
   const [box, setBox] = createSignal<Rect | null>(null);
   const [anchor, setAnchor] = createSignal<(Anchor & { skip: string | null }) | null>(null);
@@ -375,7 +379,8 @@ export function NodeCanvas(rawProps: NodeCanvasProps): JSX.Element {
     return n && p ? { x: n.x + p.x, y: n.y + p.y } : null;
   };
 
-  // What is mounted: the view's world rect grown by CULL_MARGIN; null (everything) without layout.
+  // What is mounted: the view's world rect grown by CULL_MARGIN; null (everything) without layout
+  // (a canvas that measures 0 × 0, as in jsdom). Nothing is mounted before the first measure.
   const cullRect = createMemo((): Rect | null => {
     const s = size();
     if (!s.w || !s.h) return null;
@@ -387,6 +392,7 @@ export function NodeCanvas(rawProps: NodeCanvasProps): JSX.Element {
   const shownIds = createMemo(
     () => {
       const all = ids();
+      if (!measured()) return [];
       const r = cullRect();
       if (!r) return all;
       const m = byId();
@@ -404,6 +410,7 @@ export function NodeCanvas(rawProps: NodeCanvasProps): JSX.Element {
   );
   const shownEdges = createMemo(
     () => {
+      if (!measured()) return [];
       const r = cullRect();
       const skip = anchor()?.skip;
       const out: GraphEdge[] = [];
@@ -469,7 +476,10 @@ export function NodeCanvas(rawProps: NodeCanvasProps): JSX.Element {
         ? null
         : new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
     ro?.observe(el);
-    setSize({ w: el.clientWidth, h: el.clientHeight });
+    batch(() => {
+      setSize({ w: el.clientWidth, h: el.clientHeight });
+      setMeasured(true);
+    });
     if (props.fitOnMount && !props.defaultView) fit();
     const wheel = (e: WheelEvent) => {
       if ((e.target as Element).closest?.("[data-graph-ui]")) return;

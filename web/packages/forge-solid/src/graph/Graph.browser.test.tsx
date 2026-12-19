@@ -49,22 +49,10 @@ const centre = (el: Element) => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
 import { createSignal } from "solid-js";
-import type { GraphNodeData } from "./GraphNode.tsx";
-import type { GraphEdge, NodeGraph } from "./graphGeometry.ts";
+import { graphGrid as grid } from "../scale.test-util.ts";
+import type { NodeGraph } from "./graphGeometry.ts";
 import { NodeCanvas } from "./NodeCanvas.tsx";
 import { NodeSearch } from "./NodeSearch.tsx";
-
-function grid(cols: number, rows: number): NodeGraph {
-  const nodes: GraphNodeData[] = [];
-  const edges: GraphEdge[] = [];
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < cols; c++) {
-      const id = `n${r}_${c}`;
-      nodes.push({ id, title: id, x: c * 260, y: r * 200, inputs: [{ id: "i", type: "float" }], outputs: [{ id: "o", type: "float" }] });
-      if (c) edges.push({ id: `e${id}`, from: { node: `n${r}_${c - 1}`, port: "o" }, to: { node: id, port: "i" } });
-    }
-  return { nodes, edges };
-}
 
 const W = 800;
 const H = 500;
@@ -93,6 +81,29 @@ describe("NodeCanvas at scale", () => {
     await expect.poll(() => r.container.querySelector('[data-node-id="n0_0"]')).toBeNull();
     expect(r.container.querySelector('[data-node-id="n21_20"]')).toBeTruthy();
     expect(count()).toBeLessThanOrEqual(BOUND);
+  });
+
+  test("mounting builds only the nodes near the view, never all of them to cull afterwards", async () => {
+    const g = grid(40, 50);
+    // A node disposed during the mount was built for nothing: before the first measure the
+    // canvas used to mount all 2 000, and the cull then removed all but the visible ones.
+    let removed = 0;
+    const count = (list: NodeList) => {
+      for (const n of list) if (n instanceof Element) removed += (n.matches("[data-node-id]") ? 1 : 0) + n.querySelectorAll("[data-node-id]").length;
+    };
+    const mo = new MutationObserver((records) => {
+      for (const r of records) count(r.removedNodes);
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    const r = mount(() => <NodeCanvas defaultGraph={g} defaultView={{ x: 0, y: 0, zoom: 1 }} style={{ width: `${W}px`, height: `${H}px` }} />);
+    await nextFrame();
+    await nextFrame();
+    for (const rec of mo.takeRecords()) count(rec.removedNodes);
+    mo.disconnect();
+    expect(removed).toBe(0);
+    const n = r.container.querySelectorAll("[data-node-id]").length;
+    expect(n).toBeGreaterThan(10);
+    expect(n).toBeLessThanOrEqual(BOUND);
   });
 
   test("zoomed all the way out, the minimap is painted and the mount stays bounded by the view", async () => {
