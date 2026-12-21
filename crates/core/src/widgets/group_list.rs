@@ -478,7 +478,13 @@ impl<'a> GroupMore<'a> {
 /// the conversation it came from). See [`GroupList`].
 #[derive(Clone, Copy, Debug)]
 pub struct GroupLine<'a> {
-    /// The mono label after the glyph ("#31").
+    /// A mono key before the label ("AUI-112"), in
+    /// [`key_ink`](Self::key_ink); empty for none.
+    pub key: &'a str,
+    /// The key's ink, when the line isn't selected.
+    pub key_ink: [f32; 4],
+    /// The mono label after the glyph and the key ("#31"); may be empty
+    /// when the key says it all.
     pub label: &'a str,
     /// The sans title, cut short with an ellipsis.
     pub title: &'a str,
@@ -489,6 +495,9 @@ pub struct GroupLine<'a> {
     pub status: &'a str,
     /// The glyph's and the status word's ink, when the line isn't selected.
     pub ink: [f32; 4],
+    /// The glyph's own ink in place of [`ink`](Self::ink), when the line
+    /// isn't selected (an issue's type glyph beside its status word).
+    pub glyph_ink: Option<[f32; 4]>,
     /// Nesting depth, the item's above it; each step indents by
     /// [`GROUP_DEPTH_INDENT`].
     pub depth: u8,
@@ -505,11 +514,14 @@ impl<'a> GroupLine<'a> {
     /// A line at depth 0 with no glyph or status, the rail running on.
     pub fn new(label: &'a str, title: &'a str) -> Self {
         Self {
+            key: "",
+            key_ink: [1.0; 4],
             label,
             title,
             glyph: "",
             status: "",
             ink: [1.0; 4],
+            glyph_ink: None,
             depth: 0,
             last: false,
             outer_rail: None,
@@ -522,6 +534,21 @@ impl<'a> GroupLine<'a> {
         self.glyph = glyph;
         self.status = status;
         self.ink = ink;
+        self
+    }
+
+    /// Put the mono `key` before the label, in `ink`.
+    #[must_use]
+    pub fn key(mut self, key: &'a str, ink: [f32; 4]) -> Self {
+        self.key = key;
+        self.key_ink = ink;
+        self
+    }
+
+    /// Draw the glyph in `ink` rather than the status word's.
+    #[must_use]
+    pub fn glyph_ink(mut self, ink: [f32; 4]) -> Self {
+        self.glyph_ink = Some(ink);
         self
     }
 
@@ -858,7 +885,14 @@ impl GroupList {
                 GroupRow::Header(h) => scope_name("GroupHeader", h.name),
                 GroupRow::Item(item) => scope_name("GroupItem", item.title),
                 GroupRow::More(m) => scope_name("GroupMore", m.label),
-                GroupRow::Line(line) => scope_name("GroupLine", line.label),
+                GroupRow::Line(line) => scope_name(
+                    "GroupLine",
+                    if line.label.is_empty() {
+                        line.key
+                    } else {
+                        line.label
+                    },
+                ),
             };
             list.push_debug_scope_rect(name, world);
             match r {
@@ -1377,14 +1411,22 @@ fn draw_line(list: &mut DrawList, s: &StyleResolver, line: &GroupLine, p: RowPai
         rail.color,
     );
 
-    let (label_ink, title_ink, status_ink) = if p.selected {
+    let (key_ink, label_ink, title_ink, status_ink, glyph_ink) = if p.selected {
         (
             chrome.selected_ink,
             chrome.selected_ink,
+            chrome.selected_ink,
+            chrome.selected_status_ink,
             chrome.selected_status_ink,
         )
     } else {
-        (s.ink(Ink::Row), s.ink(Ink::Caption), line.ink)
+        (
+            line.key_ink,
+            s.ink(Ink::Row),
+            s.ink(Ink::Caption),
+            line.ink,
+            line.glyph_ink.unwrap_or(line.ink),
+        )
     };
     let glyph_x = left + LINE_RAIL_W + LINE_GAP;
     if !line.glyph.is_empty() {
@@ -1397,7 +1439,7 @@ fn draw_line(list: &mut DrawList, s: &StyleResolver, line: &GroupLine, p: RowPai
                 TextSize::Caption,
                 Ink::Row,
             )
-            .with_color_f32(status_ink);
+            .with_color_f32(glyph_ink);
         let (w, _) = list.measure_block(&glyph);
         glyph.x = glyph_x + (LINE_GLYPH_W - w) * 0.5;
         list.text(glyph);
@@ -1413,13 +1455,18 @@ fn draw_line(list: &mut DrawList, s: &StyleResolver, line: &GroupLine, p: RowPai
             .with_color_f32(status_ink);
         text_right(list, block, right) - LINE_GAP
     };
-    let label_x = glyph_x + LINE_GLYPH_W + LINE_GAP;
-    let label = s
-        .mono_block(line.label, label_x, y, TextSize::Meta, Ink::Row)
-        .with_color_f32(label_ink);
-    let (label_w, _) = list.measure_block(&label);
-    list.text(label);
-    let title_x = label_x + label_w + LINE_GAP;
+    let mut title_x = glyph_x + LINE_GLYPH_W + LINE_GAP;
+    for (text, ink) in [(line.key, key_ink), (line.label, label_ink)] {
+        if text.is_empty() {
+            continue;
+        }
+        let block = s
+            .mono_block(text, title_x, y, TextSize::Meta, Ink::Row)
+            .with_color_f32(ink);
+        let (w, _) = list.measure_block(&block);
+        list.text(block);
+        title_x += w + LINE_GAP;
+    }
     list.text(
         s.sans_block(line.title, title_x, y, TextSize::Meta, Ink::Caption)
             .with_color_f32(title_ink)
@@ -2146,6 +2193,59 @@ mod tests {
         assert_eq!(title.font, theme.font);
         assert_eq!(glyph.font_size, s.text_size(TextSize::Caption));
         assert_eq!(title.font_size, s.text_size(TextSize::Meta));
+    }
+
+    #[test]
+    fn a_line_can_lead_with_a_key_in_its_own_ink_and_a_glyph_in_another() {
+        const BLUE: [f32; 4] = [0.5, 0.7, 0.9, 1.0];
+        const GREEN: [f32; 4] = [0.4, 0.8, 0.4, 1.0];
+        let rows = [
+            GroupRow::Item(GroupItem::new("Revert store I/O")),
+            GroupRow::Line(
+                GroupLine::new("#31 #34", "Store I/O back to sync")
+                    .key("AUI-112", BLUE)
+                    .status("✗", "Failing checks", RED),
+            ),
+            GroupRow::Line(
+                GroupLine::new("", "Retry the store")
+                    .key("AUI-118", BLUE)
+                    .status("▲", "In Progress", BLUE)
+                    .glyph_ink(GREEN)
+                    .last(true),
+            ),
+        ];
+        let (mut list, _) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut GroupListState::new(),
+            &mut at(-1.0, -1.0),
+        );
+        let key = text(&list, "AUI-112").clone();
+        let label = text(&list, "#31 #34").clone();
+        let title = text(&list, "Store I/O back to sync").clone();
+        let (key_w, _) = list.measure_block(&key);
+        let (label_w, _) = list.measure_block(&label);
+        let start = LINE_PAD_LEFT + LINE_RAIL_W + LINE_GAP + LINE_GLYPH_W + LINE_GAP;
+        assert_eq!(key.x, start);
+        assert!((label.x - (key.x + key_w + LINE_GAP)).abs() < 0.01);
+        assert!((title.x - (label.x + label_w + LINE_GAP)).abs() < 0.01);
+        assert_eq!(key.color, text_color(BLUE));
+        assert_eq!(text(&list, "✗").color, text_color(RED));
+
+        // With no label, the title follows the key; the glyph has its own ink.
+        let key = text(&list, "AUI-118").clone();
+        let (key_w, _) = list.measure_block(&key);
+        assert_eq!(key.x, start);
+        assert!((text(&list, "Retry the store").x - (key.x + key_w + LINE_GAP)).abs() < 0.01);
+        assert_eq!(text(&list, "▲").color, text_color(GREEN));
+        assert_eq!(text(&list, "In Progress").color, text_color(BLUE));
+        assert!(
+            list.debug_scopes()
+                .iter()
+                .any(|s| s.name == r#"GroupLine "AUI-118""#),
+            "an issue's line is named by its key"
+        );
     }
 
     #[test]
