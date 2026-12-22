@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 (2026-12-22)
+
+### Features
+
+- soft wrap for CodeEditor
+- SQL, through tree-sitter-sequel; the theme inks float, field and storageclass captures
+
 ## 0.6.0 (2026-11-19)
 
 ### BREAKING CHANGES

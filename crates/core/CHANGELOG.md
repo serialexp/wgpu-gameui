@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.9.0 (2026-12-22)
+
+### Features
+
+- thin line rows on a rail, and a chip on headers
+- run a family's rail through the lines between its items
+- add an aligned horizontal_gradient quad
+- analytic arcs (sdf-lines Phase 4)
+- upstream snapshot, shared component manifest, and Rust gallery coverage against it
+- a virtualised grid over a caller's columnar cells, sorted through a row permutation
+- SQL, through tree-sitter-sequel; the theme inks float, field and storageclass captures
+- support masked text inputs in TextInputOptions and Setting::text
+- support a secondary chip on GroupItem
+
+### Bug Fixes
+
+- overlay keeps the DS's warm keycap
+
+### Refactoring
+
+- pure seed helpers that apply is built on
+
+### Build
+
+- move to Rust 1.99.1
+
 ## 0.8.1 (2026-12-11)
 
 ### Tests
