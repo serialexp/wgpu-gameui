@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 (2026-12-22)
+
+### BREAKING CHANGES
+
+- feat!: forge banner, skeleton and slim progress bar
+
+### Features
+
+- handles in their own ink, with a resolver for their text, ink and link
+- a line's key in its own ink, and a glyph ink apart from the status
+- a header can carry an image mark in place of its chip
+
 ## 0.9.0 (2026-12-22)
 
 ### Features
