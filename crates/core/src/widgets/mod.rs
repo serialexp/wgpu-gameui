@@ -188,9 +188,10 @@ pub use gradient_ramp::{
 pub use group::Group;
 #[cfg(feature = "phosphor-icons")]
 pub use group_list::{
-    GROUP_DEPTH_INDENT, GROUP_HEADER_HEIGHT, GROUP_ITEM_HEIGHT, GROUP_LINE_HEIGHT,
-    GROUP_MORE_HEIGHT, GroupHeader, GroupItem, GroupLayout, GroupLine, GroupList, GroupListOutput,
-    GroupListState, GroupMenuRequest, GroupMore, GroupRow, GroupRowKind,
+    GROUP_DEPTH_INDENT, GROUP_HEADER_HEIGHT, GROUP_HEADER_MARK, GROUP_ITEM_HEIGHT,
+    GROUP_LINE_HEIGHT, GROUP_MORE_HEIGHT, GroupHeader, GroupItem, GroupLayout, GroupLine,
+    GroupList, GroupListOutput, GroupListState, GroupMenuRequest, GroupMore, GroupRow,
+    GroupRowKind,
 };
 pub use hit_zone::{HitZone, HitZoneOutput};
 pub use hud::{

@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use crate::SpriteId;
 use crate::layout::Rect;
 use crate::render::PhosphorIcon;
 use crate::style::{Ink, StyleKey, StyleResolver, TextSize};
@@ -41,6 +42,8 @@ const ITEM_GAP: f32 = 8.0;
 const CARET_W: f32 = 10.0;
 /// A header's thumb size.
 const HEADER_THUMB: f32 = 14.0;
+/// The side of the image [`GroupHeader::mark`] draws.
+pub const GROUP_HEADER_MARK: f32 = 12.0;
 /// An item's content height (without its rule), and the centres of its two
 /// text lines: a 14.3 px title line, a 2 px gap and a 13 px sub line,
 /// centred in the row.
@@ -198,6 +201,9 @@ pub struct GroupHeader<'a> {
     /// A compact chip before the asking count and the count: its text and
     /// tone (where a project's code lives, "github").
     pub chip: Option<(&'a str, BadgeTone)>,
+    /// A loaded image drawn where a chip would be, and what multiplies it:
+    /// the mark of the forge a project's code lives on.
+    pub mark: Option<(SpriteId, [f32; 4])>,
     /// Whether the group is open (the triangle points down).
     pub open: bool,
     /// The tile before the name.
@@ -219,6 +225,7 @@ impl<'a> GroupHeader<'a> {
             count: "",
             asking: "",
             chip: None,
+            mark: None,
             open: true,
             thumb: None,
             mono: true,
@@ -245,6 +252,14 @@ impl<'a> GroupHeader<'a> {
     #[must_use]
     pub fn chip(mut self, text: &'a str, tone: BadgeTone) -> Self {
         self.chip = Some((text, tone));
+        self
+    }
+
+    /// Show the loaded image `sprite`, multiplied by `tint`, before the
+    /// count ([`GROUP_HEADER_MARK`] square), as a chip with no words.
+    #[must_use]
+    pub fn mark(mut self, sprite: SpriteId, tint: [f32; 4]) -> Self {
+        self.mark = Some((sprite, tint));
         self
     }
 
@@ -1150,6 +1165,16 @@ fn draw_header(list: &mut DrawList, s: &StyleResolver, h: &GroupHeader, p: RowPa
         let dot_x = number - ASKING_GAP - ASKING_DOT * 0.5;
         asking_dot(list, s, (dot_x, cy), ASKING_DOT, ASKING_BLUR);
         right = dot_x - ASKING_DOT * 0.5 - HEADER_GAP;
+    }
+    if let Some((sprite, tint)) = h.mark {
+        let mark = Rect::new(
+            right - GROUP_HEADER_MARK,
+            (cy - GROUP_HEADER_MARK * 0.5).round(),
+            GROUP_HEADER_MARK,
+            GROUP_HEADER_MARK,
+        );
+        list.image(sprite, mark, tint);
+        right = mark.x - HEADER_GAP;
     }
     if let Some((text, tone)) = h.chip {
         let y = (cy - BADGE_COMPACT_HEIGHT * 0.5).round();
@@ -2432,6 +2457,42 @@ mod tests {
         let cy = (GROUP_HEADER_HEIGHT - 1.0) * 0.5;
         assert_eq!(plate.rect[1], (cy - BADGE_COMPACT_HEIGHT * 0.5).round());
         assert_eq!(plate.rect[3], BADGE_COMPACT_HEIGHT);
+    }
+
+    #[test]
+    fn a_header_mark_sits_between_the_name_and_the_count() {
+        let tint = [0.9, 0.5, 0.2, 1.0];
+        let rows = vec![GroupRow::Header(
+            GroupHeader::new("agent-ui").count("3").mark(7, tint),
+        )];
+        let (list, _) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut GroupListState::new(),
+            &mut at(-1.0, -1.0),
+        );
+        let count = text(&list, "3").clone();
+        let name = text(&list, "agent-ui").clone();
+        let drawn: Vec<_> = list.icons.iter().filter(|i| i.sprite == Some(7)).collect();
+        assert_eq!(drawn.len(), 1, "one mark");
+        assert_eq!(drawn[0].tint, tint);
+        let [left, top] = drawn[0].corners[0];
+        let [right, bottom] = drawn[0].corners[2];
+        assert_eq!(
+            (right - left, bottom - top),
+            (GROUP_HEADER_MARK, GROUP_HEADER_MARK)
+        );
+        assert!(
+            (right + HEADER_GAP - count.x).abs() < 0.5,
+            "a gap before the count"
+        );
+        assert!(
+            (name.x + name.max_width - (left - HEADER_GAP)).abs() < 0.01,
+            "the name stops a gap short of the mark"
+        );
+        let cy = (GROUP_HEADER_HEIGHT - 1.0) * 0.5;
+        assert_eq!(top, (cy - GROUP_HEADER_MARK * 0.5).round());
     }
 
     #[test]
