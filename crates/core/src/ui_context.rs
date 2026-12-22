@@ -152,6 +152,10 @@ pub struct TextInputOptions {
     /// Set in the theme's [`mono_font`](crate::Theme::mono_font): a command,
     /// a path, a handle.
     pub mono: bool,
+    /// When `Some(ch)`, every character is displayed as `ch` while the buffer
+    /// keeps the plaintext (single-line; suppresses copy/cut, undo history,
+    /// and inline IME preedit).
+    pub mask: Option<char>,
 }
 
 /// Reserved [`FocusId`] the façade's tree occupies in the Tab ring — the whole
@@ -2278,14 +2282,7 @@ impl<'a> UiContext<'a> {
         placeholder: &str,
         w: Option<f32>,
     ) -> bool {
-        self.text_input_masked(
-            id,
-            buffer,
-            placeholder,
-            w,
-            None,
-            TextInputOptions::default(),
-        )
+        self.text_input_with(id, buffer, placeholder, w, TextInputOptions::default())
     }
 
     /// [`text_input`](Self::text_input) with the error border and ring while
@@ -2302,11 +2299,11 @@ impl<'a> UiContext<'a> {
             invalid,
             ..TextInputOptions::default()
         };
-        self.text_input_masked(id, buffer, placeholder, w, None, options)
+        self.text_input_with(id, buffer, placeholder, w, options)
     }
 
-    /// [`text_input`](Self::text_input) drawn as `options` says: refused, or
-    /// set in the mono face.
+    /// [`text_input`](Self::text_input) drawn as `options` says: refused,
+    /// set in the mono face, or masked as a secret.
     pub fn text_input_with(
         &mut self,
         id: FocusId,
@@ -2315,7 +2312,28 @@ impl<'a> UiContext<'a> {
         w: Option<f32>,
         options: TextInputOptions,
     ) -> bool {
-        self.text_input_masked(id, buffer, placeholder, w, None, options)
+        let Some((_, theme)) = self.interactive_refs() else {
+            return false;
+        };
+        let width = w.unwrap_or_else(|| self.default_field_width());
+        let font = if options.mono {
+            theme.mono_font.clone()
+        } else {
+            None
+        };
+        self.retained_text_field(
+            id,
+            buffer,
+            placeholder,
+            [width, theme.input_height],
+            TextInput::new,
+            |ti, _, id, ctx| {
+                ti.mask = options.mask;
+                ti.invalid = options.invalid;
+                ti.font = font;
+                ti.draw(id, ctx);
+            },
+        )
     }
 
     /// Password field: like [`text_input`](Self::text_input) but characters are
@@ -2328,14 +2346,11 @@ impl<'a> UiContext<'a> {
         placeholder: &str,
         w: Option<f32>,
     ) -> bool {
-        self.text_input_masked(
-            id,
-            buffer,
-            placeholder,
-            w,
-            Some('•'),
-            TextInputOptions::default(),
-        )
+        let options = TextInputOptions {
+            mask: Some('•'),
+            ..TextInputOptions::default()
+        };
+        self.text_input_with(id, buffer, placeholder, w, options)
     }
 
     /// Search field: a round well with a magnifier, the text, and a clear key
@@ -2363,42 +2378,6 @@ impl<'a> UiContext<'a> {
             TextInput::new,
             |ti, rect, id, ctx| {
                 crate::SearchField::new().draw(ti, id, rect, ctx);
-            },
-        )
-    }
-
-    /// Shared body for [`text_input`](Self::text_input) /
-    /// [`password_input`](Self::password_input): `mask` selects plaintext (`None`)
-    /// vs masked (`Some(ch)`) display, and `options` the error ring and face.
-    fn text_input_masked(
-        &mut self,
-        id: FocusId,
-        buffer: &mut String,
-        placeholder: &str,
-        w: Option<f32>,
-        mask: Option<char>,
-        options: TextInputOptions,
-    ) -> bool {
-        let Some((_, theme)) = self.interactive_refs() else {
-            return false;
-        };
-        let width = w.unwrap_or_else(|| self.default_field_width());
-        let font = if options.mono {
-            theme.mono_font.clone()
-        } else {
-            None
-        };
-        self.retained_text_field(
-            id,
-            buffer,
-            placeholder,
-            [width, theme.input_height],
-            TextInput::new,
-            |ti, _, id, ctx| {
-                ti.mask = mask;
-                ti.invalid = options.invalid;
-                ti.font = font;
-                ti.draw(id, ctx);
             },
         )
     }
@@ -6203,6 +6182,38 @@ mod tests {
         };
         assert_eq!(frame(true), theme.mono_font);
         assert_eq!(frame(false), None, "back to the theme's font");
+    }
+
+    #[test]
+    fn text_input_with_combines_mono_and_mask() {
+        let mut theme = Theme::default();
+        theme.mono_font = Some(FontHandle("Some Mono".into()));
+        let mut state = UiState::new();
+        let mut buffer = String::from("s3cr3t");
+        let mut input = InputState::default();
+        state.begin_frame(&mut input, &theme, 0.0, &crate::KeyboardNav);
+        let mut list = DrawList::new();
+        {
+            let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
+            let options = TextInputOptions {
+                mono: true,
+                mask: Some('•'),
+                ..TextInputOptions::default()
+            };
+            ui.text_input_with(7, &mut buffer, "", Some(160.0), options);
+        }
+        state.end_frame(&[]);
+        assert!(
+            !list.texts.iter().any(|t| t.content == "s3cr3t"),
+            "plaintext must not be drawn when masked"
+        );
+        let drawn = list
+            .texts
+            .iter()
+            .find(|t| t.content == "••••••")
+            .expect("bullets are drawn");
+        assert_eq!(drawn.font, theme.mono_font);
+        assert_eq!(buffer, "s3cr3t");
     }
 
     #[test]

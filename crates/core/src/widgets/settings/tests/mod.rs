@@ -2004,3 +2004,30 @@ fn a_slider_keeps_the_gamepads_left_and_right() {
     assert_eq!(h.focused(), Some(field));
     assert!(h.values.number("video.gamma") > 1.0);
 }
+
+#[test]
+fn a_masked_text_setting_draws_bullets_and_keeps_plaintext() {
+    static FIELDS: &[Setting] = &[Setting::text("auth.secret", "Secret", "hunter2")
+        .mono()
+        .masked()];
+    static SECRET_SCHEMA: SettingsSchema = SettingsSchema::new(&[SettingsTab::new(
+        "auth",
+        "Auth",
+        &[SettingsPage::new(
+            "creds",
+            "Credentials",
+            &[SettingsSection::new("Auth", FIELDS)],
+        )],
+    )]);
+    let mut h = Harness::new(SECRET_SCHEMA);
+    h.idle();
+    assert_eq!(h.values.text("auth.secret"), "hunter2");
+    assert!(
+        !h.list.texts.iter().any(|t| t.content == "hunter2"),
+        "plaintext secret must not be drawn"
+    );
+    assert!(
+        h.list.texts.iter().any(|t| t.content == "•••••••"),
+        "masked setting must draw bullets"
+    );
+}

@@ -228,6 +228,8 @@ pub enum SettingKind<'a> {
         placeholder: &'a str,
         /// Drawn in the mono face: a path, a handle, an identifier.
         mono: bool,
+        /// Masked as bullets (`•`) while storing plaintext: a password or secret.
+        masked: bool,
     },
     /// On or off.
     Toggle,
@@ -351,6 +353,7 @@ impl<'a> Setting<'a> {
             SettingKind::Text {
                 placeholder: "",
                 mono: false,
+                masked: false,
             },
             SettingDefault::Text(default),
         )
@@ -527,11 +530,17 @@ impl<'a> Setting<'a> {
     /// Draw a [`Text`](SettingKind::Text) setting in the mono face; no effect
     /// on other kinds.
     pub const fn mono(mut self) -> Self {
-        if let SettingKind::Text { placeholder, .. } = self.kind {
-            self.kind = SettingKind::Text {
-                placeholder,
-                mono: true,
-            };
+        if let SettingKind::Text { mono, .. } = &mut self.kind {
+            *mono = true;
+        }
+        self
+    }
+
+    /// Mask a [`Text`](SettingKind::Text) setting's characters as bullets
+    /// (`•`) while storing the real plaintext; no effect on other kinds.
+    pub const fn masked(mut self) -> Self {
+        if let SettingKind::Text { masked, .. } = &mut self.kind {
+            *masked = true;
         }
         self
     }
@@ -706,18 +715,32 @@ mod tests {
 
     #[test]
     fn modifiers_only_touch_the_kinds_they_belong_to() {
-        let text = Setting::text("t", "T", "").placeholder("name").mono();
+        let text = Setting::text("t", "T", "")
+            .placeholder("name")
+            .mono()
+            .masked();
         assert_eq!(
             text.kind,
             SettingKind::Text {
                 placeholder: "name",
-                mono: true
+                mono: true,
+                masked: true,
+            }
+        );
+        let reverse = Setting::text("t2", "T2", "").masked().mono();
+        assert_eq!(
+            reverse.kind,
+            SettingKind::Text {
+                placeholder: "",
+                mono: true,
+                masked: true,
             }
         );
         let toggle = Setting::toggle("t", "T", true)
             .decimals(3)
             .unit("ms")
-            .mono();
+            .mono()
+            .masked();
         assert_eq!(toggle.kind, SettingKind::Toggle);
         let number = Setting::number("n", "N", 5.0, 0.0, 10.0, 0.5)
             .decimals(1)

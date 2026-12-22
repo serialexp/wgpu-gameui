@@ -673,6 +673,7 @@ mod gallery_settings {
                     let options = TextInputOptions {
                         mono: true,
                         invalid: setting.invalid(),
+                        ..TextInputOptions::default()
                     };
                     let _ = ui.text_input_with(
                         FIELD + field as FocusId,
@@ -995,6 +996,7 @@ fn settings_sections(
         let options = TextInputOptions {
             mono: true,
             invalid: field.invalid(),
+            ..TextInputOptions::default()
         };
         let _ = ui.text_input_with(
             900 + index as u64,

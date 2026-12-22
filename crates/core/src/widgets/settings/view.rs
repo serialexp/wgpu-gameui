@@ -2785,11 +2785,16 @@ fn draw_control(
         ui.translate(x, rect.y);
     };
     match setting.kind {
-        SettingKind::Text { placeholder, mono } => {
+        SettingKind::Text {
+            placeholder,
+            mono,
+            masked,
+        } => {
             let mut text = values.text(setting.key).to_owned();
             at(ui, rect.x);
             let options = TextInputOptions {
                 mono,
+                mask: masked.then_some('•'),
                 ..TextInputOptions::default()
             };
             let typed = ui.text_input_with(id, &mut text, placeholder, Some(rect.width), options);
