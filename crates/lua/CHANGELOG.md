@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0 (2026-12-22)
+
+### BREAKING CHANGES
+
+- feat!: forge banner, skeleton and slim progress bar
+
+### Styles
+
+- rustfmt
+
 ## 0.9.0 (2026-12-22)
 
 ### Features

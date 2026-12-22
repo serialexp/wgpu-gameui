@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 (2026-12-22)
+
+### BREAKING CHANGES
+
+- feat!: forge banner, skeleton and slim progress bar
+
 ## 0.7.0 (2026-11-30)
 
 ### BREAKING CHANGES
