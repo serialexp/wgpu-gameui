@@ -296,6 +296,8 @@ pub struct GroupItem<'a> {
     pub notice: &'a str,
     /// A chip on the right: its text and tone.
     pub chip: Option<(&'a str, BadgeTone)>,
+    /// An optional second chip drawn immediately to the left of `chip`.
+    pub secondary_chip: Option<(&'a str, BadgeTone)>,
     /// The meta under the chip (an age), replaced by the `⋯` key on hover.
     pub meta: &'a str,
     /// The dot before the title.
@@ -327,6 +329,7 @@ impl<'a> GroupItem<'a> {
             subtitle: "",
             notice: "",
             chip: None,
+            secondary_chip: None,
             meta: "",
             status: Status::Idle,
             dim: false,
@@ -362,6 +365,19 @@ impl<'a> GroupItem<'a> {
     #[must_use]
     pub fn chip_tone(mut self, text: &'a str, tone: BadgeTone) -> Self {
         self.chip = Some((text, tone));
+        self
+    }
+
+    /// Show a second chip to the left of [`chip`](Self::chip), tinted by `hue`.
+    #[must_use]
+    pub fn secondary_chip(self, text: &'a str, hue: f32) -> Self {
+        self.secondary_chip_tone(text, BadgeTone::Hue(hue))
+    }
+
+    /// Show a second chip to the left of [`chip`](Self::chip), in `tone`.
+    #[must_use]
+    pub fn secondary_chip_tone(mut self, text: &'a str, tone: BadgeTone) -> Self {
+        self.secondary_chip = Some((text, tone));
         self
     }
 
@@ -1179,16 +1195,27 @@ fn draw_item(list: &mut DrawList, s: &StyleResolver, item: &GroupItem, p: RowPai
         (s.ink(Ink::Row), s.ink(Ink::Caption))
     };
 
-    // The right column: the chip over the meta (or, hovered, the key).
+    // The right side: the chip(s) on the title line, and the meta (or, hovered,
+    // the key) on the subtitle line. Measure each line against its own right
+    // occupant so a second chip does not squeeze the subtitle.
     let meta_size = s.text_size(TextSize::Meta);
-    let mut column = 0.0f32;
+    let mut chip_right = right;
+    let mut top_right_w = 0.0f32;
     if let Some((text, tone)) = item.chip {
         let chip = Badge::new(tone)
             .compact()
-            .draw_right(list, s, right, r.y + CHIP_TOP, text);
-        column = column.max(chip.width);
+            .draw_right(list, s, chip_right, r.y + CHIP_TOP, text);
+        chip_right = chip.x - s.scalar(StyleKey::ChipGap);
+        top_right_w = right - chip.x;
+    }
+    if let Some((text, tone)) = item.secondary_chip {
+        let chip = Badge::new(tone)
+            .compact()
+            .draw_right(list, s, chip_right, r.y + CHIP_TOP, text);
+        top_right_w = right - chip.x;
     }
     const { assert!(CHIP_TOP + BADGE_COMPACT_HEIGHT < META_CY) };
+    let mut bottom_right_w = 0.0f32;
     if item.menu && p.hovered {
         let key = key_rect(r);
         let face = material::draw(
@@ -1215,7 +1242,7 @@ fn draw_item(list: &mut DrawList, s: &StyleResolver, item: &GroupItem, p: RowPai
             ),
             list,
         );
-        column = column.max(KEY_SIZE - KEY_OVERHANG);
+        bottom_right_w = KEY_SIZE - KEY_OVERHANG;
     } else if !item.meta.is_empty() {
         let block = s
             .mono_block(
@@ -1227,10 +1254,14 @@ fn draw_item(list: &mut DrawList, s: &StyleResolver, item: &GroupItem, p: RowPai
             )
             .with_color_f32(sub_ink);
         let left = text_right(list, block, right);
-        column = column.max(right - left);
+        bottom_right_w = right - left;
     }
 
-    let max_w = (right - column - if column > 0.0 { ITEM_GAP } else { 0.0 } - text_x).max(0.0);
+    let title_max_w =
+        (right - top_right_w - if top_right_w > 0.0 { ITEM_GAP } else { 0.0 } - text_x).max(0.0);
+    let sub_max_w =
+        (right - bottom_right_w - if bottom_right_w > 0.0 { ITEM_GAP } else { 0.0 } - text_x)
+            .max(0.0);
     let title_size = s.text_size(TextSize::Row);
     list.text(
         s.sans_block(
@@ -1241,7 +1272,7 @@ fn draw_item(list: &mut DrawList, s: &StyleResolver, item: &GroupItem, p: RowPai
             Ink::Row,
         )
         .with_color_f32(title_ink)
-        .with_max_width(max_w)
+        .with_max_width(title_max_w)
         .with_ellipsis(),
     );
     let sub_y = line_y(r.y + SUB_CY, meta_size);
@@ -1249,14 +1280,14 @@ fn draw_item(list: &mut DrawList, s: &StyleResolver, item: &GroupItem, p: RowPai
         list.text(
             s.sans_block(item.notice, text_x, sub_y, TextSize::Meta, Ink::Caption)
                 .with_color_f32(s.color(StyleKey::WarnSoftInk))
-                .with_max_width(max_w)
+                .with_max_width(sub_max_w)
                 .with_ellipsis(),
         );
     } else if !item.subtitle.is_empty() {
         list.text(
             s.mono_block(item.subtitle, text_x, sub_y, TextSize::Meta, Ink::Caption)
                 .with_color_f32(sub_ink)
-                .with_max_width(max_w)
+                .with_max_width(sub_max_w)
                 .with_ellipsis(),
         );
     }
@@ -2301,6 +2332,48 @@ mod tests {
         let cy = (GROUP_HEADER_HEIGHT - 1.0) * 0.5;
         assert_eq!(plate.rect[1], (cy - BADGE_COMPACT_HEIGHT * 0.5).round());
         assert_eq!(plate.rect[3], BADGE_COMPACT_HEIGHT);
+    }
+
+    #[test]
+    fn a_secondary_chip_sits_left_of_the_primary_chip_without_squeezing_the_subtitle() {
+        let rows = [GroupRow::Item(
+            GroupItem::new("Release lead")
+                .subtitle("1 running · 1 done")
+                .chip("claude", 45.0)
+                .secondary_chip("steers 2", 230.0)
+                .meta("5m"),
+        )];
+        let (mut list, _) = frame(
+            &rows,
+            GroupList::new(),
+            None,
+            &mut GroupListState::new(),
+            &mut at(-1.0, -1.0),
+        );
+        let theme = Theme::forge();
+        let s = StyleResolver::new(&theme);
+        let gap = s.scalar(StyleKey::ChipGap);
+        let primary = text(&list, "claude").clone();
+        let secondary = text(&list, "steers 2").clone();
+        let title = text(&list, "Release lead").clone();
+        let sub = text(&list, "1 running · 1 done").clone();
+        let meta = text(&list, "5m").clone();
+        let (sec_w, _) = list.measure_block(&secondary);
+        let primary_left = primary.x - 4.0;
+        let secondary_right = secondary.x + sec_w + 4.0;
+        let secondary_left = secondary.x - 4.0;
+        assert!(
+            (secondary_right + gap - primary_left).abs() < 0.5,
+            "secondary chip sits ChipGap left of primary chip"
+        );
+        assert!(
+            (title.x + title.max_width - (secondary_left - ITEM_GAP)).abs() < 0.5,
+            "title stops ITEM_GAP before the leftmost chip"
+        );
+        assert!(
+            (sub.x + sub.max_width - (meta.x - ITEM_GAP)).abs() < 0.5,
+            "subtitle stops ITEM_GAP before meta, not squeezed by the top chips"
+        );
     }
 
     #[test]
