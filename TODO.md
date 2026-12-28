@@ -328,9 +328,6 @@ Structural (larger designs; judge on the new ui-compare scenarios first):
 - [ ] **Frozen/prepared list**: unchanged geometry and text repeat the whole prepare,
       order, sort, copy and upload pipeline. A caller-owned prepared list with separate
       invalidation for geometry/order, text appearance and instance data.
-- [ ] **Incremental sprite atlas upload** (`render/textures.rs`): one new sprite
-      uploads the whole atlas again. Glyphs and icons already upload only the
-      new tiles.
 - [ ] **Cull text against the viewport before layout** (`text_prep.rs` ~88-191): off-screen
       blocks are shaped and placed before being discarded.
 - [ ] **Rich text**: `resolve_span_color` is O(glyphs × spans) (`text.rs` ~1357); span text
@@ -693,12 +690,6 @@ harden those foundations rather than create parallel replacements.
   `StatusBarChrome::latched_inset` holds only `--key-inset-latched`'s first
   layer (`inset 0 2px 4px latch-shade`); the `inset 0 1px 0 latch-hi` line
   needs a second slot. Nothing paints it yet (no latched status toggle).
-- [ ] **P1 — Measure `frame_render` again.** On 2026-09-24
-  `cargo bench --bench ui_stress -- frame_render` on the RX 7900 XTX gave 100
-  buttons ≈ 1.16 ms, 1000 ≈ 30 ms and 10k ≈ 950 ms, about 140× its June
-  baseline (1000 at ~0.2 ms). Draw-call batching and frame reuse landed since,
-  so these numbers may no longer hold. Needs a quiet machine; if it is still
-  slow, bisect between the June baseline and `719dc88`.
 
 ## 2026-09-25 — Sidebar pieces (Forge `components/sidebar`, for agent-ui)
 

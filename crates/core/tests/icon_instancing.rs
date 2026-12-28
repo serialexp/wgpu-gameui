@@ -468,3 +468,66 @@ fn uploads_are_counted_as_they_happen() {
     let stats = draw(&mut ui, &[again]);
     assert_eq!(stats.atlas_uploads, 1, "{stats:?}");
 }
+
+#[test]
+#[ignore = "requires a GPU adapter (DISPLAY=:0)"]
+fn a_sprite_added_to_an_atlas_uploads_alone_and_draws() {
+    let (device, queue, mut ui, font_system) = setup();
+    let atlas = ui.create_atlas(256);
+    let load = |ui: &mut UiRenderer, name: &str, color| {
+        ui.load_sprite_rgba8(name, SPRITE, SPRITE, solid(color), Placement::Atlas(atlas))
+            .unwrap()
+    };
+    let draw = |ui: &mut UiRenderer, sprites: &[SpriteId]| {
+        let mut list = DrawList::with_font_system(font_system.clone());
+        for (i, &sprite) in sprites.iter().enumerate() {
+            let rect = Rect::new(i as f32 * 64.0, 0.0, 64.0, 64.0);
+            list.image(sprite, rect, [1.0; 4]);
+        }
+        let pixels = render_list(&device, &queue, ui, &list);
+        let stats = ui.frame_stats();
+        // Every sprite is its colour from edge to edge: its halo came too.
+        let colors: Vec<_> = (0..sprites.len() as u32)
+            .map(|i| {
+                let at = |x, y| classify(sample(&pixels, i * 64 + x, y));
+                let color = at(32, 32);
+                for (x, y) in [(0, 0), (63, 0), (0, 63), (63, 63), (32, 0), (0, 32)] {
+                    assert_eq!(at(x, y), color, "sprite {i} at {x},{y}");
+                    let [r, g, b, _] = sample(&pixels, i * 64 + x, y);
+                    assert!(r.max(g).max(b) > 210, "sprite {i} fades at {x},{y}");
+                }
+                color
+            })
+            .collect();
+        (stats, colors)
+    };
+    let red = load(&mut ui, "red", RED);
+    let (stats, colors) = draw(&mut ui, &[red]);
+    assert_eq!(stats.atlas_bytes_uploaded, 256 * 256 * 4, "{stats:?}");
+    assert_eq!(colors, ["R"]);
+
+    // One more uploads its cell, and the first is still there.
+    let cell_bytes = u64::from((SPRITE + 2) * (SPRITE + 2) * 4);
+    let green = load(&mut ui, "green", GREEN);
+    let (stats, colors) = draw(&mut ui, &[red, green]);
+    assert_eq!(stats.atlas_uploads, 1, "{stats:?}");
+    assert_eq!(stats.atlas_bytes_uploaded, cell_bytes, "{stats:?}");
+    assert_eq!(colors, ["R", "G"]);
+
+    // Unloading uploads nothing; two loaded at once upload two cells.
+    ui.unload_sprite(red);
+    let (stats, _) = draw(&mut ui, &[green]);
+    assert_eq!(stats.atlas_uploads, 0, "{stats:?}");
+    let blue = load(&mut ui, "blue", BLUE);
+    let yellow = load(&mut ui, "yellow", YELLOW);
+    let (stats, colors) = draw(&mut ui, &[blue, green, yellow]);
+    assert_eq!(stats.atlas_uploads, 1, "{stats:?}");
+    assert_eq!(stats.atlas_bytes_uploaded, 2 * cell_bytes, "{stats:?}");
+    assert_eq!(colors, ["B", "G", "Y"]);
+
+    // Repacking moves them, which uploads the atlas.
+    assert!(ui.compact_atlas(atlas));
+    let (stats, colors) = draw(&mut ui, &[blue, green, yellow]);
+    assert_eq!(stats.atlas_bytes_uploaded, 256 * 256 * 4, "{stats:?}");
+    assert_eq!(colors, ["B", "G", "Y"]);
+}

@@ -2,7 +2,8 @@
 //!
 //! Sprites are uploaded as RGBA8 byte slices and packed into a single GPU texture.
 //! When a sprite doesn't fit, the atlas grows (1024 -> 2048 -> ... up to the
-//! maximum size it was created with) and re-uploads all stored pixels. Sprites are
+//! maximum size it was created with) and re-uploads all stored pixels; a sprite
+//! that fits uploads its own cell alone ([`SpriteAtlas::take_upload`]). Sprites are
 //! addressed by an opaque [`AtlasSlot`]; naming them, and choosing which atlas (if
 //! any) a sprite goes into, is the renderer's job (`render::textures`). UV
 //! coordinates are stored as pixel rects and converted to UV space at query time so
@@ -13,7 +14,7 @@
 //! Each sprite occupies a `(w + 2) x (h + 2)` cell in the atlas, with the sprite
 //! content placed at offset `(1, 1)` inside the cell. The 1-pixel halo around every
 //! sprite is filled with replicated edge pixels at upload time (see
-//! [`SpriteAtlas::build_pixel_buffer`]) so bilinear sampling at the sprite's
+//! [`SpriteAtlas::build_cell`]) so bilinear sampling at the sprite's
 //! boundary reads `(edge, edge)` instead of `(edge, transparent_gutter)`. Without
 //! this, every non-corner sprite would visibly darken / fade at its edges under
 //! [`wgpu::FilterMode::Linear`] sampling.
@@ -76,6 +77,33 @@ pub enum Compaction {
     DidNotFit,
 }
 
+/// What the GPU texture of a [`SpriteAtlas`] lacks since the last
+/// [`take_upload`](SpriteAtlas::take_upload).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AtlasUpload {
+    /// It has every live sprite.
+    Nothing,
+    /// The cells of these new sprites ([`SpriteAtlas::build_cell`]); every
+    /// other sprite is where it was.
+    Sprites(Vec<AtlasSlot>),
+    /// All of it ([`SpriteAtlas::build_pixel_buffer`]): it is new, it grew, or
+    /// its sprites moved.
+    Everything,
+}
+
+/// A sprite's cell: its content and the halo around it, in atlas pixels.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct AtlasCell {
+    /// X offset of the cell within the atlas.
+    pub x: u32,
+    /// Y offset of the cell within the atlas.
+    pub y: u32,
+    /// Cell width: the sprite's and a pixel on each side.
+    pub w: u32,
+    /// Cell height: the sprite's and a pixel above and below.
+    pub h: u32,
+}
+
 #[derive(Clone)]
 struct Shelf {
     y: u32,
@@ -89,10 +117,43 @@ struct StoredSprite {
     region: AtlasRegion,
     /// Sprite RGBA8 pixels (region.w * region.h * 4) — content only, no halo.
     pixels: Vec<u8>,
+    /// Added since the last [`SpriteAtlas::take_upload`].
+    new: bool,
+}
+
+impl StoredSprite {
+    fn cell(&self) -> AtlasCell {
+        AtlasCell {
+            x: self.region.x - SPRITE_HALO,
+            y: self.region.y - SPRITE_HALO,
+            w: self.region.w + 2 * SPRITE_HALO,
+            h: self.region.h + 2 * SPRITE_HALO,
+        }
+    }
+
+    /// Write the cell into `buf` from byte `start`, its rows `stride` bytes
+    /// apart: the content, and its edge pixels again in the halo around it, so
+    /// bilinear sampling at the content's edge reads the sprite's own colour
+    /// and not a neighbour's or the empty atlas'.
+    fn write_cell(&self, buf: &mut [u8], start: usize, stride: usize) {
+        let row_bytes = self.region.w as usize * 4;
+        let last_row = self.region.h as usize - 1;
+        let halo = SPRITE_HALO as usize;
+        for row in 0..self.region.h as usize + 2 * halo {
+            let src = row.saturating_sub(halo).min(last_row) * row_bytes;
+            let src = &self.pixels[src..src + row_bytes];
+            let dst = &mut buf[start + row * stride..][..row_bytes + 2 * halo * 4];
+            let (left, rest) = dst.split_at_mut(halo * 4);
+            let (content, right) = rest.split_at_mut(row_bytes);
+            left.copy_from_slice(&src[..4]);
+            content.copy_from_slice(src);
+            right.copy_from_slice(&src[row_bytes - 4..]);
+        }
+    }
 }
 
 /// Dynamic atlas. CPU-side state is the source of truth; the GPU texture is
-/// (re)uploaded when sprites are added or the atlas grows.
+/// written when sprites are added, and whole when the atlas grows or repacks.
 pub struct SpriteAtlas {
     width: u32,
     height: u32,
@@ -110,18 +171,24 @@ pub struct SpriteAtlas {
     /// Tombstoned slot indices available for reuse by [`insert`](Self::insert),
     /// keeping the `sprites` `Vec` from growing without bound under churn.
     free_list: Vec<AtlasSlot>,
-    dirty: bool,
+    /// A sprite was removed since the shelves were last packed, so its place on
+    /// them is lost until [`compact`](Self::compact) packs them again.
+    fragmented: bool,
+    /// Some stored sprite is `new`.
+    any_new: bool,
+    /// The GPU texture has to be written whole.
+    upload_all: bool,
 }
 
 impl SpriteAtlas {
-    /// Create an empty atlas that may grow to 4096 pixels a side, flagged dirty
-    /// for first upload.
+    /// Create an empty atlas that may grow to 4096 pixels a side, to be
+    /// uploaded whole.
     pub fn new() -> Self {
         Self::with_max_size(MAX_ATLAS_SIZE)
     }
 
     /// Create an empty atlas that may grow to `max_size` on each axis (at least
-    /// one pixel), flagged dirty for first upload.
+    /// one pixel), to be uploaded whole.
     pub fn with_max_size(max_size: u32) -> Self {
         let max_size = max_size.max(1);
         let initial = INITIAL_ATLAS_SIZE.min(max_size);
@@ -133,7 +200,9 @@ impl SpriteAtlas {
             next_shelf_y: 0,
             sprites: Vec::new(),
             free_list: Vec::new(),
-            dirty: true,
+            fragmented: false,
+            any_new: false,
+            upload_all: true,
         }
     }
 
@@ -200,7 +269,11 @@ impl SpriteAtlas {
             }
         };
 
-        let stored = StoredSprite { region, pixels };
+        let stored = StoredSprite {
+            region,
+            pixels,
+            new: true,
+        };
         // Reuse a tombstoned slot if one is free; otherwise append. Either way the
         // slot index is the sprite's stable id.
         let id = if let Some(recycled) = self.free_list.pop() {
@@ -211,15 +284,15 @@ impl SpriteAtlas {
             self.sprites.push(Some(stored));
             id
         };
-        self.dirty = true;
+        self.any_new = true;
         Some(id)
     }
 
     /// Drop a sprite by id, tombstoning its slot so the index can be recycled by
     /// a later [`insert`](Self::insert) and its shelf footprint reclaimed by
-    /// [`compact`](Self::compact). Frees the CPU-side pixel buffer immediately;
-    /// the GPU texture is re-uploaded (without this sprite's pixels) on the next
-    /// render because this sets the dirty flag.
+    /// [`compact`](Self::compact). Frees the CPU-side pixel buffer immediately.
+    /// Nothing is uploaded for it: the GPU texture keeps the old pixels, which
+    /// no live sprite samples, until another sprite's cell is written over them.
     ///
     /// Returns `true` if the sprite was present and removed, `false` if the id is
     /// out of range or already a tombstone.
@@ -235,7 +308,7 @@ impl SpriteAtlas {
             return false; // already a tombstone
         }
         self.free_list.push(id);
-        self.dirty = true;
+        self.fragmented = true;
         true
     }
 
@@ -245,22 +318,23 @@ impl SpriteAtlas {
     /// later [`insert`](Self::insert) recycles them).
     ///
     /// Safe to call at any time: atlas regions are pixel rects re-derived into
-    /// UVs every render frame, and a dirty atlas triggers a full GPU re-upload,
-    /// so reassigning regions here is picked up automatically — exactly the
-    /// invariant growing the atlas already relies on. Idempotent
-    /// when there are no tombstones.
+    /// UVs every render frame, and moved sprites are uploaded again with the
+    /// whole atlas, so reassigning regions here is picked up automatically —
+    /// exactly the invariant growing the atlas already relies on. Does
+    /// nothing when no sprite was removed since the last time.
     ///
     /// The sprites are repacked tallest first, which fills shelves better than
     /// the order they arrived in, but shelf packing is no perfect fit: a set
     /// that fit as it arrived may not fit repacked. Then the atlas keeps the
     /// layout it had ([`Compaction::DidNotFit`]).
     ///
-    /// The atlas is marked dirty, to be uploaded again, only when a sprite
-    /// moved: compacting again with nothing removed since repacks every
+    /// The atlas is uploaded again only when a sprite moved: compacting again with nothing removed since repacks every
     /// sprite where it was and is [`Compaction::Unchanged`].
     pub fn compact(&mut self) -> Compaction {
-        // Nothing to reclaim if nothing was ever removed.
-        if self.free_list.is_empty() {
+        // Nothing to reclaim if nothing was removed since the last time. (Not
+        // the same as having no tombstones: a sprite in a recycled slot has a
+        // place of its own, and the removed one's is still lost.)
+        if !self.fragmented {
             return Compaction::Unchanged;
         }
         // Snapshot the live sprites (index + dims) up front: repacking mutates
@@ -282,7 +356,7 @@ impl SpriteAtlas {
             self.next_shelf_y,
             self.width,
             self.height,
-            self.dirty,
+            self.upload_all,
         );
         self.next_shelf_y = 0;
         let mut placed = Vec::with_capacity(live.len());
@@ -303,12 +377,13 @@ impl SpriteAtlas {
                         self.next_shelf_y,
                         self.width,
                         self.height,
-                        self.dirty,
+                        self.upload_all,
                     ) = before;
                     return Compaction::DidNotFit;
                 }
             }
         }
+        self.fragmented = false;
         let mut moved = false;
         for (id, region) in placed {
             // The slot is still live (compaction doesn't tombstone anything).
@@ -319,7 +394,7 @@ impl SpriteAtlas {
         if !moved {
             return Compaction::Unchanged;
         }
-        self.dirty = true;
+        self.upload_all = true;
         Compaction::Moved
     }
 
@@ -379,103 +454,64 @@ impl SpriteAtlas {
         // Existing shelves and regions remain valid (origin at top-left); UVs are
         // recomputed from pixel rects against the new size, so nothing needs
         // rebinning. The texture data must be re-uploaded though.
-        self.dirty = true;
+        self.upload_all = true;
         true
     }
 
-    /// Take the dirty flag and return whether a re-upload is needed.
-    pub fn take_dirty(&mut self) -> bool {
-        std::mem::replace(&mut self.dirty, false)
+    /// What the GPU texture lacks, which the caller now writes: asked again
+    /// straight away, it is [`AtlasUpload::Nothing`].
+    pub fn take_upload(&mut self) -> AtlasUpload {
+        let all = std::mem::take(&mut self.upload_all);
+        if !std::mem::take(&mut self.any_new) {
+            return if all {
+                AtlasUpload::Everything
+            } else {
+                AtlasUpload::Nothing
+            };
+        }
+        let mut slots = Vec::new();
+        for (slot, sprite) in self.sprites.iter_mut().enumerate() {
+            if let Some(sprite) = sprite
+                && std::mem::take(&mut sprite.new)
+                && !all
+            {
+                slots.push(slot as AtlasSlot);
+            }
+        }
+        if all {
+            AtlasUpload::Everything
+        } else if slots.is_empty() {
+            // Every new sprite was removed again.
+            AtlasUpload::Nothing
+        } else {
+            AtlasUpload::Sprites(slots)
+        }
     }
 
-    /// Render the full atlas as a single packed RGBA8 buffer of size width*height*4.
-    /// Each sprite is written into its content rect *and* replicated 1 pixel into
-    /// the surrounding halo (top/bottom rows, left/right columns, and the four
-    /// corner pixels) so bilinear sampling at the content edge reads the sprite's
-    /// own colour, not the neighbouring transparent gutter.
+    /// Put a sprite's cell into `buf` (cleared first) as packed RGBA8 rows, and
+    /// return where in the atlas it goes, or `None` for an unknown or removed
+    /// sprite. The cell is the sprite and its edge pixels again, 1 pixel into
+    /// the halo around it.
+    pub fn build_cell(&self, id: AtlasSlot, buf: &mut Vec<u8>) -> Option<AtlasCell> {
+        let sprite = self.sprites.get(id as usize)?.as_ref()?;
+        let cell = sprite.cell();
+        let stride = cell.w as usize * 4;
+        buf.clear();
+        buf.resize(stride * cell.h as usize, 0);
+        sprite.write_cell(buf, 0, stride);
+        Some(cell)
+    }
+
+    /// The full atlas as a single packed RGBA8 buffer of size width*height*4:
+    /// every live sprite's cell (see [`build_cell`](Self::build_cell)), and
+    /// zeroes between them.
     pub fn build_pixel_buffer(&self) -> Vec<u8> {
-        let mut buf = vec![0u8; (self.width * self.height * 4) as usize];
-        let stride = (self.width * 4) as usize;
-
-        let put = |buf: &mut [u8], x: u32, y: u32, src: &[u8]| {
-            if x >= self.width || y >= self.height {
-                return;
-            }
-            let off = (y as usize) * stride + (x as usize) * 4;
-            buf[off..off + 4].copy_from_slice(src);
-        };
-
-        for slot in &self.sprites {
-            let Some(sprite) = slot else {
-                continue; // tombstone — contributes no pixels
-            };
-            let r = sprite.region;
-            let row_bytes = (r.w * 4) as usize;
-
-            // Content
-            for row in 0..r.h {
-                let src_off = (row * r.w * 4) as usize;
-                let dst_off = ((r.y + row) as usize) * stride + (r.x as usize) * 4;
-                buf[dst_off..dst_off + row_bytes]
-                    .copy_from_slice(&sprite.pixels[src_off..src_off + row_bytes]);
-            }
-
-            // Top/bottom edge replication (covers the row above / below the content).
-            if r.y >= 1 {
-                let src_off = 0usize;
-                let dst_off = ((r.y - 1) as usize) * stride + (r.x as usize) * 4;
-                buf[dst_off..dst_off + row_bytes]
-                    .copy_from_slice(&sprite.pixels[src_off..src_off + row_bytes]);
-            }
-            if r.y + r.h < self.height {
-                let last_row = r.h - 1;
-                let src_off = (last_row * r.w * 4) as usize;
-                let dst_off = ((r.y + r.h) as usize) * stride + (r.x as usize) * 4;
-                buf[dst_off..dst_off + row_bytes]
-                    .copy_from_slice(&sprite.pixels[src_off..src_off + row_bytes]);
-            }
-
-            // Left / right edge replication (column-by-column).
-            for row in 0..r.h {
-                let left_src = (row * r.w * 4) as usize;
-                let right_src = (row * r.w * 4 + (r.w - 1) * 4) as usize;
-                if r.x >= 1 {
-                    put(
-                        &mut buf,
-                        r.x - 1,
-                        r.y + row,
-                        &sprite.pixels[left_src..left_src + 4],
-                    );
-                }
-                if r.x + r.w < self.width {
-                    put(
-                        &mut buf,
-                        r.x + r.w,
-                        r.y + row,
-                        &sprite.pixels[right_src..right_src + 4],
-                    );
-                }
-            }
-
-            // Four corners — replicate the matching corner pixel into the
-            // diagonal halo cell so bilinear at the sprite corner reads
-            // (corner, corner, corner, corner).
-            let tl = 0usize;
-            let tr = ((r.w - 1) * 4) as usize;
-            let bl = ((r.h - 1) * r.w * 4) as usize;
-            let br = ((r.h - 1) * r.w * 4 + (r.w - 1) * 4) as usize;
-            if r.x >= 1 && r.y >= 1 {
-                put(&mut buf, r.x - 1, r.y - 1, &sprite.pixels[tl..tl + 4]);
-            }
-            if r.x + r.w < self.width && r.y >= 1 {
-                put(&mut buf, r.x + r.w, r.y - 1, &sprite.pixels[tr..tr + 4]);
-            }
-            if r.x >= 1 && r.y + r.h < self.height {
-                put(&mut buf, r.x - 1, r.y + r.h, &sprite.pixels[bl..bl + 4]);
-            }
-            if r.x + r.w < self.width && r.y + r.h < self.height {
-                put(&mut buf, r.x + r.w, r.y + r.h, &sprite.pixels[br..br + 4]);
-            }
+        let stride = self.width as usize * 4;
+        let mut buf = vec![0u8; stride * self.height as usize];
+        for sprite in self.sprites.iter().flatten() {
+            let cell = sprite.cell();
+            let start = cell.y as usize * stride + cell.x as usize * 4;
+            sprite.write_cell(&mut buf, start, stride);
         }
         buf
     }
@@ -654,6 +690,67 @@ mod tests {
     }
 
     #[test]
+    fn a_sprite_that_fits_uploads_its_cell_alone() {
+        let mut atlas = SpriteAtlas::new();
+        let sprite = |seed: u8, w: u32, h: u32| -> Vec<u8> {
+            (0..w * h * 4).map(|i| seed.wrapping_add(i as u8)).collect()
+        };
+        let first = atlas.insert(8, 5, sprite(1, 8, 5)).unwrap();
+        assert_eq!(atlas.take_upload(), AtlasUpload::Everything, "it is new");
+        assert_eq!(atlas.take_upload(), AtlasUpload::Nothing);
+        let mut texture = atlas.build_pixel_buffer();
+
+        // One removed, and one added and removed again, upload nothing.
+        assert!(atlas.remove(first));
+        assert_eq!(atlas.take_upload(), AtlasUpload::Nothing);
+        let gone = atlas.insert(3, 3, sprite(9, 3, 3)).unwrap();
+        assert!(atlas.remove(gone));
+        assert_eq!(atlas.take_upload(), AtlasUpload::Nothing);
+
+        // Two more, one in a slot used before.
+        let a = atlas.insert(1, 1, sprite(40, 1, 1)).unwrap();
+        let b = atlas.insert(6, 4, sprite(80, 6, 4)).unwrap();
+        let AtlasUpload::Sprites(slots) = atlas.take_upload() else {
+            panic!("both fit");
+        };
+        assert_eq!(slots.len(), 2);
+        assert!(slots.contains(&a) && slots.contains(&b));
+
+        // Their cells written into the texture as it was make the live
+        // sprites' part of it what a whole upload would.
+        let whole = atlas.build_pixel_buffer();
+        let stride = atlas.width() as usize * 4;
+        let mut pixels = Vec::new();
+        for slot in slots {
+            let cell = atlas.build_cell(slot, &mut pixels).unwrap();
+            let row_bytes = cell.w as usize * 4;
+            assert_eq!(pixels.len(), row_bytes * cell.h as usize);
+            for (row, src) in pixels.chunks(row_bytes).enumerate() {
+                let at = (cell.y as usize + row) * stride + cell.x as usize * 4;
+                texture[at..at + row_bytes].copy_from_slice(src);
+                assert_eq!(&whole[at..at + row_bytes], src);
+            }
+        }
+        // All that is left beside them is the removed sprite's.
+        let old = AtlasCell {
+            x: 0,
+            y: 0,
+            w: 10,
+            h: 7,
+        };
+        for (i, (have, want)) in texture.iter().zip(&whole).enumerate() {
+            let (x, y) = ((i % stride / 4) as u32, (i / stride) as u32);
+            assert!(have == want || (x < old.w && y < old.h), "at {x},{y}");
+        }
+
+        // Growing uploads everything, the sprite that made it grow included.
+        atlas.insert(1500, 8, sprite(0, 1500, 8)).unwrap();
+        assert_eq!(atlas.take_upload(), AtlasUpload::Everything);
+        assert_eq!(atlas.take_upload(), AtlasUpload::Nothing);
+        assert_eq!(atlas.build_cell(first + 99, &mut pixels), None);
+    }
+
+    #[test]
     fn remove_tombstones_slot() {
         let mut atlas = SpriteAtlas::new();
         let pixels = vec![0u8; 8 * 8 * 4];
@@ -738,11 +835,39 @@ mod tests {
 
         // Compacted again with nothing removed since, every sprite repacks
         // where it is: nothing moved, nothing to upload.
-        assert!(atlas.take_dirty());
+        assert_eq!(atlas.take_upload(), AtlasUpload::Everything);
         assert_eq!(atlas.compact(), Compaction::Unchanged);
         let again: Vec<_> = live.iter().map(|id| atlas.region(*id).unwrap()).collect();
         assert_eq!(again, regions);
-        assert!(!atlas.take_dirty(), "nothing to upload again");
+        assert_eq!(atlas.take_upload(), AtlasUpload::Nothing);
+    }
+
+    #[test]
+    fn unloading_and_loading_in_turn_never_fills_an_atlas_for_good() {
+        // Room for four 30² cells (32 with the halo). Each new sprite takes
+        // the slot of the one removed, but a place of its own on a shelf.
+        let mut atlas = SpriteAtlas::with_max_size(64);
+        let pixels = || vec![0u8; 30 * 30 * 4];
+        let kept = atlas.insert(30, 30, pixels()).unwrap();
+        let mut current = atlas.insert(30, 30, pixels()).unwrap();
+        for turn in 0..20 {
+            assert!(atlas.remove(current));
+            current = atlas.insert(30, 30, pixels()).unwrap_or_else(|| {
+                assert_ne!(atlas.compact(), Compaction::DidNotFit, "turn {turn}");
+                atlas.insert(30, 30, pixels()).expect("compacted")
+            });
+        }
+        // With no slot free there is still a place to reclaim.
+        assert!(atlas.remove(current));
+        atlas.compact();
+        let a = atlas.insert(30, 30, pixels()).unwrap();
+        assert!(atlas.remove(a));
+        let b = atlas.insert(30, 30, pixels()).unwrap();
+        assert_eq!((a, atlas.len()), (b, 2), "the slot is used again");
+        assert_eq!(atlas.compact(), Compaction::Moved);
+        assert!(atlas.region(kept).is_some());
+        assert!(atlas.insert(30, 30, pixels()).is_some());
+        assert!(atlas.insert(30, 30, pixels()).is_some());
     }
 
     #[test]
@@ -759,14 +884,14 @@ mod tests {
         assert!(atlas.remove(tiny));
         let before: Vec<_> = ids.iter().map(|&id| atlas.region(id).unwrap()).collect();
         let footprint = atlas.next_shelf_y;
-        atlas.take_dirty();
+        atlas.take_upload();
 
         assert_eq!(atlas.compact(), Compaction::DidNotFit);
         let after: Vec<_> = ids.iter().map(|&id| atlas.region(id).unwrap()).collect();
         assert_eq!(after, before, "every sprite keeps its place");
         assert_eq!(atlas.next_shelf_y, footprint);
         assert_eq!((atlas.width(), atlas.height()), (64, 64));
-        assert!(!atlas.take_dirty(), "nothing to upload again");
+        assert_eq!(atlas.take_upload(), AtlasUpload::Nothing);
         // And it still takes what fits where it had room.
         assert!(atlas.insert(4, 4, vec![0; 64]).is_some());
     }

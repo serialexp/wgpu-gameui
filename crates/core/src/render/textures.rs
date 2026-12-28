@@ -28,7 +28,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 
-use super::atlas::{AtlasRegion, AtlasSlot, Compaction, SpriteAtlas};
+use super::atlas::{AtlasRegion, AtlasSlot, AtlasUpload, Compaction, SpriteAtlas};
 use super::yuv::{YuvColour, YuvPlane, YuvPlanes, chroma_size};
 
 /// Opaque handle to a loaded sprite, wherever its pixels live. Stable until the
@@ -234,7 +234,7 @@ impl Resolved {
     }
 }
 
-/// Texture uploads made by [`Textures::flush`]: whole atlases, and sprites of
+/// Texture uploads made by [`Textures::flush`]: atlases written to, and sprites of
 /// their own (RGBA or YUV).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Uploads {
@@ -699,8 +699,8 @@ impl Textures {
     }
 
     /// Upload what changed since the last flush: new and updated sprites of
-    /// their own, and atlases that gained, lost or moved sprites (all of an
-    /// atlas' pixels, into a new texture if it grew).
+    /// their own, and atlases' new sprites — or all of an atlas' pixels, if its
+    /// sprites moved or it grew, which takes a new texture.
     pub fn flush(
         &mut self,
         device: &wgpu::Device,
@@ -708,13 +708,14 @@ impl Textures {
         sampling: &Sampling<'_>,
     ) -> Uploads {
         let mut uploads = Uploads::default();
+        let mut cell_pixels = Vec::new();
         for shared in &mut self.atlases {
             let size = (shared.atlas.width(), shared.atlas.height());
             if shared.atlas.is_empty() {
                 // Nothing to show: hold no memory for it until a sprite comes.
                 // A run already prepared keeps its own reference to the texture.
                 shared.gpu = None;
-                shared.atlas.take_dirty();
+                shared.atlas.take_upload();
                 continue;
             }
             let grew = shared.gpu.is_none() || shared.gpu_size != size;
@@ -722,11 +723,32 @@ impl Textures {
                 shared.gpu = Some(Gpu::new(device, sampling, size, "ui sprite atlas"));
                 shared.gpu_size = size;
             }
-            if shared.atlas.take_dirty() || grew {
-                let gpu = shared.gpu.as_ref().expect("created above");
-                gpu.write(queue, size, &shared.atlas.build_pixel_buffer());
-                uploads.atlases += 1;
-                uploads.atlas_bytes += u64::from(size.0) * u64::from(size.1) * 4;
+            let gpu = shared.gpu.as_ref().expect("created above");
+            match shared.atlas.take_upload() {
+                AtlasUpload::Nothing if !grew => {}
+                AtlasUpload::Sprites(slots) if !grew => {
+                    uploads.atlases += 1;
+                    for slot in slots {
+                        let Some(cell) = shared.atlas.build_cell(slot, &mut cell_pixels) else {
+                            continue;
+                        };
+                        write_texture_at(
+                            queue,
+                            &gpu.texture,
+                            (cell.x, cell.y),
+                            (cell.w, cell.h),
+                            cell.w * 4,
+                            &cell_pixels,
+                        );
+                        uploads.atlas_bytes += cell_pixels.len() as u64;
+                    }
+                }
+                _ => {
+                    let pixels = shared.atlas.build_pixel_buffer();
+                    gpu.write(queue, size, &pixels);
+                    uploads.atlases += 1;
+                    uploads.atlas_bytes += pixels.len() as u64;
+                }
             }
         }
         for id in std::mem::take(&mut self.pending) {
@@ -947,6 +969,18 @@ fn create_texture(
 fn write_texture(
     queue: &wgpu::Queue,
     texture: &wgpu::Texture,
+    size: (u32, u32),
+    stride: u32,
+    pixels: &[u8],
+) {
+    write_texture_at(queue, texture, (0, 0), size, stride, pixels);
+}
+
+/// [`write_texture`] for the `width`×`height` part of a texture at `(x, y)`.
+fn write_texture_at(
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    (x, y): (u32, u32),
     (width, height): (u32, u32),
     stride: u32,
     pixels: &[u8],
@@ -955,7 +989,7 @@ fn write_texture(
         wgpu::TexelCopyTextureInfo {
             texture,
             mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
+            origin: wgpu::Origin3d { x, y, z: 0 },
             aspect: wgpu::TextureAspect::All,
         },
         pixels,

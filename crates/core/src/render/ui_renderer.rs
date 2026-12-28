@@ -535,9 +535,9 @@ pub struct RenderStats {
     pub buffer_write_calls: usize,
     /// Bytes written to dynamic GPU buffers.
     pub buffer_bytes_uploaded: u64,
-    /// Full or partial atlas texture uploads.
+    /// Atlases written to, whole or only their new sprites.
     pub atlas_uploads: usize,
-    /// Approximate bytes uploaded to atlas textures.
+    /// Bytes uploaded to atlas textures.
     pub atlas_bytes_uploaded: u64,
     /// Sprites uploaded into textures of their own.
     pub texture_uploads: usize,
@@ -582,7 +582,7 @@ impl RenderStats {
         }
         if self.atlas_uploads > 1 {
             warnings.push(format!(
-                "{} atlas uploads in one frame; batch resource/glyph registration before rendering where possible",
+                "{} atlas uploads in one frame; load the sprites of a screen together before rendering it where possible",
                 self.atlas_uploads
             ));
         }
@@ -1380,8 +1380,7 @@ impl UiRenderer {
     ///
     /// A texture of its own is released (once the GPU has finished with work
     /// already submitted). An atlas slot is tombstoned and recycled by a later
-    /// load, and the atlas is re-uploaded without the sprite's pixels on the
-    /// next render; shelf *fragmentation* left by the removal is reclaimed lazily
+    /// load; shelf *fragmentation* left by the removal is reclaimed lazily
     /// by [`compact_atlas`](Self::compact_atlas), which a long-running app can
     /// call on its own schedule. Idempotent for an unknown key.
     pub fn unload_image(&mut self, key: &str) {

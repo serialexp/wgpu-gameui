@@ -67,7 +67,7 @@ pub use icon_font::{
 #[cfg(feature = "phosphor-icons")]
 pub use phosphor::PhosphorIcon;
 
-pub use atlas::{AtlasRegion, AtlasSlot, Compaction, SpriteAtlas};
+pub use atlas::{AtlasCell, AtlasRegion, AtlasSlot, AtlasUpload, Compaction, SpriteAtlas};
 pub use blur::{Backdrop, BlurParams, ColorEncoding};
 #[cfg(feature = "headless")]
 pub use capture::HeadlessGpu;

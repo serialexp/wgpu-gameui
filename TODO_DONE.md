@@ -21,6 +21,23 @@ then the dated batches in the order they were written.
       element. A line past `LONG_LINE` (10 000 characters) is plain text in
       pieces of that length now, and takes 55 ms.
 
+## Sprite atlas uploads and `frame_render` (2026-12-28)
+
+- [x] **`frame_render` measured again**: the September slowdown (1000 buttons
+      ≈ 30 ms, 10k ≈ 950 ms) is gone. On the RX 7900 XTX, on a busy machine,
+      100 / 1000 / 10k buttons take 47 µs / 134 µs / 290 µs for the same list
+      again, which keeps most of the frame before. The new
+      `frame_render_moved`, in which every button moves every frame and nothing
+      is kept, takes 161 µs / 569 µs / 4.4 ms.
+- [x] **A sprite added to a shared atlas uploaded the whole atlas.** Now only
+      its cell is written: `SpriteAtlas::take_upload` answers
+      `AtlasUpload::{Nothing, Sprites, Everything}` (in place of `take_dirty`),
+      and `build_cell` makes one sprite's pixels. Unloading uploads nothing;
+      growing and compacting still upload everything.
+- [x] **`compact_atlas` did nothing once every unloaded sprite's slot had been
+      used again**, so an app that loads and unloads in turn filled its atlas
+      for good. It goes by whether a sprite was removed since the last packing.
+
 ## Full glyph atlas, stuck drags, text widths, CI (2026-12-28)
 
 - [x] **A full glyph atlas panicked.** Found in a read-through, not from the
