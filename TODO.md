@@ -611,6 +611,17 @@ harden those foundations rather than create parallel replacements.
       provide one surface-host rendering path for clear/load policy, `DrawList`
       or `LayerStack`, submit, and present.
 
+- [ ] **P2 — Resolve every widget through the interaction scene.** Buttons,
+      checkboxes and filter chips let whatever is drawn over them on the same
+      layer take the pointer. Toggles, radio groups, sliders, dropdowns, tree
+      rows, lists and the other widgets still test it directly, so a click on
+      something drawn over them reaches them too. `UiContext` already hands
+      them the scene (`draw_with_state`); each needs ids for its parts. Phase 4
+      of `docs/design/pointer-sense.md`.
+- [ ] **P2 — Split the largest source files.** `text.rs`, `ui_context.rs`,
+      `widgets/draw_list.rs`, the Lua bindings' `mod.rs` and
+      `tests/widget_gallery.rs` are each over 5,000 lines (`gt health list
+      --kind massive-file`).
 - [ ] **P2 — Reuse interaction dispatch scratch.** `InteractionScene::begin_frame`
       currently allocates a fresh sorted hit vector via `collect()` every frame,
       and duplicate-ID detection scans the current regions linearly. Retain flat
