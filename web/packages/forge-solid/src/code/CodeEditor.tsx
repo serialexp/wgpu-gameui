@@ -56,7 +56,11 @@ export interface CodeCompletion {
   detail?: string;
 }
 
-/** Syntax-highlighted source editor: gutter, current line, auto-indent, auto-close, diagnostics with squiggles, completion popup, status strip. */
+/** Syntax-highlighted source editor: gutter, current line, auto-indent, auto-close, diagnostics with squiggles, completion popup, status strip.
+ *
+ * Made for documents up to about 10 000 lines. The rows are virtualised, but the text is edited in a
+ * `<textarea>` holding all of it, so past that the browser takes longer than a frame per keystroke.
+ * To show a longer text without editing it, use CodeView. */
 export interface CodeEditorProps {
   value?: string;
   defaultValue?: string;

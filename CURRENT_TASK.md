@@ -42,8 +42,8 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   pending; Phase 3 is done.** SettingsPanel's
   body is windowed over measured rows (a broad search at 2 000 settings went
   from ~430 ms to 16–18 ms; `createMeasuredOffsets`, `createOrderedRows`).
-  CodeEditor's full-text textarea past ~10 000 lines waits on Bart's pick in
-  `TODO.md`. Presses inside surfaces now reach the
+  CodeEditor's full-text textarea sets a budget of about 10 000 lines, which
+  Bart accepted. Presses inside surfaces now reach the
   controls inside (`stopAtSurface` from delegated handlers; never stop a
   surface with a native `on:` listener, package README). A prop a handler
   reads is never an inline ternary over reads (README; it leaks a memo per
@@ -61,7 +61,7 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   doc's Phase 4 entry. Still for Bart: whether agent-ui gets a Forge/Overlay
   switch (under Overlay its desktop page is white: Overlay's `--surface-app`
   is transparent, made for a HUD over a viewport), and the open
-  CodeEditor/keyboard-ARIA decisions in `TODO.md`.
+  keyboard-ARIA decisions in `TODO.md`.
 - Phase 5 is done (72 benches in `web/bench/`, `pnpm bench`; design doc's
   Phase 5 entry). What they found over a frame is in `TODO.md`, "over a frame
   in the Phase 5 benches".

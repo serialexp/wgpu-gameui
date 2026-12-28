@@ -131,27 +131,6 @@ snapshot refresh, or a port deviation, which is Bart's call.
       (Console, StatusBar, the charts, the dialogs, the tab strips, Splitter,
       FloatingWindow) are wider than 390px. The mobile stories fit.
 
-## Forge web: CodeEditor's text input past ~10 000 lines (2026-12-18)
-
-- [ ] **The full-text textarea is the floor**: CodeEditor's own work per
-      keystroke is bounded (a line or two re-split and re-tokenized, only
-      that row repainted, 10–15 ms of scripting at 100 000 lines), but
-      Chromium takes time in proportion to the document to edit and repaint
-      the `<textarea>` holding all of it, as upstream draws it: about 15 ms
-      per keystroke at 1 000 lines, 28 ms at 10 000, 90 ms at 30 000 and
-      85–330 ms at 100 000 (bare textarea, headless, design doc
-      "Performance"). Bart's call between: (a) accept it and document a
-      ~10 000-line budget; (b) a windowed textarea holding only the lines
-      near the view, with select-all, cross-window selection, undo, find and
-      IME at the window's edges built in-house; (c) a `contenteditable`
-      line-per-row surface with an in-house selection and input model (the
-      CodeMirror-6 shape, built ourselves per the DS README's "build it
-      in-house" rule). (b) and (c) are each a project of their own.
-      The Phase 5 benches (production build, quiet machine) put a keystroke
-      at 5.5 ms against the textarea's 5.0 at 10 000 lines, and at 59 ms
-      against 62 at 100 000. Mount takes 44 ms against 42 at 10 000 lines, and
-      441 ms against 418 at 100 000. The floor is the textarea at both sizes.
-
 ## Forge web: over a frame in the Phase 5 benches (2026-12-19)
 
 See `docs/design/forge-web.md` → Performance → Benchmarks. The numbers come

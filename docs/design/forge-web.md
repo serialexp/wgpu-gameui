@@ -462,11 +462,11 @@ land; move whole phases to Done once everything inside them is checked.
 
 ### Outstanding
 
-- [ ] **Open — CodeEditor's text input past ~10 000 lines** (`TODO.md`).
-  The editor's own work per keystroke is a few lines, but the full-text
-  textarea upstream draws over costs Chromium itself time in proportion to
-  the document (see Performance). Which scalable input to build is Bart's
-  call.
+- [x] **CodeEditor's budget is about 10 000 lines** (Bart, 2026-12-28). The
+  editor's own work per keystroke is a few lines, but the full-text textarea
+  upstream draws over costs Chromium itself time in proportion to the
+  document (see Performance). Accepted instead of building an input of our
+  own; the budget is documented on `CodeEditorProps`.
 - [ ] **Open — HotkeySheet past a real keymap** (`TODO.md`). It mounts every
   row in CSS columns: at 300 rows a mount takes 17 ms and a filter 11 ms, but
   at the stated budget of 2 000 rows a mount takes 104 ms and a filter 70 ms.
@@ -1137,7 +1137,7 @@ What is over budget, and why:
 - FileDialog's mount sits at the edge: 13 ms in a quiet run, 17 ms in this
   one.
 - CodeEditor is within a few ms of the bare textarea at both sizes, so the
-  cost belongs to the textarea (the open decision above).
+  cost belongs to the textarea (accepted, see Outstanding).
 - HotkeySheet, the Timeline rig's jumps, CodeView at 100k and the theme switch
   are covered under Outstanding.
 

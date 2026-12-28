@@ -7,6 +7,15 @@ then the dated batches in the order they were written.
 
 ---
 
+## Forge web: CodeEditor's size budget (2026-12-28)
+
+- [x] **CodeEditor is for documents up to about 10 000 lines** (Bart's call).
+      Its rows are virtualised, but the browser's own cost of editing the
+      full-text `<textarea>` grows with the document. Accepted, and documented
+      on `CodeEditorProps`. Not built: a textarea holding only the lines near
+      the view, or a line-per-row surface with its own selection and input.
+      Measurements: `docs/design/forge-web.md`, "Performance".
+
 ## Full glyph atlas, stuck drags, text widths, CI (2026-12-28)
 
 - [x] **A full glyph atlas panicked.** Found in a read-through, not from the
