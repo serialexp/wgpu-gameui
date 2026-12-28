@@ -7,6 +7,26 @@ then the dated batches in the order they were written.
 
 ---
 
+## A clean debug report for the gallery (2026-12-28)
+
+- [x] **Clear the gallery's debug-report problems.** 417 in Overlay and 300 in
+      Forge; what is left is `text_ellipsized`, which only informs.
+      Widget bugs it had found: a horizontal `HudBar` never drew its
+      separators; in Overlay the caption keys were taller than the title strip
+      and `FileField`'s keys than its well; a `Toggle` in a low row kept a
+      full-size knob; `TransformGizmo::bounds` left out arms that perspective
+      lengthens; a broken bar painted segments it doesn't show; the timeline
+      drew markers past its lanes. `SurfacePainter` skips backgrounds, borders
+      and lines a theme leaves out. What the report learned:
+      `DebugNode::body` is what an element takes up, without shadows and
+      glows; `DrawList::push_debug_region` opens a scope that may stay empty;
+      `DrawList::push_debug_floating` one that may cover its neighbours (a
+      window, a tip); content past a viewport is no problem; an element set in
+      from the others isn't misaligned. `ScrollView` and `List` are regions,
+      and each `SettingList` row and toolbar tool has a scope.
+- [x] **P3 — Outset lips count as overflow in the debug report.** They are
+      shadows, so they are not part of `DebugNode::body`.
+
 ## Damaged videos and memory (2026-12-28)
 
 - [x] **A damaged index could exhaust memory inside `re_mp4`.** `index.rs`

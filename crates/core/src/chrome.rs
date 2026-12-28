@@ -72,6 +72,16 @@ impl Default for Background {
     }
 }
 
+impl Background {
+    /// Whether painting it shows anything: some colour has alpha.
+    pub fn is_visible(&self) -> bool {
+        match self {
+            Self::Solid(color) => color[3] != 0.0,
+            Self::LinearGradient { start, end, .. } => start[3] != 0.0 || end[3] != 0.0,
+        }
+    }
+}
+
 /// Border widths in clockwise edge order.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -677,6 +687,9 @@ pub struct ChromeTheme {
 /// background, then reverse-stacked inset shadows and returns the padding box.
 /// After content is recorded, [`Self::paint_post_content`] records the border
 /// and structural lines.
+///
+/// What a theme leaves out is skipped, not drawn unseen: a background or a
+/// border with no alpha, a border with no width, a line with no thickness.
 pub struct SurfacePainter<'a> {
     list: &'a mut DrawList,
     border_box: Rect,
@@ -713,11 +726,13 @@ impl<'a> SurfacePainter<'a> {
     pub fn paint_pre_content(&mut self) -> Rect {
         self.list
             .box_shadows_outset(self.border_box, self.style.corner_radii, self.shadows);
-        self.list.paint_quad_background(
-            self.border_box,
-            self.style.background,
-            self.style.corner_radii,
-        );
+        if self.style.background.is_visible() {
+            self.list.paint_quad_background(
+                self.border_box,
+                self.style.background,
+                self.style.corner_radii,
+            );
+        }
         self.list
             .box_shadows_inset(self.padding_box, self.padding_radii, self.shadows);
         self.padding_box
@@ -735,8 +750,10 @@ impl<'a> SurfacePainter<'a> {
     pub fn paint_pre_content_opaque(&mut self) -> Rect {
         self.list
             .box_shadows_outset(self.border_box, self.style.corner_radii, self.shadows);
-        self.list
-            .paint_background_opaque(self.border_box, self.style.background);
+        if self.style.background.is_visible() {
+            self.list
+                .paint_background_opaque(self.border_box, self.style.background);
+        }
         self.list
             .box_shadows_inset(self.padding_box, self.padding_radii, self.shadows);
         self.padding_box
@@ -749,13 +766,19 @@ impl<'a> SurfacePainter<'a> {
 
     /// Paint the border followed by structural lines.
     pub fn paint_post_content(self) {
-        self.list.paint_quad_border(
-            self.border_box,
-            self.style.border_widths,
-            self.style.border_color,
-            self.style.corner_radii,
-        );
+        let widths = self.style.border_widths.as_array();
+        if self.style.border_color[3] != 0.0 && widths.iter().any(|&width| width != 0.0) {
+            self.list.paint_quad_border(
+                self.border_box,
+                self.style.border_widths,
+                self.style.border_color,
+                self.style.corner_radii,
+            );
+        }
         for line in self.lines {
+            if line.style.thickness == 0.0 || line.style.color[3] == 0.0 {
+                continue;
+            }
             let rect = inset_edge(self.border_box, line.edge, line.offset);
             self.list
                 .edge_line(rect, line.edge, line.style.thickness, line.style.color);
@@ -1999,6 +2022,70 @@ mod tests {
         assert_eq!(chrome.splitter.dragging_glow.offset, [0.0, 0.0]);
         assert_eq!(chrome.splitter.dragging_glow.blur, 7.0);
         assert_eq!(chrome.splitter.dragging_glow.spread, 0.0);
+    }
+
+    #[test]
+    fn surface_painter_skips_what_the_theme_leaves_out() {
+        let nothing = StructuralLine {
+            edge: Edge::Top,
+            offset: 0.0,
+            style: EdgeStyle {
+                thickness: 0.0,
+                color: [0.0; 4],
+            },
+        };
+        let unseen = StructuralLine {
+            style: EdgeStyle {
+                thickness: 1.0,
+                color: [1.0, 1.0, 1.0, 0.0],
+            },
+            ..nothing
+        };
+        let lines = [nothing, unseen];
+        let rect = Rect::new(0.0, 0.0, 30.0, 20.0);
+        let paint = |style: QuadStyle, opaque: bool| {
+            let mut list = DrawList::new();
+            let mut painter = SurfacePainter::new(
+                &mut list,
+                rect,
+                rect,
+                CornerRadii::default(),
+                style,
+                &[],
+                &lines,
+            );
+            if opaque {
+                painter.paint_pre_content_opaque();
+            } else {
+                painter.paint_pre_content();
+            }
+            painter.paint_post_content();
+            assert_eq!(list.dropped_degenerate(), 0);
+            (list.chrome_instance_count(), list.vertices.len())
+        };
+        // A width without a colour is no border, nor a colour without one.
+        let empty = QuadStyle {
+            border_widths: EdgeWidths::uniform(1.0),
+            ..Default::default()
+        };
+        assert_eq!(paint(empty, false), (0, 0));
+        assert_eq!(paint(empty, true), (0, 0));
+        let bare = QuadStyle {
+            border_color: [1.0; 4],
+            ..Default::default()
+        };
+        assert_eq!(paint(bare, false), (0, 0));
+        // A gradient from nothing to a colour is still painted.
+        let fade = QuadStyle {
+            background: Background::LinearGradient {
+                start: [0.0; 4],
+                end: [1.0; 4],
+                axis: GradientAxis::Vertical,
+            },
+            ..Default::default()
+        };
+        assert_eq!(paint(fade, false), (1, 0));
+        assert_eq!(paint(fade, true), (0, 4));
     }
 
     #[test]

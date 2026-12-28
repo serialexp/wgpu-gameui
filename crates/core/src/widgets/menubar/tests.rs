@@ -177,8 +177,11 @@ fn strip_paints_the_handoff_gradient_highlights_edge_and_shadow() {
 
     let strip = strip();
     assert!(
-        ctx.draw_list.chrome_instance_count() >= 3,
-        "surface gradient and paired top/bottom hairlines use composable chrome"
+        ctx.draw_list.chrome_instances().any(|instance| {
+            instance.rect == [strip.x, strip.y, strip.width, 1.0]
+                && instance.bg == rgb8([0x3d, 0x42, 0x47])
+        }),
+        "the lit top edge"
     );
     assert_eq!(ctx.draw_list.shadow_instance_count(), 1);
     assert_eq!(

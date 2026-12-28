@@ -3984,7 +3984,8 @@ fn render_gallery(
         MenuItem::separator(),
         MenuItem::new("Delete").shortcut("Del"),
     ];
-    let context_menu = ContextMenu::new(CONTEXT_ITEMS);
+    // Narrow enough that three levels fit side by side in every theme.
+    let context_menu = ContextMenu::new(CONTEXT_ITEMS).with_min_width(200.0);
     let mut context_state = ContextMenuState::new();
     // The frame-2 input (and the one the chain is drawn with): no edges, so nothing
     // the gallery did to open the menu is replayed.
@@ -6987,11 +6988,14 @@ fn render_gallery(
 
         flow.section(list, Category::Forms, "Switch", "Toggle");
         {
-            let off = flow.cell(list, "Off", 60.0, 18.0);
-            let on = flow.cell(list, "On, labeled", 90.0, 18.0);
+            let labeled = Toggle::new().label("shadows");
+            let (w, h) = Toggle::new().intrinsic_size(list, &s);
+            let off = flow.cell(list, "Off", w, h);
+            let (w, h) = labeled.intrinsic_size(list, &s);
+            let on = flow.cell(list, "On, labeled", w, h);
             let mut tctx = DrawContext::new(list, &mut focus, &theme, &input, W as f32, 600.0);
             Toggle::new().draw(false, off, &mut tctx);
-            Toggle::new().label("shadows").draw(true, on, &mut tctx);
+            labeled.draw(true, on, &mut tctx);
         }
 
         flow.section(
@@ -8492,7 +8496,7 @@ fn render_gallery(
         flow.section(list, Category::Data, "AssetGrid", "");
         {
             let assets = ["Crate_A", "Barrel", "Lamp_Post", "Bridge_A"];
-            let r = flow.cell(list, "First selected", 380.0, 96.0);
+            let r = flow.cell(list, "First selected", 400.0, 96.0);
             let _ = AssetGrid::new(&assets, "▣").draw(r, 0, &mut {
                 DrawContext::new(list, &mut focus, &theme, &input, W as f32, 600.0)
             });
@@ -9267,7 +9271,7 @@ fn render_gallery(
                 (
                     "Collapsed",
                     DockSection::new("Layers").count(3).collapsed(true),
-                    22.0,
+                    s.scalar(StyleKey::ListRowHeight),
                     false,
                 ),
                 (

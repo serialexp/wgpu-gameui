@@ -339,7 +339,7 @@ impl<'a> Window<'a> {
         let rect = state.rect;
 
         // --- Paint.
-        ctx.push_debug_scope_rect(crate::widgets::scope_name("Window", self.title), rect);
+        ctx.push_debug_floating(crate::widgets::scope_name("Window", self.title), rect);
         let widths = chrome.surface.border_widths;
         let padding_box = Rect::new(
             rect.x + widths.left,

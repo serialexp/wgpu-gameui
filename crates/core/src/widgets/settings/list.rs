@@ -376,7 +376,13 @@ impl SettingList {
         let index = state.items.iter().position(|item| item.key == key)?;
         state.tag = Some(row.tag);
         let edges = (frame.left, frame.right);
-        match part {
+        // A scope for each row, so an editor's parts aren't held up against
+        // the rows around it.
+        ui.list().push_debug_scope_rect(
+            "SettingListRow",
+            Rect::new(edges.0, row.top, edges.1 - edges.0, row.height),
+        );
+        let action = match part {
             PART_ROW => self.draw_row(row, index, edges, state, frame, ui, content),
             PART_HEAD => self.draw_head(row, index, edges, state, frame, ui),
             PART_FOOT => self.draw_foot(row, index, edges, state, frame, ui),
@@ -400,7 +406,9 @@ impl SettingList {
                 );
                 None
             }
-        }
+        };
+        ui.list().pop_debug_scope();
+        action
     }
 
     /// Run the drag once every row of the list that shows was drawn: where

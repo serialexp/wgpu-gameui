@@ -348,7 +348,7 @@ impl TransformGizmoState {
 /// The default arm length, in px.
 const SIZE: f32 = 92.0;
 /// Room round the arms for caps, labels and the view ring.
-const PAD: f32 = 26.0;
+const PAD: f32 = LABEL_OFFSET + 6.0;
 /// Scene units per px of drag at the default size.
 const UNITS_PER_PX: f32 = 0.02;
 /// An axis this short on screen (as a fraction of the arm) points at the
@@ -718,7 +718,11 @@ impl TransformGizmo {
                 [x, y]
             }
         };
-        let half = self.size + PAD;
+        // In perspective an arm that comes toward the eye is drawn longer.
+        let longest = self
+            .frame(view)
+            .map_or(1.0, |fr| fr.len.iter().copied().fold(1.0, f32::max));
+        let half = self.size * longest + PAD;
         Some(Rect::new(
             pivot[0] - half,
             pivot[1] - half,
@@ -1241,12 +1245,15 @@ impl TransformGizmo {
         // The start ghost: where the pivot was when the move began.
         if let Some(ghost) = ghost {
             let ghost = pass.at(ghost);
-            list.stroke_line(
-                ghost,
-                c,
-                &Stroke::new(1.0).dashed(3.0, 3.0),
-                pass.ink(white(0.5)),
-            );
+            // Not moved yet, there is no line to draw.
+            if ghost != c {
+                list.stroke_line(
+                    ghost,
+                    c,
+                    &Stroke::new(1.0).dashed(3.0, 3.0),
+                    pass.ink(white(0.5)),
+                );
+            }
             list.chrome_rect(
                 Rect::new(ghost[0] - 3.5, ghost[1] - 3.5, 7.0, 7.0),
                 3.5,
@@ -2212,6 +2219,28 @@ mod tests {
             match gizmo.drag_value(&lens, &mut drag, p) {
                 GizmoValue::Translate(v) => assert!(v.iter().all(|c| c.is_finite()), "{v:?}"),
                 other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn the_gizmo_paints_inside_its_bounds_in_perspective() {
+        for mode in [GizmoMode::Move, GizmoMode::Rotate, GizmoMode::Scale] {
+            for pivot in [[0.0; 3], [1.5, 0.5, 1.0], [-2.0, 1.0, 0.5]] {
+                let view = camera_view(perspective(EYE, screen()), pivot);
+                let gizmo = front().mode(mode);
+                let mut rig = Rig::through(view);
+                let mut list = DrawList::new();
+                rig.frame_into(&mut list, &gizmo, &pointer([-50.0, -50.0], false, false));
+                let report = crate::DebugReport::measured(&mut list, screen());
+                assert!(
+                    report
+                        .problems
+                        .iter()
+                        .all(|p| p.code() != "overflows_declared"),
+                    "{mode:?} at {pivot:?}\n{}",
+                    report.to_text()
+                );
             }
         }
     }

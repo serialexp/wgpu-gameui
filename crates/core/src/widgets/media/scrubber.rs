@@ -185,7 +185,23 @@ impl<'a> Scrubber<'a> {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> ScrubberOutput {
-        ctx.push_debug_scope_rect(self.name, rect);
+        // At either end half the knob is past the track, and it can be taller
+        // than the row; dragged, it has a ring round it.
+        let reach = if self.knob && self.enabled {
+            (ctx.styles().scalar(StyleKey::SliderTrack) + KNOB_OVER_TRACK) * 0.5 + KNOB_RING
+        } else {
+            0.0
+        };
+        let over = (reach - rect.height * 0.5).max(0.0);
+        ctx.push_debug_scope_rect(
+            self.name,
+            Rect::new(
+                rect.x - reach,
+                rect.y - over,
+                rect.width + reach * 2.0,
+                rect.height + over * 2.0,
+            ),
+        );
         let input = ctx.input;
         let at = |x: f32| {
             if rect.width > 0.0 {
@@ -362,7 +378,11 @@ impl<'a> Scrubber<'a> {
         // The knob's face; a dragged knob turns it over, lit from below.
         let (lit, shaded) = (s.color(StyleKey::KnobTop), s.color(StyleKey::KnobBottom));
         let (top, bottom) = if dragging {
-            list.circle(center, knob_d * 0.5 + 2.0, s.color(StyleKey::AccentRing));
+            list.circle(
+                center,
+                knob_d * 0.5 + KNOB_RING,
+                s.color(StyleKey::AccentRing),
+            );
             (shaded, lit)
         } else {
             (lit, shaded)
@@ -384,11 +404,16 @@ fn paint_tip(list: &mut DrawList, s: &StyleResolver, text: &str, x: f32, bottom:
         width,
         height,
     );
+    list.push_debug_floating("Tip", rect);
     chart::paint_tooltip(list, s, rect, |list, inner| {
         let y = crate::text::vcentered_line_y(inner.y, inner.height, row);
         list.text(s.mono_block(text, inner.x, y, TextSize::Meta, Ink::Value));
     });
+    list.pop_debug_scope();
 }
+
+/// The width of the ring round a dragged knob.
+const KNOB_RING: f32 = 2.0;
 
 #[cfg(test)]
 #[path = "scrubber_tests.rs"]

@@ -733,7 +733,7 @@ impl<'a> DataGrid<'a> {
         let type_y = list.x_centered_text_y(header.y + 24.0, caption, mono.as_ref());
         let glyph_w = style.mono_width(list, "▾", TextSize::Dense) + 4.0;
         let hover_on = !input.mouse_consumed && names.contains(input.mouse_x, input.mouse_y);
-        list.push_clip(names);
+        list.push_clip_viewport(names);
         for column in first..last {
             let x = names.x + state.starts[column] - off_x;
             let width = state.widths[column];
@@ -828,7 +828,7 @@ impl<'a> DataGrid<'a> {
         let caption = style.text_size(TextSize::Caption);
         let dy = list.x_centered_text_y(DATA_GRID_ROW_HEIGHT / 2.0, caption, mono.as_ref());
         let selected = state.selected.map(|pick| pick.row);
-        list.push_clip(gutter);
+        list.push_clip_viewport(gutter);
         let mut number = String::new();
         for place in first..last {
             let row = state.order[place] as usize;

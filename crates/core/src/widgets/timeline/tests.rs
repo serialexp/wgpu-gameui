@@ -784,3 +784,20 @@ fn only_keys_on_screen_are_drawn() {
         "{many} instances for 100 000 keys vs {few} for 2"
     );
 }
+
+#[test]
+fn a_marker_past_the_lanes_draws_nothing() {
+    let drawn = |t: Option<u32>| {
+        let mut rig = Rig::new();
+        rig.timeline = rig.timeline.length(100_000);
+        rig.markers = t.map(|t| Marker::new(t, "far off")).into_iter().collect();
+        let (list, _) = rig.frame(&away());
+        let records = list.analytic_instances.len() + list.vertices.len();
+        let labelled = list.texts.iter().any(|t| t.content == "far off");
+        (records, labelled)
+    };
+    let none = drawn(None);
+    assert_eq!(drawn(Some(90_000)), none);
+    let shown = drawn(Some(10));
+    assert!(shown.0 > none.0 && shown.1);
+}

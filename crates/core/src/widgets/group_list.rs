@@ -909,6 +909,10 @@ impl GroupList {
                     },
                 ),
             };
+            // Over the row above, so not part of this row's scope.
+            if let GroupRow::Line(line) = &r {
+                draw_line_join(list, style, line, world);
+            }
             list.push_debug_scope_rect(name, world);
             match r {
                 GroupRow::Header(h) => draw_header(list, style, &h, paint),
@@ -1391,6 +1395,24 @@ fn item_rail_x(left: f32, thickness: f32) -> f32 {
     (left - GROUP_DEPTH_INDENT + (STATUS_DOT_SIZE - thickness) * 0.5).round()
 }
 
+/// The piece of a line's rail over the rule of the row above it, so the lines
+/// under an item join into one rail.
+fn draw_line_join(list: &mut DrawList, s: &StyleResolver, line: &GroupLine, row: Rect) {
+    let chrome = s.group_list();
+    let over = chrome.line_rule.thickness;
+    if over <= 0.0 {
+        return;
+    }
+    let left = row.x + LINE_PAD_LEFT + f32::from(line.depth) * GROUP_DEPTH_INDENT;
+    list.quad(
+        left + LINE_RAIL_X,
+        row.y - over,
+        chrome.rail.thickness,
+        over,
+        chrome.rail.color,
+    );
+}
+
 fn draw_line(list: &mut DrawList, s: &StyleResolver, line: &GroupLine, p: RowPaint) {
     let r = p.rect;
     let chrome = s.group_list();
@@ -1416,8 +1438,8 @@ fn draw_line(list: &mut DrawList, s: &StyleResolver, line: &GroupLine, p: RowPai
 
     let left = r.x + LINE_PAD_LEFT + f32::from(line.depth) * GROUP_DEPTH_INDENT;
     let cy = r.y + (r.height - rule.thickness) * 0.5;
-    // The rail comes down from over the rule above, so the lines under an
-    // item join into one; on the last line it stops at the tick.
+    // The rail goes on from `draw_line_join`'s piece; on the last line it
+    // stops at the tick.
     let rail = chrome.rail;
     let x = left + LINE_RAIL_X;
     let tick_y = (cy - rail.thickness * 0.5).round();
@@ -1426,8 +1448,7 @@ fn draw_line(list: &mut DrawList, s: &StyleResolver, line: &GroupLine, p: RowPai
     } else {
         r.bottom() - rule.thickness
     };
-    let top = r.y - rule.thickness;
-    list.quad(x, top, rail.thickness, bottom - top, rail.color);
+    list.quad(x, r.y, rail.thickness, bottom - r.y, rail.color);
     list.quad(
         x,
         tick_y,
@@ -2287,23 +2308,25 @@ mod tests {
         let chrome = StyleResolver::new(&theme).group_list();
         let rail = chrome.rail.thickness;
         let quads = quads_of(&list, chrome.rail.color);
-        assert_eq!(quads.len(), 4, "a run and a tick per line: {quads:?}");
+        assert_eq!(quads.len(), 6, "a join, a run and a tick each: {quads:?}");
         let x = LINE_PAD_LEFT + LINE_RAIL_X;
         let second = FIRST_LINE + GROUP_LINE_HEIGHT;
         // The content box is 19 px over a 1 px rule; its middle is 9.5.
         let tick = |top: f32| (top + 9.5 - rail * 0.5).round();
+        assert_eq!(quads[0], [x, FIRST_LINE - 1.0, rail, 1.0], "over the rule");
         assert_eq!(
-            quads[0],
-            [x, FIRST_LINE - 1.0, rail, GROUP_LINE_HEIGHT],
-            "from over the rule above down to its own rule"
+            quads[1],
+            [x, FIRST_LINE, rail, GROUP_LINE_HEIGHT - 1.0],
+            "on down to its own rule"
         );
-        assert_eq!(quads[1], [x, tick(FIRST_LINE), 8.0, rail]);
+        assert_eq!(quads[2], [x, tick(FIRST_LINE), 8.0, rail]);
+        assert_eq!(quads[3], [x, second - 1.0, rail, 1.0]);
         assert_eq!(
-            quads[2],
-            [x, second - 1.0, rail, tick(second) + rail - (second - 1.0)],
+            quads[4],
+            [x, second, rail, tick(second) + rail - second],
             "the last one stops at its tick"
         );
-        assert_eq!(quads[3], [x, tick(second), 8.0, rail]);
+        assert_eq!(quads[5], [x, tick(second), 8.0, rail]);
         let rules = quads_of(&list, chrome.line_rule.color);
         assert_eq!(rules.len(), 2, "a lighter rule under each line");
     }

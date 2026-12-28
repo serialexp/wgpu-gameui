@@ -829,7 +829,7 @@ impl<'a> BarChart<'a> {
                 );
                 for part in [above, below] {
                     list.push_clip(part);
-                    self.paint_stack(bar, rect, fit, top_px < MIN_BAR, list);
+                    self.paint_stack(bar, rect, part, fit, top_px < MIN_BAR, list);
                     list.pop_clip();
                 }
                 let label = format!("▲ {}", (self.format)(total));
@@ -839,7 +839,7 @@ impl<'a> BarChart<'a> {
                 block.y = base - plot - layout.top;
                 list.text(block);
             } else {
-                self.paint_stack(bar, rect, fit, top_px < MIN_BAR, list);
+                self.paint_stack(bar, rect, rect, fit, top_px < MIN_BAR, list);
             }
         } else {
             list.quad(left, base - 1.0, width, 1.0, s.ink(Ink::Dim));
@@ -864,7 +864,16 @@ impl<'a> BarChart<'a> {
 
     /// Paint `bar`'s segments into `rect` (its whole height), `fit` pixels a
     /// unit; a bar too short to show (`floor`) is its largest series alone.
-    fn paint_stack(&self, bar: &Bar<'_>, rect: Rect, fit: f64, floor: bool, list: &mut DrawList) {
+    /// What misses `part`, the piece of the bar being painted, is skipped.
+    fn paint_stack(
+        &self,
+        bar: &Bar<'_>,
+        rect: Rect,
+        part: Rect,
+        fit: f64,
+        floor: bool,
+        list: &mut DrawList,
+    ) {
         let base = rect.bottom();
         if floor {
             let largest = bar
@@ -882,7 +891,9 @@ impl<'a> BarChart<'a> {
                 let top = (sum * fit).round() as f32;
                 if top > below {
                     let segment = Rect::new(rect.x, base - top, rect.width, top - below);
-                    self.paint_segment(index, segment, list);
+                    if segment.intersection(part).is_some() {
+                        self.paint_segment(index, segment, list);
+                    }
                 }
                 below = top.max(below);
             }
@@ -890,7 +901,7 @@ impl<'a> BarChart<'a> {
         if bar.current {
             list.hatch(rect, HATCH_STEP, HATCH);
         }
-        if rect.width >= NARROW {
+        if rect.width >= NARROW && part.y <= rect.y {
             list.quad(rect.x, rect.y, rect.width, 1.0, BAR_HI);
         }
     }

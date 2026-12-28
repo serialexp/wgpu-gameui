@@ -753,6 +753,8 @@ impl<'a> Toolbar<'a> {
         let pressed = hovered && input.mouse_down;
         let clicked = hovered && input.mouse_clicked;
 
+        // The key's own box: a held key's face and glyph sit lower in it.
+        ctx.push_debug_scope_rect(super::scope_name("Tool", tool.label), rect);
         let face = draw_tool_face(
             ctx.draw_list,
             &s,
@@ -786,6 +788,7 @@ impl<'a> Toolbar<'a> {
             s.ink(Ink::Icon)
         };
         tool.icon.tint(icon_tint).draw(icon_rect, ctx.draw_list);
+        ctx.pop_debug_scope();
 
         // Report hover and click.
         if hovered {

@@ -924,7 +924,7 @@ impl<'a> List<'a> {
     where
         F: FnMut(&mut DrawList, Rect, ListItem),
     {
-        list.push_debug_scope_rect("List", rect);
+        list.push_debug_region("List", rect);
         let item_h = self
             .item_height
             .unwrap_or(style.scalar(StyleKey::FontSize) + 10.0)

@@ -180,8 +180,13 @@ pub struct DebugNode {
     /// box (alignment resolved), not the layout box — see
     /// [`text_box`](Self::text_box).
     pub bounds: Rect,
+    /// The part of [`bounds`](Self::bounds) the node takes up: without the
+    /// drop shadows and glows, which fall outside a box on purpose, and with
+    /// an ellipsized text cut where its ellipsis cuts it. Empty for a shadow.
+    /// Overflow, overlap and alignment are judged on this.
+    pub body: Rect,
     /// The box a scope said it would paint into, when it declared one.
-    /// Comparing this against [`bounds`](Self::bounds) is the only authoritative
+    /// Comparing this against [`body`](Self::body) is the only authoritative
     /// overflow check.
     pub declared: Option<Rect>,
     /// The text layout box (`x`, `y`, `max_width`, measured height) for text
@@ -192,6 +197,14 @@ pub struct DebugNode {
     pub clip: Option<Rect>,
     /// Text content, for text nodes.
     pub text: Option<crate::TextContent>,
+    /// The scope was opened with
+    /// [`DrawList::push_debug_region`](crate::DrawList::push_debug_region):
+    /// drawing nothing in it is fine.
+    pub may_be_empty: bool,
+    /// The scope was opened with
+    /// [`DrawList::push_debug_floating`](crate::DrawList::push_debug_floating):
+    /// it may cover its neighbours, and stick out of its parent.
+    pub floats: bool,
     /// Primitives this node accounts for (a scope includes its descendants').
     pub counts: PrimCounts,
     /// False when a rotation or shear was active, meaning `bounds` is an
@@ -212,10 +225,10 @@ pub struct DebugNode {
 }
 
 impl DebugNode {
-    /// Bounds to lint against: the declared box when there is one, else what was
-    /// actually painted.
+    /// Bounds to lint against: the declared box when there is one, else what
+    /// the node takes up.
     fn lint_rect(&self) -> Rect {
-        self.declared.unwrap_or(self.bounds)
+        self.declared.unwrap_or(self.body)
     }
 }
 
@@ -503,7 +516,9 @@ impl Problem {
 /// are off, so that anything reported is worth looking at.
 #[derive(Clone, Debug)]
 pub struct LintConfig {
-    /// Report nodes entirely outside the screen. Default on.
+    /// Report nodes entirely outside the screen. Default on. Like
+    /// [`fully_clipped`](Self::fully_clipped), never fires for content a
+    /// viewport hides.
     pub off_screen: bool,
     /// Report nodes crossing a screen edge. Default **off** — toasts and
     /// tooltips animate in from off-screen, and the default text `max_width` of
@@ -521,14 +536,18 @@ pub struct LintConfig {
     /// it can for [`fully_clipped`](Self::fully_clipped) (the row is genuinely
     /// half-visible, so there is nothing to distinguish).
     pub partially_clipped: bool,
-    /// Report scopes painting outside their declared rect. Default on.
+    /// Report scopes painting outside their declared rect. Default on. A
+    /// shadow or a glow falling outside it doesn't count.
     pub overflows_declared: bool,
-    /// Report scopes that declared a rect and drew nothing. Default on.
+    /// Report scopes that declared a rect and drew nothing. Default on. A
+    /// [region](crate::DrawList::push_debug_region) may draw nothing.
     pub missing_paint: bool,
     /// Report primitives dropped for non-positive size. Default on.
     pub dropped_degenerate: bool,
     /// Report text whose ink exceeds its layout box. Default on. Never fires on
-    /// an `ellipsize` block, where truncation is the intended behaviour.
+    /// an `ellipsize` block, where truncation is the intended behaviour, nor
+    /// where a [viewport](crate::DrawList::push_clip_viewport) hides what
+    /// exceeds it, as in a text field with a value longer than itself.
     pub text_overflows_box: bool,
     /// Report ellipsized labels as info. Default on.
     pub text_ellipsized: bool,
@@ -682,7 +701,13 @@ impl DebugReport {
 
     /// Re-run the lints with a different configuration, keeping the tree.
     pub fn with_lints(mut self, cfg: &LintConfig) -> Self {
-        self.problems = lint(&self.nodes, self.screen, cfg, self.text_measured);
+        self.problems = lint(
+            &self.nodes,
+            self.screen,
+            &self.viewports,
+            cfg,
+            self.text_measured,
+        );
         self
     }
 
@@ -878,10 +903,13 @@ struct RawNode {
     kind: NodeKind,
     pass: RenderPass,
     bounds: Rect,
+    body: Rect,
     declared: Option<Rect>,
     text_box: Option<Rect>,
     clip: Option<Rect>,
     text: Option<crate::TextContent>,
+    may_be_empty: bool,
+    floats: bool,
     counts: PrimCounts,
     axis_aligned: bool,
     effects: Vec<&'static str>,
@@ -900,10 +928,13 @@ impl RawNode {
             kind,
             pass,
             bounds: Rect::zero(),
+            body: Rect::zero(),
             declared: None,
             text_box: None,
             clip: None,
             text: None,
+            may_be_empty: false,
+            floats: false,
             counts: PrimCounts::default(),
             axis_aligned: true,
             effects: Vec::new(),
@@ -942,7 +973,7 @@ impl DebugReport {
         let mut nodes = finalize(raw);
         let viewports = list.viewport_clips().to_vec();
         mark_off_viewport(&mut nodes, &viewports);
-        let problems = lint(&nodes, screen, cfg, text_measured);
+        let problems = lint(&nodes, screen, &viewports, cfg, text_measured);
         Self {
             screen,
             nodes,
@@ -974,13 +1005,14 @@ impl DebugReport {
             node.layer = Some(i);
             raw.push(node);
             collect_nodes(&layer.list, None, Some(root), Some(i), &mut raw);
-            let bounds = child_union(&raw, root, layer.list.viewport_clips());
+            let (bounds, body) = child_union(&raw, root, layer.list.viewport_clips());
             raw[root].bounds = bounds;
+            raw[root].body = body;
         }
         let mut nodes = finalize(raw);
         let viewports = layer_viewports(layers);
         mark_off_viewport(&mut nodes, &viewports);
-        let problems = lint(&nodes, screen, cfg, text_measured);
+        let problems = lint(&nodes, screen, &viewports, cfg, text_measured);
         Self {
             screen,
             nodes,
@@ -1018,13 +1050,14 @@ impl DebugReport {
                 Some(i),
                 &mut raw,
             );
-            let bounds = child_union(&raw, root, layer.list.viewport_clips());
+            let (bounds, body) = child_union(&raw, root, layer.list.viewport_clips());
             raw[root].bounds = bounds;
+            raw[root].body = body;
         }
         let mut nodes = finalize(raw);
         let viewports = layer_viewports(layers);
         mark_off_viewport(&mut nodes, &viewports);
-        let problems = lint(&nodes, screen, cfg, true);
+        let problems = lint(&nodes, screen, &viewports, cfg, true);
         Self {
             screen,
             nodes,
@@ -1085,8 +1118,8 @@ fn mark_off_viewport(nodes: &mut [DebugNode], viewports: &[Rect]) {
 /// Marker pushed onto [`DebugNode::effects`] by [`mark_off_viewport`].
 pub(crate) const OFF_VIEWPORT: &str = "off-viewport";
 
-/// Union of every descendant's bounds, with anything hidden by a **viewport**
-/// contributing only its visible part.
+/// Union of every descendant's bounds, and of every descendant's body, with
+/// anything hidden by a **viewport** contributing only its visible part.
 ///
 /// A scroll view's content is taller than its viewport by design, and a scope's
 /// bounds are derived from its children — so unioning raw bounds would make
@@ -1095,15 +1128,36 @@ pub(crate) const OFF_VIEWPORT: &str = "off-viewport";
 /// exists to say is fine. Content under a *hard* clip still contributes in full:
 /// a widget that missed its container is a bug we want reported, and the clip
 /// erasing it must not hide that.
-fn child_union(raw: &[RawNode], root: usize, viewports: &[Rect]) -> Rect {
-    let mut acc = Rect::zero();
+///
+/// What [floats](crate::DrawList::push_debug_floating) out of the scope is
+/// part of its bounds, not of its body.
+fn child_union(raw: &[RawNode], root: usize, viewports: &[Rect]) -> (Rect, Rect) {
+    let (mut bounds, mut body) = (Rect::zero(), Rect::zero());
     for (i, n) in raw.iter().enumerate() {
         if i == root || !descends_from(raw, i, root) {
             continue;
         }
-        acc = acc.union(visible_within_viewport(n.bounds, n.clip, viewports));
+        bounds = bounds.union(visible_within_viewport(n.bounds, n.clip, viewports));
+        if !floats_out_of(raw, i, root) {
+            body = body.union(visible_within_viewport(n.body, n.clip, viewports));
+        }
     }
-    acc
+    (bounds, body)
+}
+
+/// Whether `node`, or a scope between it and its `ancestor`, floats.
+fn floats_out_of(raw: &[RawNode], mut node: usize, ancestor: usize) -> bool {
+    // `descends_from` has walked the same way up, so it ends.
+    while node != ancestor {
+        if raw[node].floats {
+            return true;
+        }
+        let Some(parent) = raw[node].parent else {
+            return false;
+        };
+        node = parent;
+    }
+    false
 }
 
 /// `bounds` reduced to what a viewport clip leaves visible, or `bounds`
@@ -1173,6 +1227,8 @@ fn collect_nodes(
             node.parent = None;
         }
         node.declared = scope.declared;
+        node.may_be_empty = scope.may_be_empty;
+        node.floats = scope.floats;
         node.clip = scope.clip;
         node.layer = layer;
         let end = if scope.closed {
@@ -1597,10 +1653,14 @@ fn collect_nodes(
     }
 
     // ---- 3. Scope bounds = union of everything inside them. ----
+    for leaf in &mut out[base + scopes.len()..] {
+        leaf.body = leaf_body(leaf);
+    }
     for si in 0..scopes.len() {
         let node = scope_base + si;
-        let bounds = child_union(out, node, list.viewport_clips());
+        let (bounds, body) = child_union(out, node, list.viewport_clips());
         out[node].bounds = bounds;
+        out[node].body = body;
     }
 
     // ---- 4. Nest orphans by geometric containment. ----
@@ -1652,6 +1712,22 @@ fn collect_nodes(
     }
 }
 
+/// What a leaf takes up of its bounds; see [`DebugNode::body`].
+fn leaf_body(leaf: &RawNode) -> Rect {
+    if leaf.kind == NodeKind::Shadow {
+        return Rect::zero();
+    }
+    match leaf.text_box {
+        Some(text_box) if leaf.ellipsize && leaf.bounds.width > text_box.width => Rect::new(
+            text_box.x,
+            leaf.bounds.y,
+            text_box.width,
+            leaf.bounds.height,
+        ),
+        _ => leaf.bounds,
+    }
+}
+
 fn list_counts(list: &DrawList) -> PrimCounts {
     PrimCounts {
         vertices: list.vertices.len(),
@@ -1683,11 +1759,14 @@ fn list_counts(list: &DrawList) -> PrimCounts {
 /// around unrelated pieces and covers mostly empty space. In the widget gallery
 /// that single aggregate spanned the whole 4482px page and adopted 309 nodes,
 /// burying the real structure and making every widget a sibling of every other.
+///
+/// It goes by the nodes' bodies: what lies in a panel's shadow is beside the
+/// panel, not on it, and a shadow holds nothing.
 fn nest_by_containment(out: &mut [RawNode], base: usize, root: Option<usize>) {
     let candidates: Vec<(usize, Rect, f32)> = (base..out.len())
-        .filter(|&i| !out[i].bounds.is_empty())
+        .filter(|&i| !out[i].body.is_empty())
         .map(|i| {
-            let b = out[i].bounds;
+            let b = out[i].body;
             (i, b, b.width * b.height)
         })
         .collect();
@@ -1696,7 +1775,11 @@ fn nest_by_containment(out: &mut [RawNode], base: usize, root: Option<usize>) {
         if out[i].parent != root || out[i].bounds.is_empty() {
             continue;
         }
-        let me = out[i].bounds;
+        let me = if out[i].body.is_empty() {
+            out[i].bounds
+        } else {
+            out[i].body
+        };
         let my_area = me.width * me.height;
         let mut best: Option<(usize, f32)> = None;
         for &(j, rect, area) in &candidates {
@@ -1778,10 +1861,13 @@ fn finalize(raw: Vec<RawNode>) -> Vec<DebugNode> {
                 kind: r.kind,
                 pass: r.pass,
                 bounds: r.bounds,
+                body: r.body,
                 declared: r.declared,
                 text_box: r.text_box,
                 clip: r.clip,
                 text: r.text.clone(),
+                may_be_empty: r.may_be_empty,
+                floats: r.floats,
                 counts: r.counts,
                 axis_aligned: r.axis_aligned,
                 effects: r.effects.clone(),
@@ -1797,7 +1883,13 @@ fn finalize(raw: Vec<RawNode>) -> Vec<DebugNode> {
 // ---------------------------------------------------------------------------
 
 /// Run the enabled checks over a finished node tree.
-fn lint(nodes: &[DebugNode], screen: Rect, cfg: &LintConfig, text_measured: bool) -> Vec<Problem> {
+fn lint(
+    nodes: &[DebugNode],
+    screen: Rect,
+    viewports: &[Rect],
+    cfg: &LintConfig,
+    text_measured: bool,
+) -> Vec<Problem> {
     let mut out = Vec::new();
     let tol = cfg.overflow_tolerance;
 
@@ -1826,6 +1918,7 @@ fn lint(nodes: &[DebugNode], screen: Rect, cfg: &LintConfig, text_measured: bool
             // soft shadows past it.)
             if cfg.missing_paint
                 && node.kind != NodeKind::Layer
+                && !node.may_be_empty
                 && !declared.is_empty()
                 && node.counts.total() == 0
             {
@@ -1842,13 +1935,13 @@ fn lint(nodes: &[DebugNode], screen: Rect, cfg: &LintConfig, text_measured: bool
             } else if cfg.overflows_declared
                 && node.kind != NodeKind::Layer
                 && geometric
-                && has_area
-                && !declared.contains_rect(bounds, tol)
+                && !node.body.is_empty()
+                && !declared.contains_rect(node.body, tol)
             {
-                let overshoot = overshoot_of(bounds, declared);
+                let overshoot = overshoot_of(node.body, declared);
                 out.push(Problem::OverflowsDeclared {
                     node: node.id,
-                    painted: bounds,
+                    painted: node.body,
                     declared,
                     overshoot,
                 });
@@ -1863,10 +1956,13 @@ fn lint(nodes: &[DebugNode], screen: Rect, cfg: &LintConfig, text_measured: bool
         }
 
         if geometric && has_area {
+            // Scrolled out of a viewport is the design, not a defect — see
+            // `mark_off_viewport`.
+            let scrolled_out = node.effects.contains(&OFF_VIEWPORT);
             // Screen containment. A node fully outside is invisible; one that
             // merely crosses an edge is suspicious but often intentional.
             if bounds.intersection(screen).is_none() {
-                if cfg.off_screen {
+                if cfg.off_screen && !scrolled_out {
                     out.push(Problem::OffScreen {
                         node: node.id,
                         bounds,
@@ -1883,9 +1979,7 @@ fn lint(nodes: &[DebugNode], screen: Rect, cfg: &LintConfig, text_measured: bool
 
             if let Some(clip) = node.clip {
                 if bounds.intersection(clip).is_none() {
-                    // Scrolled out of a viewport is the design, not a defect —
-                    // see `mark_off_viewport`.
-                    if cfg.fully_clipped && !node.effects.contains(&OFF_VIEWPORT) {
+                    if cfg.fully_clipped && !scrolled_out {
                         out.push(Problem::FullyClipped {
                             node: node.id,
                             bounds,
@@ -1916,14 +2010,16 @@ fn lint(nodes: &[DebugNode], screen: Rect, cfg: &LintConfig, text_measured: bool
                         available: text_box.width,
                     });
                 }
-            } else if cfg.text_overflows_box
-                && (bounds.width > text_box.width + tol || bounds.height > text_box.height + tol)
-            {
-                out.push(Problem::TextOverflowsBox {
-                    node: node.id,
-                    ink: bounds,
-                    text_box,
-                });
+            } else if cfg.text_overflows_box {
+                // A text field shows a window onto a value longer than itself.
+                let ink = visible_within_viewport(bounds, node.clip, viewports);
+                if ink.width > text_box.width + tol || ink.height > text_box.height + tol {
+                    out.push(Problem::TextOverflowsBox {
+                        node: node.id,
+                        ink,
+                        text_box,
+                    });
+                }
             }
         }
     }
@@ -2005,6 +2101,15 @@ fn aligned_exactly_on(rect: Rect, siblings: &[&DebugNode], axis: Axis, quorum: u
         })
 }
 
+/// Whether `inner` lies inside `outer`'s span along `axis`, clear of both its
+/// ends.
+fn set_in(axis: Axis, inner: Rect, outer: Rect) -> bool {
+    match axis {
+        Axis::X => inner.x > outer.x && inner.right() < outer.right(),
+        Axis::Y => inner.y > outer.y && inner.bottom() < outer.bottom(),
+    }
+}
+
 /// Flag edges that sit *almost* where their siblings agree they should be.
 ///
 /// Three things must hold before a near miss is worth saying out loud, and each
@@ -2040,7 +2145,7 @@ fn check_alignment(nodes: &[DebugNode], cfg: &LintConfig, out: &mut Vec<Problem>
         if nodes.get(parent).is_none_or(|p| p.kind != NodeKind::Scope) {
             continue;
         }
-        if node.named && node.axis_aligned && !node.bounds.is_empty() {
+        if node.named && node.axis_aligned && !node.body.is_empty() {
             by_parent.entry(parent).or_default().push(node);
         }
     }
@@ -2107,6 +2212,12 @@ fn check_alignment(nodes: &[DebugNode], cfg: &LintConfig, out: &mut Vec<Problem>
                             if aligned_exactly_on(me, siblings, axis, cfg.align_quorum) {
                                 continue;
                             }
+                            // Smaller than the others and inside their span,
+                            // so set in from both of their edges: padding or
+                            // centring, not a slip.
+                            if consensus.iter().all(|c| set_in(axis, me, *c)) {
+                                continue;
+                            }
                             if !reported.insert((node.id, axis as usize)) {
                                 continue;
                             }
@@ -2146,7 +2257,7 @@ fn check_overlap(nodes: &[DebugNode], inside_widgets: bool, out: &mut Vec<Proble
     use std::collections::BTreeMap;
     let mut by_parent: BTreeMap<Option<usize>, Vec<&DebugNode>> = BTreeMap::new();
     for node in nodes {
-        if node.bounds.is_empty() || !node.axis_aligned {
+        if node.body.is_empty() || !node.axis_aligned {
             continue;
         }
         if !inside_widgets
@@ -2171,6 +2282,10 @@ fn check_overlap(nodes: &[DebugNode], inside_widgets: bool, out: &mut Vec<Proble
                 if a.kind == NodeKind::Layer || b.kind == NodeKind::Layer {
                     continue;
                 }
+                // Likewise a window or a tip in the same list.
+                if a.floats || b.floats {
+                    continue;
+                }
                 // At an application boundary, inferred chrome/geometry is
                 // usually a row or panel background. Compare named controls and
                 // readable text, not those implementation primitives. Strict
@@ -2181,10 +2296,10 @@ fn check_overlap(nodes: &[DebugNode], inside_widgets: bool, out: &mut Vec<Proble
                 if !inside_widgets && compared(a) != compared(b) {
                     continue;
                 }
-                if a.bounds.contains_rect(b.bounds, 0.0) || b.bounds.contains_rect(a.bounds, 0.0) {
+                if a.body.contains_rect(b.body, 0.0) || b.body.contains_rect(a.body, 0.0) {
                     continue;
                 }
-                if let Some(overlap) = a.bounds.intersection(b.bounds) {
+                if let Some(overlap) = a.body.intersection(b.body) {
                     out.push(Problem::SiblingOverlap {
                         a: a.id,
                         b: b.id,
@@ -2370,6 +2485,9 @@ impl DebugReport {
             s.push_str(&format!("\"kind\": \"{}\", ", n.kind.label()));
             s.push_str(&format!("\"pass\": \"{}\", ", n.pass.label()));
             s.push_str(&format!("\"bounds\": {}", json_rect(n.bounds)));
+            if n.body != n.bounds {
+                s.push_str(&format!(", \"body\": {}", json_rect(n.body)));
+            }
             if let Some(d) = n.declared {
                 s.push_str(&format!(", \"declared\": {}", json_rect(d)));
             }
@@ -3172,6 +3290,189 @@ mod tests {
             "{}",
             report.to_text()
         );
+    }
+
+    #[test]
+    fn what_floats_may_cover_its_neighbours_but_not_leave_its_box() {
+        let screen = |tip: Rect, painted: Rect, floats: bool| {
+            let mut list = DrawList::new();
+            list.text(TextBlock::new("Caption", 12.0, 12.0));
+            list.push_debug_scope_rect("track", Rect::new(10.0, 40.0, 100.0, 10.0));
+            list.quad(10.0, 40.0, 100.0, 10.0, [1.0; 4]);
+            if floats {
+                list.push_debug_floating("tip", tip);
+            } else {
+                list.push_debug_scope_rect("tip", tip);
+            }
+            list.quad(
+                painted.x,
+                painted.y,
+                painted.width,
+                painted.height,
+                [1.0; 4],
+            );
+            list.pop_debug_scope();
+            list.pop_debug_scope();
+            list.push_debug_floating("window", Rect::new(60.0, 30.0, 200.0, 100.0));
+            list.quad(60.0, 30.0, 200.0, 100.0, [1.0; 4]);
+            list.pop_debug_scope();
+            DebugReport::measured(&mut list, SCREEN)
+        };
+        let tip = Rect::new(20.0, 14.0, 40.0, 20.0);
+        let report = screen(tip, tip, true);
+        assert!(report.problems.is_empty(), "{}", report.to_text());
+        // Outside its own box it is still a problem; not floating, the track
+        // paints outside its own.
+        let wide = Rect::new(20.0, 14.0, 60.0, 20.0);
+        let report = screen(tip, wide, true);
+        assert_eq!(codes(&report), ["overflows_declared"]);
+        assert_eq!(report.nodes[report.problems[0].node()].name, "tip");
+        let report = screen(tip, tip, false);
+        assert!(
+            codes(&report).contains(&"overflows_declared"),
+            "{}",
+            report.to_text()
+        );
+    }
+
+    #[test]
+    fn a_region_may_draw_nothing_but_not_paint_outside_its_box() {
+        let mut list = DrawList::new();
+        list.push_debug_region("handle", Rect::new(10.0, 10.0, 100.0, 50.0));
+        list.pop_debug_scope();
+        let report = DebugReport::from_draw_list(&list, SCREEN);
+        assert!(report.problems.is_empty(), "{}", report.to_text());
+
+        list.push_debug_region("list", Rect::new(10.0, 100.0, 100.0, 50.0));
+        list.quad(10.0, 100.0, 140.0, 50.0, [1.0; 4]);
+        list.pop_debug_scope();
+        let report = DebugReport::from_draw_list(&list, SCREEN);
+        assert_eq!(codes(&report), ["overflows_declared"]);
+    }
+
+    /// Two cards 20 px apart with a shadow reaching 30 px around each, and a
+    /// caption above the first that its shadow falls on.
+    fn cards_in_each_others_shadow() -> DrawList {
+        let mut list = DrawList::new();
+        list.text(TextBlock::new("Caption", 100.0, 74.0).with_max_width(60.0));
+        for (name, x) in [("a", 100.0), ("b", 220.0)] {
+            let card = Rect::new(x, 100.0, 100.0, 60.0);
+            list.push_debug_scope_rect(name, card);
+            list.box_shadow_outset(
+                card,
+                crate::CornerRadii::default(),
+                crate::BoxShadow {
+                    blur: 20.0,
+                    color: [0.0, 0.0, 0.0, 1.0],
+                    ..Default::default()
+                },
+            );
+            list.chrome_rect(card, 0.0, 0.0, [1.0; 4], [0.0; 4]);
+            list.pop_debug_scope();
+        }
+        list
+    }
+
+    #[test]
+    fn a_shadow_neither_overflows_nor_overlaps() {
+        let list = cards_in_each_others_shadow();
+        let report = DebugReport::from_draw_list(&list, SCREEN);
+        let card = find(&report, "a");
+        assert_eq!(card.body, Rect::new(100.0, 100.0, 100.0, 60.0));
+        assert!(
+            card.bounds.contains_rect(card.body.inset(-20.0), 0.0),
+            "the shadow is painted, so it is in the bounds: {:?}",
+            card.bounds
+        );
+        assert_eq!(
+            find(&report, "\"Caption\"").parent,
+            None,
+            "a caption in a card's shadow isn't on the card"
+        );
+        assert!(report.problems.is_empty(), "{}", report.to_text());
+    }
+
+    #[test]
+    fn cards_that_touch_through_their_shadows_are_still_an_overlap() {
+        let mut list = DrawList::new();
+        for (name, x) in [("a", 100.0), ("b", 190.0)] {
+            let card = Rect::new(x, 100.0, 100.0, 60.0);
+            list.push_debug_scope_rect(name, card);
+            list.chrome_rect(card, 0.0, 0.0, [1.0; 4], [0.0; 4]);
+            list.pop_debug_scope();
+        }
+        let report = DebugReport::from_draw_list(&list, SCREEN);
+        assert_eq!(codes(&report), ["sibling_overlap"]);
+    }
+
+    #[test]
+    fn a_viewport_hides_what_lies_past_the_screen_too() {
+        let build = |viewport: bool| {
+            let mut list = DrawList::new();
+            let window = Rect::new(600.0, 10.0, 200.0, 40.0);
+            if viewport {
+                list.push_clip_viewport(window);
+            } else {
+                list.push_clip(window);
+            }
+            list.quad(900.0, 20.0, 50.0, 10.0, [1.0; 4]);
+            list.pop_clip();
+            DebugReport::from_draw_list(&list, SCREEN)
+        };
+        assert!(build(true).problems.is_empty());
+        assert!(codes(&build(false)).contains(&"off_screen"));
+    }
+
+    #[test]
+    fn a_value_longer_than_its_field_is_not_an_overflow() {
+        let long = "a value that is a good deal longer than the field it is in";
+        let build = |viewport: bool| {
+            let mut list = DrawList::new();
+            let field = Rect::new(10.0, 10.0, 80.0, 24.0);
+            if viewport {
+                list.push_clip_viewport(field);
+            }
+            list.text(
+                TextBlock::new(long, 10.0, 12.0)
+                    .with_max_width(80.0)
+                    .with_wrap(crate::WrapMode::None),
+            );
+            if viewport {
+                list.pop_clip();
+            }
+            DebugReport::measured(&mut list, SCREEN)
+        };
+        assert!(codes(&build(false)).contains(&"text_overflows_box"));
+        let report = build(true);
+        assert!(report.problems.is_empty(), "{}", report.to_text());
+    }
+
+    #[test]
+    fn an_ellipsized_label_takes_up_its_box_and_no_more() {
+        let mut list = DrawList::new();
+        list.push_debug_scope_rect("row", Rect::new(10.0, 10.0, 80.0, 24.0));
+        list.text(
+            TextBlock::new("a label that is cut short by its ellipsis", 10.0, 12.0)
+                .with_max_width(80.0)
+                .with_ellipsis(),
+        );
+        list.pop_debug_scope();
+        let report = DebugReport::measured(&mut list, SCREEN);
+        assert_eq!(codes(&report), ["text_ellipsized"], "{}", report.to_text());
+    }
+
+    #[test]
+    fn a_smaller_element_set_in_from_the_others_is_not_misaligned() {
+        // A slider 6 px in from the top of a row of keys, and a pixel off
+        // its centre: the keys' boxes take in the plinth they stand on.
+        let keys = [0.0, 30.0, 60.0].map(|x| Rect::new(20.0 + x, 100.0, 24.0, 26.0));
+        let slider = Rect::new(110.0, 106.0, 64.0, 12.0);
+        let report = scoped_layout(&[keys[0], keys[1], keys[2], slider]);
+        assert!(report.problems.is_empty(), "{}", report.to_text());
+        // Level with none of them and past their bottom: a slip.
+        let slipped = Rect::new(110.0, 104.0, 64.0, 24.0);
+        let report = scoped_layout(&[keys[0], keys[1], keys[2], slipped]);
+        assert_eq!(codes(&report), ["near_miss_alignment"]);
     }
 
     #[test]

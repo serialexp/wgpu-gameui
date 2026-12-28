@@ -713,7 +713,7 @@ impl ScrollView {
         // viewport shifted by -offset and record the inner clip as its own —
         // which would then wrongly excuse a genuinely mislaid scrollbar.
         let scope_depth = list.debug_scope_depth();
-        list.push_debug_scope_rect("ScrollView", self.viewport);
+        list.push_debug_region("ScrollView", self.viewport);
 
         // Set up clip + transform for the content the caller is about to draw.
         // A viewport, not a boundary: rows either side of `inner` are supposed

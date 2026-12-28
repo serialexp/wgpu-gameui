@@ -138,6 +138,25 @@ fn a_lone_outlier_is_broken_and_labelled_rather_than_flattening_the_rest() {
 }
 
 #[test]
+fn a_broken_bar_paints_each_segment_only_where_it_shows() {
+    let theme = Theme::default();
+    let s = StyleResolver::new(&theme);
+    let series = series();
+    let (usual, huge) = ([10.0, 0.0], [50.0, 50.0]);
+    let bars = [bar(&usual), bar(&usual), bar(&usual), bar(&huge)];
+    let chart = BarChart::new(&bars, &series, &format).legend(false);
+    let (list, _) = paint(&chart, 400.0, &s, &away());
+    let last = |color| {
+        let rects = rects_of(&list, color);
+        let right = rects.iter().map(|r| r[0]).fold(0.0, f32::max);
+        rects.iter().filter(|r| r[0] == right).count()
+    };
+    // The break is near the top, in the upper segment: that one is painted
+    // on both sides of it, the lower one only beneath.
+    assert_eq!((last(RED), last(BLUE)), (1, 2));
+}
+
+#[test]
 fn hovering_a_bar_dims_the_others_and_places_its_tooltip() {
     let theme = Theme::default();
     let s = StyleResolver::new(&theme);

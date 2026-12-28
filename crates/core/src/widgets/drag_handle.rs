@@ -144,7 +144,8 @@ impl DragHandle {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> DragHandleOutput {
-        ctx.push_debug_scope_rect(
+        // Bare, it draws nothing: a window's title bar is a place to press.
+        ctx.push_debug_region(
             crate::widgets::scope_name("DragHandle", self.label.as_deref().unwrap_or_default()),
             rect,
         );

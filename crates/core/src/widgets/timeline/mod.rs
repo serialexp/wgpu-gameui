@@ -1446,7 +1446,7 @@ impl Timeline {
         // Lanes: grid, rows, then the overlay of range, markers and playhead.
         {
             let list = &mut *ctx.draw_list;
-            list.push_clip(l.lanes);
+            list.push_clip_viewport(l.lanes);
             let grid_from = f_lo - f_lo % fine;
             let mut f = grid_from;
             while f <= f_hi + 1 {
@@ -1501,6 +1501,9 @@ impl Timeline {
             }
             for i in 0..markers.len() {
                 let x = l.xc(marker_t(i)).floor() + 0.5;
+                if x + 0.5 <= l.lanes.x || x - 0.5 >= l.lanes.right() {
+                    continue;
+                }
                 let color = if state.marker_selected == Some(i) {
                     s.color(StyleKey::WarnRule)
                 } else {
@@ -1519,7 +1522,7 @@ impl Timeline {
         // Ruler: ticks, range, playhead column, its badge, markers.
         {
             let list = &mut *ctx.draw_list;
-            list.push_clip(l.ruler);
+            list.push_clip_viewport(l.ruler);
             let mono = s.theme().mono_font.clone();
             let size = s.text_size(TextSize::Caption);
             let label_y =
@@ -1561,11 +1564,11 @@ impl Timeline {
                 l.ruler.width,
                 l.ruler.height + l.lanes.height,
             );
-            list.push_clip(column);
+            list.push_clip_viewport(column);
             paint_frame_column(list, &s, l, state.frame, column);
             list.pop_clip();
 
-            list.push_clip(l.ruler);
+            list.push_clip_viewport(l.ruler);
             paint_badge(list, &s, l, state.frame);
             let order = (0..markers.len())
                 .filter(|&i| state.marker_selected != Some(i))
@@ -1630,7 +1633,7 @@ impl Timeline {
             ..
         } = &state.gesture
         {
-            list.push_clip(l.lanes);
+            list.push_clip_viewport(l.lanes);
             let x0 = from[0].min(to[0]) + l.lanes.x - l.scroll[0];
             let y0 = from[1].min(to[1]) + l.lanes.y - l.scroll[1];
             let r = Rect::new(x0, y0, (to[0] - from[0]).abs(), (to[1] - from[1]).abs());
@@ -1715,7 +1718,7 @@ impl Timeline {
                 .contains(input.mouse_x, input.mouse_y))
         .then(|| l.row_at(input.mouse_y, rows.rows.len()))
         .flatten();
-        ctx.draw_list.push_clip(l.labels);
+        ctx.draw_list.push_clip_viewport(l.labels);
         for i in visible {
             let row = &rows.rows[i];
             let y = l.row_y(i);
@@ -1898,7 +1901,7 @@ impl Timeline {
             state.rename = None;
             return;
         }
-        ctx.draw_list.push_clip(l.ruler);
+        ctx.draw_list.push_clip_viewport(l.ruler);
         rename.input.x = rect.x;
         rename.input.y = rect.y;
         rename.input.width = rect.width;
@@ -2096,6 +2099,11 @@ fn paint_flag(
     label: &str,
     selected: bool,
 ) {
+    // The triangle starts the flag; one past the ruler's end is out of view
+    // whatever its label.
+    if l.xc(t) - 4.0 >= l.ruler.right() {
+        return;
+    }
     paint_flag_mark(list, s, l, t, selected);
     let mono = s.theme().mono_font.clone();
     let w = list

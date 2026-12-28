@@ -442,15 +442,13 @@ New benchmark scenarios proposed: see `bench/ui-compare/README.md` (scenarios se
       them from our `Theme` would show at a glance when a token drifts from
       the design. Follow-up to the Forge-style gallery reorganization (see
       CURRENT_TASK.md).
-- [ ] **Clear the gallery's debug-report problems.** The gallery writes
-      `test_output/widget_gallery.debug.txt`; it lists 104 problems (113
-      before the reorganization, so these are older). Errors:
-      `dropped_degenerate` in CurveEditor, Toast (3) and Window (primitives
-      with non-positive size); `missing_paint` in DragHandle (2), List and
-      ScrollView (a reserved box that drew nothing). Warnings:
-      `invisible_alpha` (5), `overflows_declared` (5), `sibling_overlap`
-      (5), `near_miss_alignment` (2). Each is either a real widget bug or a
-      false positive in the report; sort them out one by one.
+- [ ] **P2 — Overlay cuts off the timeline's text fields.** The frame number
+      in the transport bar and the name of a marker being renamed lose their
+      top and bottom ("52", "Marker 3" in the gallery's
+      `overlay/timeline/Timeline.png`), probably because the fields are Forge's
+      height and the text and padding Overlay's (not looked into). The debug report doesn't say so, as a text
+      field may hide part of its text; it could still flag a line cut across
+      its height.
 
 ---
 
@@ -664,12 +662,6 @@ harden those foundations rather than create parallel replacements.
 
 ## 2026-09-26 — Missing Forge components, batch A (small pieces)
 
-- [ ] **P3 — Outset lips count as overflow in the debug report.** Wells
-  with Forge's lit lower lip (`0 1px 0 rgba(255,255,255,.07)` outside the
-  box: `SearchField`, `Placeholder::image`) paint 1 px below their
-  declared rect, and `overflows_declared` flags each one. Either the report
-  learns that a 1 px outset lip is intended, or those widgets declare the
-  lip in their scope rect.
 - [ ] **P3 — Our `Group` isn't Forge's `Group`.** Forge's is a *sunken*,
   collapsible card (`rgba(0,0,0,.22)`, mono-caps header with ▸ caret and a
   right-aligned summary). Ours is a raised panel with a sans title strip.

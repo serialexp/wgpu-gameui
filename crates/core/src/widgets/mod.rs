@@ -817,6 +817,18 @@ impl<'a> DrawContext<'a> {
         self.draw_list.push_debug_scope_rect(name, rect);
     }
 
+    /// Open a debug scope for a box that may stay empty — see
+    /// [`DrawList::push_debug_region`].
+    pub fn push_debug_region(&mut self, name: impl Into<String>, rect: crate::layout::Rect) {
+        self.draw_list.push_debug_region(name, rect);
+    }
+
+    /// Open a debug scope for something that floats over what is there — see
+    /// [`DrawList::push_debug_floating`].
+    pub fn push_debug_floating(&mut self, name: impl Into<String>, rect: crate::layout::Rect) {
+        self.draw_list.push_debug_floating(name, rect);
+    }
+
     /// Close the innermost debug scope.
     pub fn pop_debug_scope(&mut self) {
         self.draw_list.pop_debug_scope();

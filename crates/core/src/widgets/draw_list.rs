@@ -615,6 +615,11 @@ pub struct DebugScope {
     /// active transform is applied at push time, as [`DrawList::push_clip`]
     /// does). `None` when opened via [`DrawList::push_debug_scope`].
     pub declared: Option<Rect>,
+    /// Opened via [`DrawList::push_debug_region`]: drawing nothing is fine.
+    pub may_be_empty: bool,
+    /// Opened via [`DrawList::push_debug_floating`]: covering its neighbours,
+    /// or sticking out of the scope it was opened in, is fine.
+    pub floats: bool,
     /// The clip rect in force when the scope was pushed, in world space.
     /// Recorded directly rather than reconstructed from per-primitive clip
     /// data, so it stays correct for primitives that carry no clip of their own.
@@ -1498,7 +1503,7 @@ impl DrawList {
     /// [`push_debug_scope_rect`](Self::push_debug_scope_rect) instead and declare
     /// the `Rect` you were handed.
     pub fn push_debug_scope(&mut self, name: impl Into<String>) {
-        self.open_debug_scope(name.into(), None);
+        self.open_debug_scope(name.into(), None, false, false);
     }
 
     /// Open a named debug scope declaring the box it was allocated — **the entry
@@ -1520,10 +1525,36 @@ impl DrawList {
     /// active transform, matching [`push_clip`](Self::push_clip).
     pub fn push_debug_scope_rect(&mut self, name: impl Into<String>, rect: Rect) {
         let world = self.current_transform().transform_rect_aabb(rect);
-        self.open_debug_scope(name.into(), Some(world));
+        self.open_debug_scope(name.into(), Some(world), false, false);
     }
 
-    fn open_debug_scope(&mut self, name: String, declared: Option<Rect>) {
+    /// [`push_debug_scope_rect`](Self::push_debug_scope_rect) for a widget
+    /// that may rightly draw nothing in its box: a drag handle that is only a
+    /// place to press, a list with no rows, the viewport around content the
+    /// caller draws. The report still says when it paints outside `rect`, but
+    /// not when it stays empty.
+    pub fn push_debug_region(&mut self, name: impl Into<String>, rect: Rect) {
+        let world = self.current_transform().transform_rect_aabb(rect);
+        self.open_debug_scope(name.into(), Some(world), true, false);
+    }
+
+    /// [`push_debug_scope_rect`](Self::push_debug_scope_rect) for something
+    /// that floats over what is there: a movable window, the tip over a
+    /// pointer. The report doesn't call covering a neighbour an overlap, nor
+    /// count it as painting outside the scope it was opened in. It still says
+    /// when it paints outside its own `rect`.
+    pub fn push_debug_floating(&mut self, name: impl Into<String>, rect: Rect) {
+        let world = self.current_transform().transform_rect_aabb(rect);
+        self.open_debug_scope(name.into(), Some(world), false, true);
+    }
+
+    fn open_debug_scope(
+        &mut self,
+        name: String,
+        declared: Option<Rect>,
+        may_be_empty: bool,
+        floats: bool,
+    ) {
         let start = self.prim_counts();
         let parent = self.debug_scope_stack.last().copied();
         let depth = self.debug_scope_stack.len();
@@ -1533,6 +1564,8 @@ impl DrawList {
             parent,
             depth,
             declared,
+            may_be_empty,
+            floats,
             clip: self.current_clip(),
             start,
             end: start,
