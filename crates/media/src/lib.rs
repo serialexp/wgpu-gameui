@@ -34,6 +34,7 @@ mod container;
 mod convert;
 mod device;
 mod error;
+mod index;
 #[cfg(test)]
 mod measure;
 mod mix;

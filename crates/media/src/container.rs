@@ -4,7 +4,7 @@
 //! the file and are read one sample at a time as they're needed
 //! ([`Container::read_sample`]), so a long video isn't loaded whole.
 
-use crate::MediaError;
+use crate::{MediaError, index};
 use re_mp4::{Mp4, StsdBoxContent, TrackKind};
 use std::io::{Read, Seek, SeekFrom};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -90,6 +90,7 @@ impl Container {
     /// doesn't decode, is an error.
     pub fn open(mut reader: Box<dyn MediaReader>) -> Result<Self, MediaError> {
         let size = reader.seek(SeekFrom::End(0))?;
+        index::check(&mut reader, size)?;
         reader.seek(SeekFrom::Start(0))?;
         // `re_mp4` indexes into what it reads, and so do its track lookups;
         // a damaged file must not take the app down with it.

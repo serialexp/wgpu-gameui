@@ -7,6 +7,18 @@ then the dated batches in the order they were written.
 
 ---
 
+## Damaged videos and memory (2026-12-28)
+
+- [x] **A damaged index could exhaust memory inside `re_mp4`.** `index.rs`
+      looks over the boxes before `re_mp4` reads them: a box running past the
+      one it is in is `Damaged`, and an index of more than 128 MB or eight
+      million samples (some twenty hours at 60 pictures a second) is
+      `Unsupported`. The counts that did it were `stsz` with one size for
+      all samples and `trun` with nothing per sample, which `re_mp4` lists
+      without anything in the file to back them.
+- [x] **Carry the `rust_h264` chroma DC fix.** Was in already, as a patch in
+      the root `Cargo.toml`; offering it upstream stays open.
+
 ## Video sound that comes back, and doesn't click (2026-12-28)
 
 - [x] **Reopen the device.** A stream that fails is opened again on what is

@@ -153,3 +153,17 @@ fn no_cut_of_a_file_takes_the_reader_down() {
         let _ = open_bytes(file[..length].to_vec());
     }
 }
+
+/// A few damaged bytes say every sample is a byte long and there are four
+/// billion: refused, rather than listing them all.
+#[test]
+fn an_index_of_four_billion_samples_is_refused() {
+    let mut file = bytes("h264_aac.mp4");
+    let table = (file.windows(4))
+        .position(|name| name == b"stsz")
+        .expect("a sample size table");
+    // After the name, the version and flags: the size of all, and the count.
+    file[table + 8..table + 12].copy_from_slice(&1u32.to_be_bytes());
+    file[table + 12..table + 16].copy_from_slice(&u32::MAX.to_be_bytes());
+    assert!(matches!(open_bytes(file), Err(MediaError::Unsupported(_))));
+}

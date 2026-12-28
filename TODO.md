@@ -397,16 +397,11 @@ New benchmark scenarios proposed: see `bench/ui-compare/README.md` (scenarios se
 
 ## Video phase 2 follow-ups (2026-10-15)
 
-- [ ] **Carry the `rust_h264` chroma DC fix.** `dequant_chroma_dc` rounds
-      where the standard doesn't (eq. 8-330), so chroma is ±1 off at low QP
-      and `media`'s ffmpeg MD5 test fails. Details and the one-line fix are in
-      `docs/design/video-playback.md`, "Phase 2 leftover".
-- [ ] **A damaged index can still exhaust memory inside `re_mp4`.** Its
-      `Mp4::read` sizes tables from counts in the file before checking them
-      against the file's length; an allocation that fails aborts the
-      process, which `catch_unwind` can't catch. Needs a check in `re_mp4`
-      (offer upstream), or a sanity pass over the box sizes before handing
-      it the file.
+- [ ] **Offer the `rust_h264` chroma DC fix upstream** (`roticv/rust_h264`).
+      The root `Cargo.toml` patches in our fork with it, and a patch doesn't
+      reach users of the published crate: they get chroma ±1 off at low QP
+      until a release carries it. Details in `docs/design/video-playback.md`,
+      "Phase 2 leftover".
 - [ ] **A video sample without a picture stops playback.** One holding only
       SEI or an access unit delimiter is `Damaged` today. Some muxers write
       them; skipping such a sample (the reorder already takes a `None`)
