@@ -350,17 +350,38 @@ fn build(gpu: &HeadlessGpu, scene: Scene, art: &Art, shift: [f32; 2]) -> DrawLis
     list
 }
 
-/// Where the two images differ: how many pixels, and the first.
-fn difference(a: &[u8], b: &[u8]) -> Option<(usize, u32, u32)> {
+/// Where the two images differ: how many pixels, by how many levels at most,
+/// and the first.
+fn difference(a: &[u8], b: &[u8]) -> Option<(usize, u8, u32, u32)> {
     let mut first = None;
     let mut count = 0;
+    let mut most = 0;
     for (i, (pa, pb)) in a.chunks(4).zip(b.chunks(4)).enumerate() {
         if pa != pb {
             count += 1;
             first.get_or_insert(i as u32);
+            for (x, y) in pa.iter().zip(pb) {
+                most = most.max(x.abs_diff(*y));
+            }
         }
     }
-    first.map(|i| (count, i % SIZE.0, i / SIZE.0))
+    first.map(|i| (count, most, i % SIZE.0, i / SIZE.0))
+}
+
+/// `list` drawn until its text has settled. A glyph that has a scalable tile
+/// already (from text too large to hint) keeps it for the first frames at a
+/// hinted size: a frame makes only a few hinted tiles in place of scalable
+/// ones. So a first capture and a later one may differ in either order.
+fn capture_settled(gpu: &mut HeadlessGpu, list: &DrawList, scale: f32) -> Vec<u8> {
+    let mut last = gpu.capture_scaled(list, SIZE, scale);
+    for _ in 0..64 {
+        let next = gpu.capture_scaled(list, SIZE, scale);
+        if next == last {
+            return next;
+        }
+        last = next;
+    }
+    panic!("the text never settled");
 }
 
 #[test]
@@ -376,7 +397,7 @@ fn batches_draw_the_same_pixels_as_paint_order() {
                 let list = build(&gpu, scene, &art, shift);
                 gpu.renderer().set_view_origin(origin[0], origin[1]);
                 gpu.renderer().set_paint_order(true);
-                let painted = gpu.capture_scaled(&list, SIZE, scale);
+                let painted = capture_settled(&mut gpu, &list, scale);
                 let paint_stats = gpu.renderer().frame_stats();
                 gpu.renderer().set_paint_order(false);
                 let batched = gpu.capture_scaled(&list, SIZE, scale);
@@ -393,9 +414,9 @@ fn batches_draw_the_same_pixels_as_paint_order() {
                     batch_stats.draw_calls,
                     paint_stats.draw_calls
                 );
-                if let Some((count, x, y)) = difference(&painted, &batched) {
+                if let Some((count, most, x, y)) = difference(&painted, &batched) {
                     failures.push(format!(
-                        "{name} at scale {scale}, origin {origin:?}: {count} pixels differ, the first at ({x}, {y})"
+                        "{name} at scale {scale}, origin {origin:?}: {count} pixels differ by up to {most} levels, the first at ({x}, {y})"
                     ));
                 }
             }

@@ -434,7 +434,10 @@ fn the_glyph_atlas_growing_between_frames() {
     let mut failures = Vec::new();
     let start = run.gpu.renderer().glyph_atlas_size();
     let mut grown_at = None;
-    // Each frame brings glyphs at sizes none before it drew.
+    // Each frame brings glyphs at sizes none before it drew. At scale 1 they are
+    // all hinted: past the largest hinted size a glyph gets a scalable tile, and
+    // text at a hinted size after that starts from it and settles over frames,
+    // which a renderer from nothing doesn't.
     for frame in 0..60usize {
         let mut list = run.list();
         scene(&mut list, &run.art, None, frame);
@@ -450,7 +453,7 @@ fn the_glyph_atlas_growing_between_frames() {
         check(
             &mut run,
             &list,
-            2.0,
+            1.0,
             Tolerance::AtlasSampling,
             &format!("frame {frame}"),
             &mut failures,

@@ -8561,7 +8561,9 @@ fn render_gallery(
             let placed = place_popover(
                 anchor,
                 [popover_width, popover_height],
-                Rect::new(0.0, 0.0, W as f32, 600.0),
+                // The canvas is as tall as its sections: a fixed height here
+                // would pull the sheet up into another one.
+                Rect::new(0.0, 0.0, W as f32, r_pop.bottom()),
                 PopoverSide::Above,
             );
             Popover.draw(placed.body, placed.side, "Rename", &popover_lines, &mut {
