@@ -666,3 +666,80 @@ fn hinted_blocks_at_different_sizes_do_not_throttle_each_other() {
     assert_eq!(cpu.atlas.glyph_count(), 20);
     assert!(!out.hint_upgrades_pending);
 }
+
+/// Text of its own for each page: 24 letters at a size no other page has.
+fn page(font: &FontHandle, n: u32) -> TextBlock {
+    block("ABCDEFGHIJKLMNOPQRSTUVWX", font, 10.0).with_size(9.0 + n as f32)
+}
+
+#[test]
+fn text_past_a_full_atlas_makes_room_and_draws_whole() {
+    let (mut cpu, font) = cpu(None);
+    cpu.atlas = MsdfGlyphAtlas::new().capped_at(512);
+    let mut out = MsdfPrepared::default();
+    for n in 0..8 {
+        cpu.begin_frame();
+        let texts = [page(&font, n)];
+        cpu.prepare_texts(&mut out, grid(), &texts, once(0..1));
+        assert!(out.tiles().is_some(), "page {n} is missing glyphs");
+        assert_eq!(out.text_instances.len(), 24);
+        // Every tile drawn is where the atlas has it now.
+        for p in &out.placements {
+            assert!(
+                cpu.atlas
+                    .glyphs_from(0)
+                    .iter()
+                    .any(|g| g.region == p.tile.region),
+                "page {n} draws a tile that moved"
+            );
+        }
+    }
+    assert!(cpu.atlas.generation() > 0, "the atlas never filled");
+}
+
+#[test]
+fn text_kept_from_before_tiles_moved_is_prepared_again() {
+    let (mut cpu, font) = cpu(None);
+    cpu.atlas = MsdfGlyphAtlas::new().capped_at(512);
+    let (mut kept, mut other) = (MsdfPrepared::default(), MsdfPrepared::default());
+    let texts = [page(&font, 0)];
+    cpu.prepare_texts(&mut kept, grid(), &texts, once(0..1));
+    assert!(cpu.refresh_texts(&mut kept, grid(), &texts, &[Change::Same]));
+
+    let tiles = kept.tiles();
+    for n in 1..8 {
+        cpu.begin_frame();
+        cpu.prepare_texts(&mut other, grid(), &[page(&font, n)], once(0..1));
+    }
+    assert!(!cpu.refresh_texts(&mut kept, grid(), &texts, &[Change::Same]));
+    cpu.prepare_texts(&mut kept, grid(), &texts, once(0..1));
+    assert_ne!(kept.tiles(), tiles);
+    assert!(cpu.refresh_texts(&mut kept, grid(), &texts, &[Change::Same]));
+}
+
+#[test]
+fn a_frame_that_needs_more_than_the_atlas_draws_what_fits() {
+    let (mut cpu, font) = cpu(None);
+    cpu.atlas = MsdfGlyphAtlas::new().capped_at(256);
+    let mut out = MsdfPrepared::default();
+    let texts = [page(&font, 9)];
+    cpu.begin_frame();
+    cpu.prepare_texts(&mut out, grid(), &texts, once(0..1));
+    assert_eq!(out.tiles(), None);
+    let drawn = out.text_instances.len();
+    assert!((1..24).contains(&drawn), "{drawn} glyphs drawn");
+
+    // Drawn again, it settles: the same glyphs, with no tile moved.
+    let generation = cpu.atlas.generation();
+    cpu.begin_frame();
+    cpu.prepare_texts(&mut out, grid(), &texts, once(0..1));
+    assert_eq!(out.text_instances.len(), drawn);
+    assert_eq!(cpu.atlas.generation(), generation);
+
+    // Once less is drawn, all of it is.
+    cpu.begin_frame();
+    let less = [block("XWV", &font, 10.0).with_size(18.0)];
+    cpu.prepare_texts(&mut out, grid(), &less, once(0..1));
+    assert!(out.tiles().is_some());
+    assert_eq!(out.text_instances.len(), 3);
+}

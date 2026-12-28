@@ -1920,6 +1920,13 @@ impl UiRenderer {
         self.offscreen.is_some()
     }
 
+    /// Let the glyph and icon atlases be `size` square and no larger, so a test
+    /// can fill them with a few glyphs. Only before anything is drawn.
+    #[cfg(all(test, feature = "headless"))]
+    pub(crate) fn cap_glyph_atlases(&mut self, size: u32) {
+        self.text_renderer.cap_atlases(size);
+    }
+
     /// Emit the once-per-renderer warning that the caller is feeding a
     /// freshly-constructed list/stack every frame (see [`StaleListDetector`]).
     fn warn_stale_list(method: &str, kind: &str) {
@@ -2159,6 +2166,7 @@ impl UiRenderer {
         });
         self.text_renderer
             .select_prepared(slot.map(|slot| slot.index));
+        let tiles_before = self.text_renderer.prepared().tiles();
         let kept = slot
             .filter(|slot| slot.keeps_places)
             .map(|slot| self.snapshots[slot.index].changes.texts.as_slice());
@@ -2177,6 +2185,9 @@ impl UiRenderer {
             &self.warned,
         );
         let prepared = self.text_renderer.prepared();
+        // Making room in a full atlas moves tiles, and a glyph that didn't fit
+        // may fit now: nothing kept for the place then says what this list draws.
+        let tiles_kept = tiles_before.is_some() && tiles_before == prepared.tiles();
         // A list in which nothing moved, resized or changed family has the plan
         // it had: the same units in the same order and batches. Only its bytes
         // may differ, and those are filled below from the list itself.
@@ -2185,6 +2196,7 @@ impl UiRenderer {
             None => &mut self.draw_plan,
         };
         let replay = !paint_order
+            && tiles_kept
             && slot.is_some_and(|slot| slot.keeps_places && self.plan_current[slot.index]);
         if replay {
             self.frame_stats.plans_replayed += 1;
@@ -2195,7 +2207,7 @@ impl UiRenderer {
                 // What did not move takes its boxes from the last plan of this
                 // place, which is the plan of the list it was compared with.
                 let changes = slot
-                    .filter(|slot| slot.answered && self.plan_current[slot.index])
+                    .filter(|slot| tiles_kept && slot.answered && self.plan_current[slot.index])
                     .map(|slot| &self.snapshots[slot.index].changes);
                 plan.build(draw_list, &self.pass_target, prepared, &resolver, changes);
                 #[cfg(feature = "paint-order-oracle")]

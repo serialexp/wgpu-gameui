@@ -781,8 +781,7 @@ pub struct TextRenderer {
     atlas_bgl: wgpu::BindGroupLayout,
     glyph_gpu: MsdfTextureGpu,
 
-    // The icon atlas's GPU mirror (the icon atlas has its own ref_px and is
-    // never evicted). Shares the atlas bind-group layout and the MSDF pipeline
+    // The icon atlas's GPU mirror (the icon atlas has its own ref_px). Shares the atlas bind-group layout and the MSDF pipeline
     // with text; only the bound texture (and instance slice) differ.
     #[cfg(feature = "phosphor-icons")]
     icon_gpu: MsdfTextureGpu,
@@ -1111,6 +1110,22 @@ impl TextRenderer {
         self.upload_stats = RenderStats::default();
         self.uniform.reset();
         self.uniform_offset = 0;
+        self.cpu.begin_frame();
+        self.glyph_gpu.retired.clear();
+        #[cfg(feature = "phosphor-icons")]
+        self.icon_gpu.retired.clear();
+    }
+
+    /// Let neither atlas grow past `size` square, so a test can fill one with a
+    /// few glyphs. Only before anything is drawn.
+    #[cfg(all(test, feature = "headless"))]
+    pub(crate) fn cap_atlases(&mut self, size: u32) {
+        self.cpu.atlas = MsdfGlyphAtlas::new().capped_at(size);
+        #[cfg(feature = "phosphor-icons")]
+        {
+            self.cpu.icon_atlas =
+                MsdfGlyphAtlas::with_params(ICON_REF_PX, DEFAULT_PX_RANGE).capped_at(size);
+        }
     }
 
     /// Bytes of per-frame GPU scratch this renderer is holding: instances plus
@@ -2091,6 +2106,8 @@ struct MsdfTextureGpu {
     /// Number of packed tiles already uploaded into `texture`. When the atlas
     /// did not grow, only tiles from `uploaded_glyphs..` are sub-rect uploaded.
     uploaded_glyphs: usize,
+    /// The atlas [`generation`](MsdfGlyphAtlas::generation) uploaded.
+    uploaded_generation: u64,
 }
 
 impl MsdfTextureGpu {
@@ -2104,12 +2121,15 @@ impl MsdfTextureGpu {
             retired: Vec::new(),
             current_size: 0,
             uploaded_glyphs: 0,
+            uploaded_generation: 0,
         }
     }
 
     /// (Re)upload the atlas pixels if the CPU atlas changed. Recreates the texture
-    /// and bind group when the atlas has grown; otherwise uploads only newly packed
-    /// tile sub-rects to avoid reallocating and transferring the whole atlas.
+    /// and bind group when the atlas has grown or moved its tiles (lists already
+    /// encoded this frame still draw from the texture they were prepared for);
+    /// otherwise uploads only newly packed tile sub-rects to avoid reallocating
+    /// and transferring the whole atlas.
     fn upload(
         &mut self,
         device: &wgpu::Device,
@@ -2117,7 +2137,7 @@ impl MsdfTextureGpu {
         bgl: &wgpu::BindGroupLayout,
         atlas: &mut MsdfGlyphAtlas,
     ) {
-        if atlas.width() != self.current_size {
+        if atlas.width() != self.current_size || atlas.generation() != self.uploaded_generation {
             let (texture, sampler, _bgl, bind_group) =
                 create_msdf_texture_with_bgl(device, bgl, atlas.width(), atlas.height());
             let old_texture = std::mem::replace(&mut self.texture, texture);
@@ -2129,6 +2149,7 @@ impl MsdfTextureGpu {
             let _ = atlas.take_dirty();
             self.write_pixels(queue, atlas);
             self.uploaded_glyphs = atlas.glyph_count();
+            self.uploaded_generation = atlas.generation();
         } else if atlas.take_dirty() {
             if self.uploaded_glyphs <= atlas.glyph_count() {
                 for g in atlas.glyphs_from(self.uploaded_glyphs) {

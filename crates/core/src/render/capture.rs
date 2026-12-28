@@ -440,6 +440,58 @@ mod tests {
         write_png(path, &[0u8; 4], (2, 2)).ok();
     }
 
+    /// A renderer whose glyph atlases fill up and drop tiles draws the same
+    /// pixels as one with room for every glyph: the layer that needed the room,
+    /// the list drawn before it in the same frame, and that list, kept from
+    /// frame to frame, once its own tiles have moved.
+    #[cfg(all(feature = "headless", feature = "phosphor-icons"))]
+    #[test]
+    #[ignore = "requires a GPU adapter"]
+    fn full_glyph_atlases_draw_what_roomy_ones_do() {
+        use crate::TextBlock;
+        use crate::layout::Rect;
+        use crate::render::PhosphorIcon;
+
+        const SIZE: (u32, u32) = (420, 160);
+        let mut full = HeadlessGpu::new().expect("no GPU adapter");
+        full.renderer().cap_glyph_atlases(512);
+        let mut roomy = HeadlessGpu::new().expect("no GPU adapter");
+        let icon = |list: &mut DrawList, n: usize, at: f32, y: f32| {
+            let icons = PhosphorIcon::ALL;
+            let rect = Rect::new(4.0 + at * 26.0, y, 24.0, 24.0);
+            let glyph = icons[n % icons.len()].glyph().expect("a Phosphor glyph");
+            list.icon_msdf(rect, glyph, [1.0; 4]);
+        };
+        for frame in 0..24usize {
+            // A page stays for two frames, so what is kept is drawn again too.
+            let page = frame / 2;
+            let draw = |gpu: &mut HeadlessGpu| {
+                let mut layers = gpu.layer_stack();
+                let base = layers.base_mut();
+                base.text(TextBlock::new("Always here 0123", 4.0, 4.0).with_size(15.0));
+                for i in 0..4 {
+                    icon(base, i, i as f32, 30.0);
+                }
+                layers.push_popup(Rect::new(0.0, 60.0, 420.0, 100.0));
+                let list = layers.current_mut();
+                let text = "ABCDEFGHIJKLMNOPQRSTUVWX";
+                list.text(TextBlock::new(text, 4.0, 64.0).with_size(9.0 + page as f32));
+                for i in 0..12 {
+                    icon(list, 4 + page * 12 + i, i as f32, 100.0);
+                }
+                layers.pop_layer();
+                gpu.capture_layers(&layers, SIZE, Srgb::TRANSPARENT)
+            };
+            let (a, b) = (draw(&mut full), draw(&mut roomy));
+            assert!(b.chunks(4).any(|p| p[3] > 0), "frame {frame} drew nothing");
+            // A tile sits elsewhere in the texture, so sampling rounds its own way.
+            let worst = a.iter().zip(&b).map(|(x, y)| x.abs_diff(*y)).max();
+            assert!(worst <= Some(2), "frame {frame} is off by {worst:?}");
+        }
+        assert_eq!(full.renderer().glyph_atlas_size(), (512, 512));
+        assert!(roomy.renderer().glyph_atlas_size().0 > 512);
+    }
+
     /// A renderer built for a window's `*Srgb` surface is refused, for a
     /// list and for a layer stack; one built for the capture format is not.
     #[cfg(feature = "headless")]

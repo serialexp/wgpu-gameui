@@ -20,8 +20,18 @@
 //!
 //! [`MsdfGlyphAtlas::glyph`] is the only entry point. It caches every lookup —
 //! including misses (outline-less glyphs like space) as `None` — so generation
-//! happens exactly once per `(font, glyph)` and never on a frame's hot path. Callers
+//! happens once per `(font, glyph, sizing)` and never on a frame's hot path. Callers
 //! should pre-warm the printable-ASCII set at init to avoid first-sighting hitches.
+//!
+//! ## When it is full
+//!
+//! The atlas grows to [`MAX_MSDF_ATLAS_SIZE`] and no further, which holds a few
+//! thousand CJK-sized tiles. A glyph that doesn't fit then is noted
+//! ([`MsdfGlyphAtlas::take_overflow`]) rather than packed, and the caller makes
+//! room with [`MsdfGlyphAtlas::evict_stale`]: the tiles used least recently go, and
+//! the rest are packed again from the pixels kept on the CPU, so none is generated
+//! twice. That moves tiles, so [`MsdfGlyphAtlas::generation`] moves on and whoever
+//! kept a tile's place has to look it up again.
 
 use std::collections::HashMap;
 
@@ -34,7 +44,7 @@ use super::glyph_msdf::{
 
 /// Initial atlas dimensions.
 pub(crate) const INITIAL_MSDF_ATLAS_SIZE: u32 = 1024;
-/// Maximum atlas dimensions before allocation fails.
+/// Maximum atlas dimensions; past it, room is made by dropping stale tiles.
 pub(crate) const MAX_MSDF_ATLAS_SIZE: u32 = 4096;
 /// Zero gutter (in pixels) reserved on each side of a tile to prevent cross-tile
 /// bilinear bleed. No replication needed — see module docs.
@@ -117,6 +127,26 @@ pub(crate) struct StoredGlyph {
     pub(crate) rgba: Vec<u8>,
 }
 
+/// What a glyph is looked up by: `(font_id, glyph_id, sizing)`.
+type GlyphKey = (u64, u16, GlyphSizing);
+
+/// What the atlas knows about a glyph it was asked for.
+#[derive(Clone, Copy)]
+enum Entry {
+    /// It has no outline (whitespace), or generating its field failed.
+    Blank,
+    /// It is packed.
+    Packed {
+        tile: GlyphTile,
+        /// Into [`MsdfGlyphAtlas::glyphs`].
+        index: u32,
+        /// The frame it was last asked for in ([`MsdfGlyphAtlas::begin_frame`]).
+        used: u64,
+    },
+    /// It didn't fit. Forgotten when room is made, so it is tried again then.
+    Unfit,
+}
+
 /// CPU-side glyph MSDF atlas. The GPU texture is owned and uploaded by the renderer.
 pub struct MsdfGlyphAtlas {
     width: u32,
@@ -124,15 +154,22 @@ pub struct MsdfGlyphAtlas {
     shelves: Vec<Shelf>,
     next_shelf_y: u32,
     glyphs: Vec<StoredGlyph>,
-    /// `(font_id, glyph_id, sizing)` → stored-glyph index, or `None` for
-    /// outline-less glyphs (whitespace) and generation failures. Caches misses so
-    /// we never retry — including a font whose hinting `skrifa` declines, which
-    /// would otherwise re-parse on every frame.
-    lookup: HashMap<(u64, u16, GlyphSizing), Option<GlyphTile>, rustc_hash::FxBuildHasher>,
-    /// Best already-cached tile for `(font_id, glyph_id)` across any
-    /// [`GlyphSizing`], so actively scaling text can reuse an existing MSDF tile
-    /// without generating throwaway hinted sizes.
-    any_tile: HashMap<(u64, u16), Option<GlyphTile>, rustc_hash::FxBuildHasher>,
+    /// Every glyph asked for. Caches misses so we never retry — including a font
+    /// whose hinting `skrifa` declines, which would otherwise re-parse on every
+    /// frame.
+    lookup: HashMap<GlyphKey, Entry, rustc_hash::FxBuildHasher>,
+    /// The sizing of the best already-cached tile for `(font_id, glyph_id)`, so
+    /// actively scaling text can reuse an existing MSDF tile without generating
+    /// throwaway hinted sizes. `None` for a glyph with no outline.
+    any_tile: HashMap<(u64, u16), Option<GlyphSizing>, rustc_hash::FxBuildHasher>,
+    /// How large the atlas may grow, a side.
+    max_size: u32,
+    /// The current frame, which tiles are stamped with as they are used.
+    frame: u64,
+    /// See [`generation`](Self::generation).
+    generation: u64,
+    /// See [`take_overflow`](Self::take_overflow).
+    overflowed: bool,
     dirty: bool,
     ref_px: f32,
     px_range: f32,
@@ -155,6 +192,10 @@ impl MsdfGlyphAtlas {
             glyphs: Vec::new(),
             lookup: HashMap::default(),
             any_tile: HashMap::default(),
+            max_size: MAX_MSDF_ATLAS_SIZE,
+            frame: 0,
+            generation: 0,
+            overflowed: false,
             dirty: true,
             ref_px,
             px_range,
@@ -169,6 +210,17 @@ impl MsdfGlyphAtlas {
         assert!(self.glyphs.is_empty(), "only an empty atlas can be resized");
         self.width = size;
         self.height = size;
+        self
+    }
+
+    /// This empty atlas at `size` square and never larger, so a test can fill it
+    /// with a few glyphs.
+    #[cfg(test)]
+    pub(crate) fn capped_at(mut self, size: u32) -> Self {
+        assert!(self.glyphs.is_empty(), "only an empty atlas can be resized");
+        self.width = size;
+        self.height = size;
+        self.max_size = size;
         self
     }
 
@@ -209,8 +261,9 @@ impl MsdfGlyphAtlas {
     ///   never have to handle that case.
     ///
     /// Returns `None` for outline-less glyphs (whitespace) — the caller advances the
-    /// pen without emitting a quad. Generation happens at most once per `(font_id,
-    /// glyph_id, sizing)`.
+    /// pen without emitting a quad. A glyph that doesn't fit is noted in
+    /// [`take_overflow`](Self::take_overflow) and answered with its tile for another
+    /// sizing, or `None` when it has none.
     pub fn glyph(
         &mut self,
         font_id: u64,
@@ -218,8 +271,13 @@ impl MsdfGlyphAtlas {
         sizing: GlyphSizing,
         font_data: &[u8],
     ) -> Option<GlyphTile> {
-        if let Some(cached) = self.lookup.get(&(font_id, glyph_id, sizing)) {
-            return *cached;
+        if let Some(cached) = self.cached(font_id, glyph_id, sizing) {
+            return cached;
+        }
+        // Once one glyph didn't fit, the caller has to make room and ask again:
+        // don't generate fields only to throw them away.
+        if self.overflowed {
+            return self.unfit(font_id, glyph_id, sizing);
         }
 
         let hinted = match sizing {
@@ -240,7 +298,10 @@ impl MsdfGlyphAtlas {
 
         match generated {
             Some((g, ref_px)) => {
-                let region = self.pack(g.metrics.width_px, g.metrics.height_px);
+                let Some(region) = self.pack(g.metrics.width_px, g.metrics.height_px) else {
+                    return self.unfit(font_id, glyph_id, sizing);
+                };
+                let index = self.glyphs.len() as u32;
                 self.glyphs.push(StoredGlyph {
                     region,
                     rgba: rgb_to_rgba(&g.image),
@@ -251,43 +312,167 @@ impl MsdfGlyphAtlas {
                     metrics: g.metrics,
                     ref_px,
                 };
-                self.lookup.insert((font_id, glyph_id, sizing), Some(tile));
-                let entry = self.any_tile.entry((font_id, glyph_id)).or_insert(None);
-                let replace = match entry {
-                    None => true,
-                    Some(prev) => tile.ref_px > prev.ref_px,
-                };
-                if replace {
-                    *entry = Some(tile);
-                }
+                self.lookup.insert(
+                    (font_id, glyph_id, sizing),
+                    Entry::Packed {
+                        tile,
+                        index,
+                        used: self.frame,
+                    },
+                );
+                self.offer_any((font_id, glyph_id, sizing), ref_px);
                 Some(tile)
             }
             None => {
-                self.lookup.insert((font_id, glyph_id, sizing), None);
+                self.lookup
+                    .insert((font_id, glyph_id, sizing), Entry::Blank);
                 self.any_tile.entry((font_id, glyph_id)).or_insert(None);
                 None
             }
         }
     }
 
+    /// Note that a glyph doesn't fit, and answer with its tile for another sizing.
+    fn unfit(&mut self, font_id: u64, glyph_id: u16, sizing: GlyphSizing) -> Option<GlyphTile> {
+        self.overflowed = true;
+        self.lookup
+            .insert((font_id, glyph_id, sizing), Entry::Unfit);
+        self.cached_any(font_id, glyph_id).flatten()
+    }
+
+    /// Make the packed tile `key`, generated at `ref_px`, the one
+    /// [`cached_any`](Self::cached_any) finds, unless it has a finer one.
+    fn offer_any(&mut self, key: GlyphKey, ref_px: f32) {
+        let (font_id, glyph_id, sizing) = key;
+        let held = self.any_tile.get(&(font_id, glyph_id)).copied().flatten();
+        let finer = held.is_some_and(|held| {
+            matches!(
+                self.lookup.get(&(font_id, glyph_id, held)),
+                Some(Entry::Packed { tile, .. }) if tile.ref_px >= ref_px
+            )
+        });
+        if !finer {
+            self.any_tile.insert((font_id, glyph_id), Some(sizing));
+        }
+    }
+
     /// What [`glyph`](Self::glyph) would return, if the glyph was already
     /// looked up: `Some(None)` for an outline-less one, `None` when it hasn't
-    /// been generated yet and needs its font data.
+    /// been generated yet and needs its font data. Counts as using the tile.
     pub fn cached(
-        &self,
+        &mut self,
         font_id: u64,
         glyph_id: u16,
         sizing: GlyphSizing,
     ) -> Option<Option<GlyphTile>> {
-        self.lookup.get(&(font_id, glyph_id, sizing)).copied()
+        match self.lookup.get_mut(&(font_id, glyph_id, sizing))? {
+            Entry::Blank => Some(None),
+            Entry::Packed { tile, used, .. } => {
+                *used = self.frame;
+                Some(Some(*tile))
+            }
+            Entry::Unfit => {
+                self.overflowed = true;
+                Some(self.cached_any(font_id, glyph_id).flatten())
+            }
+        }
     }
 
     /// Return any already-cached MSDF tile for `(font_id, glyph_id)` regardless
     /// of [`GlyphSizing`], preferring the highest-resolution tile generated so
     /// far. Used while text is actively scaling so we reuse an existing tile
     /// instead of generating throwaway intermediate hinted sizes.
-    pub fn cached_any(&self, font_id: u64, glyph_id: u16) -> Option<Option<GlyphTile>> {
-        self.any_tile.get(&(font_id, glyph_id)).copied()
+    pub fn cached_any(&mut self, font_id: u64, glyph_id: u16) -> Option<Option<GlyphTile>> {
+        let Some(sizing) = *self.any_tile.get(&(font_id, glyph_id))? else {
+            return Some(None);
+        };
+        // `any_tile` only names packed tiles.
+        self.cached(font_id, glyph_id, sizing)
+    }
+
+    /// Start a frame. Tiles used from here on are the ones
+    /// [`evict_stale`](Self::evict_stale) has to keep.
+    pub fn begin_frame(&mut self) {
+        self.frame += 1;
+    }
+
+    /// Whether a glyph asked for since this was last asked didn't fit. Make room
+    /// with [`evict_stale`](Self::evict_stale) and ask for the glyphs again.
+    pub fn take_overflow(&mut self) -> bool {
+        std::mem::take(&mut self.overflowed)
+    }
+
+    /// Moves on whenever packed tiles moved ([`evict_stale`](Self::evict_stale)):
+    /// a [`GlyphTile`] kept from an earlier generation names the wrong texels.
+    /// Growing the atlas moves nothing.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Make room by dropping the tiles used least recently, down to half of the
+    /// largest atlas; tiles used this frame always stay. The ones kept are packed
+    /// again from their pixels, not generated again.
+    ///
+    /// `false`, with nothing changed, when every tile was used this frame.
+    pub fn evict_stale(&mut self) -> bool {
+        let mut packed: Vec<(GlyphKey, GlyphTile, u32, u64)> = self
+            .lookup
+            .iter()
+            .filter_map(|(&key, entry)| match *entry {
+                Entry::Packed { tile, index, used } => Some((key, tile, index, used)),
+                _ => None,
+            })
+            .collect();
+        if packed.iter().all(|&(.., used)| used == self.frame) {
+            return false;
+        }
+
+        // The most recent first, until they fill half the atlas. Tiles of one
+        // frame go in key order, so what is kept doesn't hang on the map's order.
+        packed.sort_unstable_by_key(|&(key, _, _, used)| (std::cmp::Reverse(used), key));
+        let budget = u64::from(self.max_size) * u64::from(self.max_size) / 2;
+        let mut area = 0u64;
+        let kept = packed.iter().take_while(|&&(_, tile, _, used)| {
+            area += u64::from(tile.region.w + 2 * GLYPH_GUTTER)
+                * u64::from(tile.region.h + 2 * GLYPH_GUTTER);
+            used == self.frame || area <= budget
+        });
+        let kept = kept.count();
+        packed.truncate(kept);
+        // Tallest first packs the shelves tightest.
+        packed.sort_unstable_by_key(|&(key, tile, ..)| (std::cmp::Reverse(tile.region.h), key));
+
+        self.lookup.retain(|_, entry| matches!(entry, Entry::Blank));
+        self.any_tile.retain(|_, sizing| sizing.is_none());
+        self.shelves.clear();
+        self.next_shelf_y = 0;
+        let mut old = std::mem::take(&mut self.glyphs);
+        for (key, mut tile, index, used) in packed {
+            // Not certain to fit again in another order; one that doesn't is
+            // generated anew if it is asked for.
+            let Some(region) = self.try_place(tile.region.w, tile.region.h) else {
+                continue;
+            };
+            tile.region = region;
+            let index_now = self.glyphs.len() as u32;
+            self.glyphs.push(StoredGlyph {
+                region,
+                rgba: std::mem::take(&mut old[index as usize].rgba),
+            });
+            self.lookup.insert(
+                key,
+                Entry::Packed {
+                    tile,
+                    index: index_now,
+                    used,
+                },
+            );
+            self.offer_any(key, tile.ref_px);
+        }
+        self.generation += 1;
+        self.overflowed = false;
+        self.dirty = true;
+        true
     }
 
     /// Total number of packed glyph tiles currently stored in the atlas.
@@ -296,7 +481,7 @@ impl MsdfGlyphAtlas {
     }
 
     /// Slice of packed tiles appended since index `start`, for incremental GPU
-    /// sub-rect uploads when the atlas did not grow.
+    /// sub-rect uploads when the atlas did not grow and no tile moved.
     pub(crate) fn glyphs_from(&self, start: usize) -> &[StoredGlyph] {
         self.glyphs.get(start..).unwrap_or(&[])
     }
@@ -325,16 +510,15 @@ impl MsdfGlyphAtlas {
         buf
     }
 
-    fn pack(&mut self, w: u32, h: u32) -> AtlasRegion {
+    /// A place for a `w` x `h` tile, growing the atlas if need be. `None` when it
+    /// is as large as it gets.
+    fn pack(&mut self, w: u32, h: u32) -> Option<AtlasRegion> {
         loop {
-            if let Some(r) = self.try_place(w, h) {
-                return r;
+            if let Some(region) = self.try_place(w, h) {
+                return Some(region);
             }
             if !self.try_grow() {
-                panic!(
-                    "glyph {}x{} doesn't fit in MSDF atlas at max size {}",
-                    w, h, MAX_MSDF_ATLAS_SIZE
-                );
+                return None;
             }
         }
     }
@@ -377,7 +561,7 @@ impl MsdfGlyphAtlas {
     }
 
     fn try_grow(&mut self) -> bool {
-        let new_size = (self.width.max(self.height) * 2).min(MAX_MSDF_ATLAS_SIZE);
+        let new_size = (self.width.max(self.height) * 2).min(self.max_size);
         if new_size == self.width && new_size == self.height {
             return false;
         }
@@ -635,6 +819,117 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The pixels `tile` names in the atlas's texture.
+    fn texels(atlas: &MsdfGlyphAtlas, tile: &GlyphTile) -> Vec<u8> {
+        let buf = atlas.build_pixel_buffer();
+        let r = tile.region;
+        (r.y..r.y + r.h)
+            .flat_map(|y| {
+                let start = ((y * atlas.width() + r.x) * 4) as usize;
+                buf[start..start + (r.w * 4) as usize].iter().copied()
+            })
+            .collect()
+    }
+
+    /// The glyph ids of printable ASCII, letters first.
+    fn ascii() -> Vec<u16> {
+        let face = Face::parse(FONT, 0).unwrap();
+        ('A'..='Z')
+            .chain('a'..='z')
+            .chain('!'..='@')
+            .map(|c| face.glyph_index(c).unwrap().0)
+            .collect()
+    }
+
+    /// Ask for glyphs until one doesn't fit; how many did.
+    fn fill(atlas: &mut MsdfGlyphAtlas, glyphs: &[u16]) -> usize {
+        for (i, &g) in glyphs.iter().enumerate() {
+            atlas.glyph(1, g, GlyphSizing::Scalable, FONT);
+            if atlas.take_overflow() {
+                return i;
+            }
+        }
+        panic!("the atlas never filled");
+    }
+
+    #[test]
+    fn a_full_atlas_notes_the_glyph_that_did_not_fit() {
+        let mut atlas = MsdfGlyphAtlas::new().capped_at(256);
+        let glyphs = ascii();
+        let fitted = fill(&mut atlas, &glyphs);
+        assert!(fitted > 4, "only {fitted} tiles fit");
+        assert_eq!(atlas.glyph_count(), fitted);
+
+        // Asked again, it still doesn't fit, and nothing else is disturbed.
+        let unfit = glyphs[fitted];
+        assert_eq!(atlas.cached(1, unfit, GlyphSizing::Scalable), Some(None));
+        assert!(atlas.take_overflow());
+        assert!(atlas.cached(1, glyphs[0], GlyphSizing::Scalable).is_some());
+        assert!(!atlas.take_overflow());
+        // All of it is this frame's: there is no room to make.
+        assert!(!atlas.evict_stale());
+        assert_eq!(atlas.generation(), 0);
+    }
+
+    #[test]
+    fn a_glyph_that_did_not_fit_is_answered_with_another_sizing() {
+        let mut atlas = MsdfGlyphAtlas::new().capped_at(256);
+        let glyphs = ascii();
+        fill(&mut atlas, &glyphs);
+        let held = atlas.glyph(1, glyphs[0], GlyphSizing::Scalable, FONT);
+        assert!(held.is_some());
+        let other = atlas.glyph(1, glyphs[0], GlyphSizing::Hinted(20), FONT);
+        assert!(atlas.take_overflow());
+        assert_eq!(other, held);
+    }
+
+    #[test]
+    fn making_room_keeps_what_the_frame_uses_and_drops_the_stalest() {
+        let mut atlas = MsdfGlyphAtlas::new().capped_at(512);
+        let glyphs = ascii();
+        let fitted = fill(&mut atlas, &glyphs);
+        // Two frames on, the last few are in use and the first few were lately.
+        atlas.begin_frame();
+        let recent: Vec<_> = glyphs[..3].to_vec();
+        for &g in &recent {
+            atlas.cached(1, g, GlyphSizing::Scalable);
+        }
+        atlas.begin_frame();
+        let used: Vec<_> = glyphs[fitted - 4..fitted].to_vec();
+        let before: Vec<_> = used
+            .iter()
+            .chain(&recent)
+            .map(|&g| {
+                // Read without stamping it as used.
+                let Some(Entry::Packed { tile, .. }) =
+                    atlas.lookup.get(&(1, g, GlyphSizing::Scalable)).copied()
+                else {
+                    panic!("glyph {g} isn't packed");
+                };
+                texels(&atlas, &tile)
+            })
+            .collect();
+        for &g in &used {
+            atlas.cached(1, g, GlyphSizing::Scalable);
+        }
+
+        assert!(atlas.evict_stale());
+        assert_eq!(atlas.generation(), 1);
+        assert!(atlas.glyph_count() < fitted, "nothing was dropped");
+        assert!(atlas.take_dirty());
+        // Both the used and the recent are there, moved with their pixels.
+        for (&g, pixels) in used.iter().chain(&recent).zip(&before) {
+            let tile = atlas.cached(1, g, GlyphSizing::Scalable).flatten();
+            assert_eq!(&texels(&atlas, &tile.expect("kept")), pixels);
+            assert_eq!(atlas.cached_any(1, g).flatten(), tile);
+        }
+        // What didn't fit does now, and what was dropped can come back.
+        let unfit = glyphs[fitted];
+        assert_eq!(atlas.cached(1, unfit, GlyphSizing::Scalable), None);
+        assert!(atlas.glyph(1, unfit, GlyphSizing::Scalable, FONT).is_some());
+        assert!(!atlas.take_overflow());
     }
 
     #[test]

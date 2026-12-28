@@ -30,6 +30,23 @@ pub(crate) struct MsdfCpu {
     /// The registered icon fonts' bytes, refreshed per list.
     #[cfg(feature = "phosphor-icons")]
     icon_fonts: Vec<&'static [u8]>,
+    /// Whether the log already says that a frame needs more glyphs than an
+    /// atlas holds.
+    warned_full: bool,
+}
+
+/// How often one list may make room in an atlas and start over. The second
+/// time drops every tile the frame doesn't use, so a third gains nothing.
+const MAX_EVICTIONS: usize = 2;
+
+/// How the tiles a prepared list draws were found in one atlas.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Tiles {
+    /// The atlas's [`generation`](MsdfGlyphAtlas::generation) then.
+    generation: u64,
+    /// Whether a glyph didn't fit, though everything the frame doesn't use had
+    /// gone: it is drawn with another size's tile, or not at all.
+    missing: bool,
 }
 
 /// Blocks of text that draw together, and their instances.
@@ -64,6 +81,11 @@ pub(crate) struct MsdfPrepared {
     /// the per-pass hinted upgrade budget was exhausted; tells `refresh_texts`
     /// to keep preparing on subsequent frames until all upgrades complete.
     pub(crate) hint_upgrades_pending: bool,
+    /// The glyph atlas's tiles as the text was prepared.
+    text_tiles: Tiles,
+    /// The icon atlas's tiles as the icons were prepared.
+    #[cfg(feature = "phosphor-icons")]
+    icon_tiles: Tiles,
     placements: Vec<GlyphPlacement>,
     /// The conversions the last quad needed, for the next.
     memo: QuadMemo,
@@ -95,6 +117,19 @@ pub(crate) struct MsdfPrepared {
 }
 
 impl MsdfPrepared {
+    /// Where the tiles of the glyphs and icons are, to compare with what a later
+    /// list prepared here finds: while it is the same, a glyph drawn the same
+    /// has the same instance. `None` when a glyph didn't fit, so the next list
+    /// may draw more than this one.
+    pub(crate) fn tiles(&self) -> Option<[u64; 2]> {
+        #[cfg(feature = "phosphor-icons")]
+        let icons = self.icon_tiles;
+        #[cfg(not(feature = "phosphor-icons"))]
+        let icons = Tiles::default();
+        (!self.text_tiles.missing && !icons.missing)
+            .then_some([self.text_tiles.generation, icons.generation])
+    }
+
     /// Block `block`'s instances from each of its sweeps.
     pub(crate) fn block_instances(&self, block: usize) -> impl Iterator<Item = &[MsdfInstance]> {
         self.block_sweeps[block]
@@ -197,6 +232,23 @@ impl MsdfCpu {
             next_font_key: 0,
             #[cfg(feature = "phosphor-icons")]
             icon_fonts: Vec::new(),
+            warned_full: false,
+        }
+    }
+
+    /// Start a frame: the tiles it uses stay in the atlases until the next.
+    pub(super) fn begin_frame(&mut self) {
+        self.atlas.begin_frame();
+        #[cfg(feature = "phosphor-icons")]
+        self.icon_atlas.begin_frame();
+    }
+
+    /// Say once that a frame's glyphs don't fit an atlas.
+    fn warn_full(&mut self) {
+        if !std::mem::replace(&mut self.warned_full, true) {
+            log::warn!(
+                "wgpu-gameui: one frame draws more distinct glyphs than the glyph atlas holds at its largest; some are drawn with another size's tile, or not at all."
+            );
         }
     }
 
@@ -208,7 +260,8 @@ impl MsdfCpu {
     /// as one paint command), placed on `grid`. Every glyph goes into the
     /// atlas before any quad is built, so the atlas the list's draws sample
     /// holds all of them. Growing it moves no tile, and a quad names its tile
-    /// in texels, so no quad depends on how big the atlas ended up.
+    /// in texels, so no quad depends on how big the atlas ended up. Making room
+    /// in a full one does move them, so every block is then placed again.
     pub(crate) fn prepare_texts(
         &mut self,
         out: &mut MsdfPrepared,
@@ -219,16 +272,13 @@ impl MsdfCpu {
         #[cfg(feature = "tracy")]
         let _span = tracing::info_span!("gameui_text_shape").entered();
 
-        out.placements.clear();
         out.block_effects.clear();
-        out.block_glyphs.clear();
+        out.block_effects.extend(texts.iter().map(BlockEffects::of));
         out.text_instances.clear();
         out.block_sweeps.clear();
         out.text_units.clear();
         out.text_commands.clear();
         out.work = PrepareWork::default();
-        out.hint_upgrades_pending = false;
-        let mut hint_upgrade_budget = HINT_UPGRADE_BUDGET_PER_PASS;
 
         // Place every block. The layouts come from the font system shared with
         // the measurers, which shapes through cosmic-text only for a layout it
@@ -243,35 +293,58 @@ impl MsdfCpu {
         // handle would wait for the pass.
         let fs_handle = Arc::clone(&self.font_system);
         let mut shared = fs_handle.lock().expect("FontSystem poisoned");
-        for block in texts {
-            let start = out.placements.len() as u32;
-            out.block_effects.push(BlockEffects::of(block));
-            if !block.content.is_empty() {
-                out.work.blocks_looked_up += 1;
-                let (layout, fs) = shared.resolve(
-                    &LayoutSpec::of_block(block),
-                    &block.content,
-                    block.prepared.as_ref(),
-                );
-                let bounds = cull_bounds(block, grid.viewport());
-                append_placements(
-                    &mut self.atlas,
-                    &mut self.font_keys,
-                    &mut self.next_font_key,
-                    fs,
-                    block,
-                    &block.spans,
-                    &layout.glyphs[glyphs_in_clip(block, layout, bounds)],
-                    bounds,
-                    grid,
-                    &mut hint_upgrade_budget,
-                    &mut out.hint_upgrades_pending,
-                    &mut out.placements,
-                );
+        let mut evictions = 0;
+        let missing = loop {
+            out.placements.clear();
+            out.block_glyphs.clear();
+            out.hint_upgrades_pending = false;
+            let mut hint_upgrade_budget = HINT_UPGRADE_BUDGET_PER_PASS;
+            self.atlas.take_overflow();
+            for block in texts {
+                let start = out.placements.len() as u32;
+                if !block.content.is_empty() {
+                    out.work.blocks_looked_up += 1;
+                    let (layout, fs) = shared.resolve(
+                        &LayoutSpec::of_block(block),
+                        &block.content,
+                        block.prepared.as_ref(),
+                    );
+                    let bounds = cull_bounds(block, grid.viewport());
+                    append_placements(
+                        &mut self.atlas,
+                        &mut self.font_keys,
+                        &mut self.next_font_key,
+                        fs,
+                        block,
+                        &block.spans,
+                        &layout.glyphs[glyphs_in_clip(block, layout, bounds)],
+                        bounds,
+                        grid,
+                        &mut hint_upgrade_budget,
+                        &mut out.hint_upgrades_pending,
+                        &mut out.placements,
+                    );
+                }
+                out.block_glyphs.push(start..out.placements.len() as u32);
             }
-            out.block_glyphs.push(start..out.placements.len() as u32);
-        }
+            // A glyph that didn't fit: make room, and place every block again,
+            // since the tiles of the ones already placed have moved.
+            if !self.atlas.take_overflow() {
+                break false;
+            }
+            if evictions == MAX_EVICTIONS || !self.atlas.evict_stale() {
+                break true;
+            }
+            evictions += 1;
+        };
         drop(shared);
+        if missing {
+            self.warn_full();
+        }
+        out.text_tiles = Tiles {
+            generation: self.atlas.generation(),
+            missing,
+        };
 
         // Every unit's instances.
         let sweep = Sweep {
@@ -311,7 +384,7 @@ impl MsdfCpu {
     ///
     /// `false`, with `out` partly written, when that does not hold: a block
     /// changed place, or placed or built a different number of glyphs or
-    /// instances than it had. The caller then prepares the list from nothing.
+    /// instances than it had, or the atlas moved its tiles or is full. The caller then prepares the list from nothing.
     pub(crate) fn refresh_texts(
         &mut self,
         out: &mut MsdfPrepared,
@@ -323,7 +396,12 @@ impl MsdfCpu {
         let _span = tracing::info_span!("gameui_text_refresh").entered();
 
         out.work = PrepareWork::default();
+        let tiles = Tiles {
+            generation: self.atlas.generation(),
+            missing: false,
+        };
         if out.hint_upgrades_pending
+            || out.text_tiles != tiles
             || out.block_glyphs.len() != texts.len()
             || changes.len() != texts.len()
         {
@@ -333,6 +411,7 @@ impl MsdfCpu {
         let sweep = Sweep {
             px_range: self.atlas.px_range(),
         };
+        self.atlas.take_overflow();
         // Locked only when a block has to be placed again.
         let fs_handle = Arc::clone(&self.font_system);
         let mut shared = None;
@@ -370,7 +449,7 @@ impl MsdfCpu {
                     &mut out.refreshed_placements,
                 );
             }
-            if out.refreshed_placements.len() != glyphs.len() {
+            if self.atlas.take_overflow() || out.refreshed_placements.len() != glyphs.len() {
                 return false;
             }
             out.placements[glyphs.clone()].copy_from_slice(&out.refreshed_placements);
@@ -409,17 +488,35 @@ impl MsdfCpu {
         // One lock acquisition for the whole list; the bytes are `'static`, so
         // MSDF generation below runs with the registry unlocked.
         icon_font_snapshot(&mut self.icon_fonts);
-        for icon in icons {
-            // An icon from an unregistered font simply doesn't draw.
-            if let Some(data) = self.icon_fonts.get(icon.glyph.font.index() as usize) {
-                self.icon_atlas.glyph(
-                    icon.glyph.font.index() as u64,
-                    icon.glyph.glyph_id,
-                    GlyphSizing::Scalable,
-                    data,
-                );
+        let mut evictions = 0;
+        let missing = loop {
+            self.icon_atlas.take_overflow();
+            for icon in icons {
+                // An icon from an unregistered font simply doesn't draw.
+                if let Some(data) = self.icon_fonts.get(icon.glyph.font.index() as usize) {
+                    self.icon_atlas.glyph(
+                        icon.glyph.font.index() as u64,
+                        icon.glyph.glyph_id,
+                        GlyphSizing::Scalable,
+                        data,
+                    );
+                }
             }
+            if !self.icon_atlas.take_overflow() {
+                break false;
+            }
+            if evictions == MAX_EVICTIONS || !self.icon_atlas.evict_stale() {
+                break true;
+            }
+            evictions += 1;
+        };
+        if missing {
+            self.warn_full();
         }
+        out.icon_tiles = Tiles {
+            generation: self.icon_atlas.generation(),
+            missing,
+        };
         let px_range = self.icon_atlas.px_range();
         for icon in icons {
             out.icon_starts.push(out.icon_instances.len() as u32);
