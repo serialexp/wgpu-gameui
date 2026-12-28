@@ -17,8 +17,12 @@
 //! DISPLAY=:0 cargo test --test icon_instancing -- --ignored
 //! ```
 
+#[path = "support/srgb_target.rs"]
+mod srgb_target;
+
+use srgb_target::{BLACK, SrgbTarget};
 use wgpu_gameui::layout::Rect;
-use wgpu_gameui::{DrawList, FontSystemHandle, Placement, SpriteId, UiRenderer};
+use wgpu_gameui::{Placement, SpriteId, UiRenderer, write_png};
 
 const W: u32 = 256;
 const H: u32 = 256;
@@ -66,102 +70,6 @@ fn solid(color: [u8; 4]) -> Vec<u8> {
     color.repeat((SPRITE * SPRITE) as usize)
 }
 
-fn render_list(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    ui: &mut UiRenderer,
-    list: &DrawList,
-) -> Vec<u8> {
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("icon target"),
-        size: wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-
-    let bytes_per_row = (W * 4 + 255) & !255;
-    let readback = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("icon readback"),
-        size: (bytes_per_row * H) as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-
-    let mut encoder =
-        device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    {
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("clear"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-    }
-    // One submission = one frame (see `UiRenderer::begin_frame`).
-    ui.begin_frame();
-    ui.render(device, queue, &mut encoder, &view, (W, H), 1.0, list);
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture: &target,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &readback,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(H),
-            },
-        },
-        wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit(Some(encoder.finish()));
-
-    let slice = readback.slice(..);
-    slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .expect("failed to wait for the GPU");
-    let data = slice
-        .get_mapped_range()
-        .expect("failed to read the mapped readback buffer");
-
-    let row_stride = (W * 4) as usize;
-    let bpr = bytes_per_row as usize;
-    let mut pixels = Vec::with_capacity(row_stride * H as usize);
-    for row in 0..H as usize {
-        let start = row * bpr;
-        pixels.extend_from_slice(&data[start..start + row_stride]);
-    }
-    pixels
-}
-
 fn sample(pixels: &[u8], x: u32, y: u32) -> [u8; 4] {
     let i = ((y * W + x) * 4) as usize;
     [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
@@ -185,44 +93,20 @@ fn classify(c: [u8; 4]) -> &'static str {
     best
 }
 
-fn setup() -> (wgpu::Device, wgpu::Queue, UiRenderer, FontSystemHandle) {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::default(),
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .expect("no GPU adapter (run under DISPLAY=:0)");
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("icon device"),
-        ..Default::default()
-    }))
-    .expect("request device");
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let font_system: FontSystemHandle = wgpu_gameui::shared_font_system();
-    let ui = UiRenderer::new(&device, &queue, format, font_system.clone());
-    (device, queue, ui, font_system)
-}
-
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn instanced_icon_maps_quadrants() {
-    let (device, queue, mut ui, font_system) = setup();
-    for (placed, sprite) in quadrant_sprites(&mut ui) {
+    let mut target = SrgbTarget::new();
+    for (placed, sprite) in quadrant_sprites(&mut target.ui) {
         // Plain full draw into a 200×200 rect at (28,28). Quadrant centers should
         // sample their source quadrant colors.
         let dest = Rect::new(28.0, 28.0, 200.0, 200.0);
-        let mut list = DrawList::with_font_system(font_system.clone());
+        let mut list = target.draw_list();
         list.image(sprite, dest, [1.0; 4]);
-        let img = render_list(&device, &queue, &mut ui, &list);
+        let img = target.capture(&list, (W, H), BLACK);
 
-        std::fs::create_dir_all("test_output").ok();
-        image::RgbaImage::from_raw(W, H, img.clone()).and_then(|i| {
-            i.save(format!("test_output/icon_full_{placed}.png"))
-                .ok()
-                .map(|_| i)
-        });
+        let path = format!("test_output/icon_full_{placed}.png");
+        write_png(path, &img, (W, H)).expect("save png");
 
         // Quadrant centers: quarter/three-quarter of the dest in each axis.
         let q = |fx: f32, fy: f32| {
@@ -258,14 +142,14 @@ fn instanced_icon_maps_quadrants() {
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn instanced_icon_crop_samples_subrect() {
-    let (device, queue, mut ui, font_system) = setup();
-    for (placed, sprite) in quadrant_sprites(&mut ui) {
+    let mut target = SrgbTarget::new();
+    for (placed, sprite) in quadrant_sprites(&mut target.ui) {
         // Crop the top-left quarter (all red) and stretch it across the dest:
         // every quadrant center should now read red.
         let dest = Rect::new(28.0, 28.0, 200.0, 200.0);
-        let mut list = DrawList::with_font_system(font_system.clone());
+        let mut list = target.draw_list();
         list.image_cropped(sprite, dest, [0.0, 0.0, 0.5, 0.5], [1.0; 4]);
-        let img = render_list(&device, &queue, &mut ui, &list);
+        let img = target.capture(&list, (W, H), BLACK);
 
         let q = |fx: f32, fy: f32| {
             sample(
@@ -292,22 +176,25 @@ fn instanced_icon_crop_samples_subrect() {
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn switching_textures_keeps_paint_order() {
-    let (device, queue, mut ui, font_system) = setup();
-    let atlas = ui.create_atlas(256);
-    let red = ui
+    let mut target = SrgbTarget::new();
+    let atlas = target.ui.create_atlas(256);
+    let red = target
+        .ui
         .load_sprite_rgba8("red", SPRITE, SPRITE, solid(RED), Placement::Atlas(atlas))
         .unwrap();
-    let blue = ui
+    let blue = target
+        .ui
         .load_sprite_rgba8("blue", SPRITE, SPRITE, solid(BLUE), Placement::Atlas(atlas))
         .unwrap();
-    let green = ui
+    let green = target
+        .ui
         .load_sprite_rgba8("green", SPRITE, SPRITE, solid(GREEN), Placement::Own)
         .unwrap();
 
     // Red everywhere, green over the left half, blue over the top-left quarter.
     let dest = Rect::new(28.0, 28.0, 200.0, 200.0);
     let (half_w, half_h) = (dest.width / 2.0, dest.height / 2.0);
-    let mut list = DrawList::with_font_system(font_system.clone());
+    let mut list = target.draw_list();
     list.image(red, dest, [1.0; 4]);
     list.image(
         green,
@@ -315,7 +202,7 @@ fn switching_textures_keeps_paint_order() {
         [1.0; 4],
     );
     list.image(blue, Rect::new(dest.x, dest.y, half_w, half_h), [1.0; 4]);
-    let img = render_list(&device, &queue, &mut ui, &list);
+    let img = target.capture(&list, (W, H), BLACK);
 
     let q = |fx: f32, fy: f32| {
         classify(sample(
@@ -328,15 +215,16 @@ fn switching_textures_keeps_paint_order() {
     assert_eq!(q(0.25, 0.75), "G", "green over red");
     assert_eq!(q(0.75, 0.25), "R");
     assert_eq!(q(0.75, 0.75), "R");
-    let stats = ui.frame_stats();
+    let stats = target.ui.frame_stats();
     assert_eq!(stats.small_texture_batches, 1, "{stats:?}");
 }
 
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn instanced_icon_rotation_permutes_quadrants() {
-    let (device, queue, mut ui, font_system) = setup();
-    let sprite = ui
+    let mut target = SrgbTarget::new();
+    let sprite = target
+        .ui
         .load_sprite_rgba8("quad", SPRITE, SPRITE, quadrant_sprite(), Placement::Own)
         .unwrap();
 
@@ -345,13 +233,13 @@ fn instanced_icon_rotation_permutes_quadrants() {
     let cy = dest.y + dest.height / 2.0;
 
     // Unrotated arrangement.
-    let mut plain = DrawList::with_font_system(font_system.clone());
+    let mut plain = target.draw_list();
     plain.image(sprite, dest, [1.0; 4]);
-    let img_plain = render_list(&device, &queue, &mut ui, &plain);
+    let img_plain = target.capture(&plain, (W, H), BLACK);
 
     // Rotated 90° about the dest center — the baked-in corners are transformed,
     // so the quadrants must rotate with no fallback / no lost content.
-    let mut rot = DrawList::with_font_system(font_system.clone());
+    let mut rot = target.draw_list();
     rot.push_transform();
     rot.translate(cx, cy);
     rot.rotate(std::f32::consts::FRAC_PI_2);
@@ -366,10 +254,9 @@ fn instanced_icon_rotation_permutes_quadrants() {
         [1.0; 4],
     );
     rot.pop_transform();
-    let img_rot = render_list(&device, &queue, &mut ui, &rot);
+    let img_rot = target.capture(&rot, (W, H), BLACK);
 
-    image::RgbaImage::from_raw(W, H, img_rot.clone())
-        .and_then(|i| i.save("test_output/icon_rotated.png").ok().map(|_| i));
+    write_png("test_output/icon_rotated.png", &img_rot, (W, H)).expect("save png");
 
     let q = |img: &[u8], fx: f32, fy: f32| {
         classify(sample(
@@ -398,7 +285,7 @@ fn instanced_icon_rotation_permutes_quadrants() {
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn a_sprite_loaded_under_an_image_key_retires_the_image() {
-    let (_device, _queue, mut ui, _font_system) = setup();
+    let mut ui = SrgbTarget::new().ui;
     ui.load_image_rgba8("shared-key", 2, 2, &solid(RED)[..16], Placement::Own)
         .unwrap();
     assert!(ui.has_image("shared-key"));
@@ -417,9 +304,10 @@ fn a_sprite_loaded_under_an_image_key_retires_the_image() {
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn uploads_are_counted_as_they_happen() {
-    let (device, queue, mut ui, font_system) = setup();
-    let atlas = ui.create_atlas(256);
-    let shared = ui
+    let mut target = SrgbTarget::new();
+    let atlas = target.ui.create_atlas(256);
+    let shared = target
+        .ui
         .load_image_rgba8(
             "shared",
             SPRITE,
@@ -428,24 +316,25 @@ fn uploads_are_counted_as_they_happen() {
             Placement::Atlas(atlas),
         )
         .unwrap();
-    let own = ui
+    let own = target
+        .ui
         .load_sprite_rgba8("own", SPRITE, SPRITE, solid(GREEN), Placement::Own)
         .unwrap();
-    let draw = |ui: &mut UiRenderer, sprites: &[SpriteId]| {
-        let mut list = DrawList::with_font_system(font_system.clone());
+    let draw = |target: &mut SrgbTarget, sprites: &[SpriteId]| {
+        let mut list = target.draw_list();
         for &sprite in sprites {
             list.image(sprite, Rect::new(0.0, 0.0, 32.0, 32.0), [1.0; 4]);
         }
-        render_list(&device, &queue, ui, &list);
-        ui.frame_stats()
+        target.capture(&list, (W, H), BLACK);
+        target.ui.frame_stats()
     };
-    let stats = draw(&mut ui, &[shared, own]);
+    let stats = draw(&mut target, &[shared, own]);
     let sprite_bytes = u64::from(SPRITE * SPRITE * 4);
     assert_eq!(stats.atlas_uploads, 1, "{stats:?}");
     assert_eq!(stats.texture_uploads, 1, "{stats:?}");
     assert_eq!(stats.texture_bytes_uploaded, sprite_bytes, "{stats:?}");
     // Nothing changed: nothing goes up again.
-    let stats = draw(&mut ui, &[shared, own]);
+    let stats = draw(&mut target, &[shared, own]);
     assert_eq!(
         (stats.atlas_uploads, stats.texture_uploads),
         (0, 0),
@@ -453,10 +342,11 @@ fn uploads_are_counted_as_they_happen() {
     );
     // An atlas left empty is not uploaded again (its texture is let go), and
     // one that gets a sprite again is.
-    ui.unload_image("shared");
-    let stats = draw(&mut ui, &[own]);
+    target.ui.unload_image("shared");
+    let stats = draw(&mut target, &[own]);
     assert_eq!(stats.atlas_uploads, 0, "{stats:?}");
-    let again = ui
+    let again = target
+        .ui
         .load_image_rgba8(
             "shared",
             SPRITE,
@@ -465,27 +355,27 @@ fn uploads_are_counted_as_they_happen() {
             Placement::Atlas(atlas),
         )
         .unwrap();
-    let stats = draw(&mut ui, &[again]);
+    let stats = draw(&mut target, &[again]);
     assert_eq!(stats.atlas_uploads, 1, "{stats:?}");
 }
 
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn a_sprite_added_to_an_atlas_uploads_alone_and_draws() {
-    let (device, queue, mut ui, font_system) = setup();
-    let atlas = ui.create_atlas(256);
+    let mut target = SrgbTarget::new();
+    let atlas = target.ui.create_atlas(256);
     let load = |ui: &mut UiRenderer, name: &str, color| {
         ui.load_sprite_rgba8(name, SPRITE, SPRITE, solid(color), Placement::Atlas(atlas))
             .unwrap()
     };
-    let draw = |ui: &mut UiRenderer, sprites: &[SpriteId]| {
-        let mut list = DrawList::with_font_system(font_system.clone());
+    let draw = |target: &mut SrgbTarget, sprites: &[SpriteId]| {
+        let mut list = target.draw_list();
         for (i, &sprite) in sprites.iter().enumerate() {
             let rect = Rect::new(i as f32 * 64.0, 0.0, 64.0, 64.0);
             list.image(sprite, rect, [1.0; 4]);
         }
-        let pixels = render_list(&device, &queue, ui, &list);
-        let stats = ui.frame_stats();
+        let pixels = target.capture(&list, (W, H), BLACK);
+        let stats = target.ui.frame_stats();
         // Every sprite is its colour from edge to edge: its halo came too.
         let colors: Vec<_> = (0..sprites.len() as u32)
             .map(|i| {
@@ -501,33 +391,33 @@ fn a_sprite_added_to_an_atlas_uploads_alone_and_draws() {
             .collect();
         (stats, colors)
     };
-    let red = load(&mut ui, "red", RED);
-    let (stats, colors) = draw(&mut ui, &[red]);
+    let red = load(&mut target.ui, "red", RED);
+    let (stats, colors) = draw(&mut target, &[red]);
     assert_eq!(stats.atlas_bytes_uploaded, 256 * 256 * 4, "{stats:?}");
     assert_eq!(colors, ["R"]);
 
     // One more uploads its cell, and the first is still there.
     let cell_bytes = u64::from((SPRITE + 2) * (SPRITE + 2) * 4);
-    let green = load(&mut ui, "green", GREEN);
-    let (stats, colors) = draw(&mut ui, &[red, green]);
+    let green = load(&mut target.ui, "green", GREEN);
+    let (stats, colors) = draw(&mut target, &[red, green]);
     assert_eq!(stats.atlas_uploads, 1, "{stats:?}");
     assert_eq!(stats.atlas_bytes_uploaded, cell_bytes, "{stats:?}");
     assert_eq!(colors, ["R", "G"]);
 
     // Unloading uploads nothing; two loaded at once upload two cells.
-    ui.unload_sprite(red);
-    let (stats, _) = draw(&mut ui, &[green]);
+    target.ui.unload_sprite(red);
+    let (stats, _) = draw(&mut target, &[green]);
     assert_eq!(stats.atlas_uploads, 0, "{stats:?}");
-    let blue = load(&mut ui, "blue", BLUE);
-    let yellow = load(&mut ui, "yellow", YELLOW);
-    let (stats, colors) = draw(&mut ui, &[blue, green, yellow]);
+    let blue = load(&mut target.ui, "blue", BLUE);
+    let yellow = load(&mut target.ui, "yellow", YELLOW);
+    let (stats, colors) = draw(&mut target, &[blue, green, yellow]);
     assert_eq!(stats.atlas_uploads, 1, "{stats:?}");
     assert_eq!(stats.atlas_bytes_uploaded, 2 * cell_bytes, "{stats:?}");
     assert_eq!(colors, ["B", "G", "Y"]);
 
     // Repacking moves them, which uploads the atlas.
-    assert!(ui.compact_atlas(atlas));
-    let (stats, colors) = draw(&mut ui, &[blue, green, yellow]);
+    assert!(target.ui.compact_atlas(atlas));
+    let (stats, colors) = draw(&mut target, &[blue, green, yellow]);
     assert_eq!(stats.atlas_bytes_uploaded, 256 * 256 * 4, "{stats:?}");
     assert_eq!(colors, ["B", "G", "Y"]);
 }

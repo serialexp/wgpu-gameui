@@ -5,91 +5,23 @@
 //! counts are asserted on the paint-order path, where they are the paint
 //! stream's; pixels on both.
 
+#[path = "support/srgb_target.rs"]
+mod srgb_target;
+
+use srgb_target::{BLACK, SrgbTarget};
 use wgpu_gameui::layout::Rect;
-use wgpu_gameui::{BoxShadow, CornerRadii, DrawList, RenderStats, UiRenderer};
+use wgpu_gameui::{BoxShadow, CornerRadii, DrawList, RenderStats};
 
 const W: u32 = 256;
 const H: u32 = 256;
 
 /// Draw `list` in batches, or in paint order when `paint_order`.
-fn render(list: &DrawList, paint_order: bool) -> Option<(Vec<u8>, RenderStats)> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).ok()?;
-    let (device, queue) =
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let fonts = wgpu_gameui::shared_font_system();
-    let mut renderer = UiRenderer::new(&device, &queue, format, fonts);
-    renderer.set_paint_order(paint_order);
-    renderer.set_check_plan(!paint_order);
-    let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("ordered paint stress target"),
-        size: wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = target.create_view(&Default::default());
-    let bytes_per_row = W * 4;
-    let readback = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("ordered paint stress readback"),
-        size: (bytes_per_row * H) as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    let mut encoder = device.create_command_encoder(&Default::default());
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("clear"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: &view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        depth_stencil_attachment: None,
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    });
-    renderer.begin_frame();
-    let stats = renderer.render(&device, &queue, &mut encoder, &view, (W, H), 1.0, list);
-    encoder.copy_texture_to_buffer(
-        target.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &readback,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(H),
-            },
-        },
-        wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit(Some(encoder.finish()));
-    let slice = readback.slice(..);
-    slice.map_async(wgpu::MapMode::Read, |result| result.expect("map"));
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .expect("failed to wait for the GPU");
-    let pixels = slice
-        .get_mapped_range()
-        .expect("failed to read the mapped readback buffer")
-        .to_vec();
-    Some((pixels, stats))
+fn render(list: &DrawList, paint_order: bool) -> (Vec<u8>, RenderStats) {
+    let mut target = SrgbTarget::new();
+    target.ui.set_paint_order(paint_order);
+    target.ui.set_check_plan(!paint_order);
+    let pixels = target.capture(list, (W, H), BLACK);
+    (pixels, target.ui.frame_stats())
 }
 
 /// A rectangle drawn as soup (vertex) geometry: an ordering barrier between
@@ -159,14 +91,10 @@ fn one_draw_preserves_many_overlapping_source_over_operations() {
 
     // The reference keeps its barriers only in paint order: batched, they
     // overlap nothing, and its draws would collapse into the one `unified` makes.
-    let Some((reference_pixels, reference_stats)) = render(&ordered_draw_reference, true) else {
-        return;
-    };
+    let (reference_pixels, reference_stats) = render(&ordered_draw_reference, true);
     assert!(reference_stats.draw_calls > PAIRS * 2);
     for paint_order in [true, false] {
-        let Some((unified_pixels, stats)) = render(&unified, paint_order) else {
-            return;
-        };
+        let (unified_pixels, stats) = render(&unified, paint_order);
         assert_eq!(stats.primitives, PAIRS * 2);
         assert_eq!(stats.paint_runs, 1);
         assert_eq!(stats.draw_calls, 1, "paint order {paint_order}");
@@ -200,9 +128,7 @@ fn many_alternating_runs_do_not_produce_screen_sized_triangle() {
 
     // Both paths: the upload offsets this guards are the batches'.
     for paint_order in [true, false] {
-        let Some((pixels, _)) = render(&list, paint_order) else {
-            return;
-        };
+        let (pixels, _) = render(&list, paint_order);
         let white = pixels
             .as_chunks::<4>()
             .0
@@ -259,9 +185,7 @@ fn alternating_shadow_chrome_and_soup_preserves_pixels_and_stats() {
     // Flush the final soup run without adding another soup primitive.
     list.chrome_rect(Rect::new(70.0, 5.0, 5.0, 5.0), 0.0, 0.0, [1.0; 4], [1.0; 4]);
 
-    let Some((_, stats)) = render(&list, true) else {
-        return;
-    };
+    let (_, stats) = render(&list, true);
     assert_eq!(stats.shadow_instances, ROWS);
     assert_eq!(stats.primitives, ROWS * 4 + 1);
     assert_eq!(stats.paint_runs, ROWS * 2 + 1);
@@ -270,9 +194,7 @@ fn alternating_shadow_chrome_and_soup_preserves_pixels_and_stats() {
     assert_eq!(stats.render_passes, 1);
 
     for paint_order in [true, false] {
-        let Some((pixels, _)) = render(&list, paint_order) else {
-            return;
-        };
+        let (pixels, _) = render(&list, paint_order);
         check_rows(&pixels, ROWS);
     }
 }

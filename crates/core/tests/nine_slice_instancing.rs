@@ -19,8 +19,12 @@
 //! DISPLAY=:0 cargo test --test nine_slice_instancing -- --ignored
 //! ```
 
+#[path = "support/srgb_target.rs"]
+mod srgb_target;
+
+use srgb_target::{BLACK, SrgbTarget};
 use wgpu_gameui::layout::Rect;
-use wgpu_gameui::{DrawList, FontSystemHandle, Placement, UiRenderer};
+use wgpu_gameui::{DrawList, Placement, write_png};
 
 const W: u32 = 480;
 const H: u32 = 320;
@@ -73,103 +77,6 @@ fn nine_region_sprite() -> Vec<u8> {
     out
 }
 
-/// Render a single `DrawList` to an RGBA image (tightly packed, W*4 per row).
-fn render_list(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    ui: &mut UiRenderer,
-    list: &DrawList,
-) -> Vec<u8> {
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("parity target"),
-        size: wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-
-    let bytes_per_row = (W * 4 + 255) & !255;
-    let readback = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("parity readback"),
-        size: (bytes_per_row * H) as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-
-    let mut encoder =
-        device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    {
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("clear"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-    }
-    // One submission = one frame (see `UiRenderer::begin_frame`).
-    ui.begin_frame();
-    ui.render(device, queue, &mut encoder, &view, (W, H), 1.0, list);
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture: &target,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &readback,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(H),
-            },
-        },
-        wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit(Some(encoder.finish()));
-
-    let slice = readback.slice(..);
-    slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .expect("failed to wait for the GPU");
-    let data = slice
-        .get_mapped_range()
-        .expect("failed to read the mapped readback buffer");
-
-    let row_stride = (W * 4) as usize;
-    let bpr = bytes_per_row as usize;
-    let mut pixels = Vec::with_capacity(row_stride * H as usize);
-    for row in 0..H as usize {
-        let start = row * bpr;
-        pixels.extend_from_slice(&data[start..start + row_stride]);
-    }
-    pixels
-}
-
 /// Lay out a 3×3 grid of 120×80 panels (each comfortably larger than 2×border,
 /// so no middle-region collapse).
 fn panel_rects() -> Vec<Rect> {
@@ -216,23 +123,8 @@ fn reference_nine_slice(list: &mut DrawList, sprite: wgpu_gameui::render::Sprite
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn instanced_nine_slice_matches_immediate() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::default(),
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .expect("no GPU adapter (run under DISPLAY=:0)");
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("parity device"),
-        ..Default::default()
-    }))
-    .expect("request device");
-
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let font_system: FontSystemHandle = wgpu_gameui::shared_font_system();
-    let mut ui = UiRenderer::new(&device, &queue, format, font_system.clone());
+    let mut target = SrgbTarget::new();
+    let ui = &mut target.ui;
 
     let pixels = nine_region_sprite();
     // In a shared atlas, so the border math runs against a texture larger than
@@ -252,32 +144,23 @@ fn instanced_nine_slice_matches_immediate() {
     let rects = panel_rects();
 
     // Instanced path.
-    let mut instanced = DrawList::with_font_system(font_system.clone());
+    let mut instanced = target.draw_list();
     for r in &rects {
         instanced.nine_slice_id(id, r.x, r.y, r.width, r.height, [1.0; 4]);
     }
 
     // Reference path: 9 cropped image quads per panel.
-    let mut immediate = DrawList::with_font_system(font_system.clone());
+    let mut immediate = target.draw_list();
     for r in &rects {
         reference_nine_slice(&mut immediate, sprite, *r);
     }
 
-    let img_inst = render_list(&device, &queue, &mut ui, &instanced);
-    let img_imm = render_list(&device, &queue, &mut ui, &immediate);
+    let img_inst = target.capture(&instanced, (W, H), BLACK);
+    let img_imm = target.capture(&immediate, (W, H), BLACK);
 
     // Persist for eyeballing.
-    std::fs::create_dir_all("test_output").ok();
-    image::RgbaImage::from_raw(W, H, img_inst.clone()).and_then(|i| {
-        i.save("test_output/nine_slice_instanced.png")
-            .ok()
-            .map(|_| i)
-    });
-    image::RgbaImage::from_raw(W, H, img_imm.clone()).and_then(|i| {
-        i.save("test_output/nine_slice_immediate.png")
-            .ok()
-            .map(|_| i)
-    });
+    write_png("test_output/nine_slice_instanced.png", &img_inst, (W, H)).expect("save png");
+    write_png("test_output/nine_slice_immediate.png", &img_imm, (W, H)).expect("save png");
 
     assert_eq!(img_inst.len(), img_imm.len());
 

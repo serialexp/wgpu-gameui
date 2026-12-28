@@ -18,111 +18,17 @@
 //! DISPLAY=:0 cargo test --test chrome_instancing -- --ignored
 //! ```
 
+#[path = "support/srgb_target.rs"]
+mod srgb_target;
+
+use srgb_target::{BLACK, SrgbTarget};
 use wgpu_gameui::layout::Rect;
 use wgpu_gameui::{
-    Background, CornerRadii, DrawList, EdgeWidths, FontSystemHandle, GradientAxis, QuadStyle,
-    UiRenderer,
+    Background, CornerRadii, DrawList, EdgeWidths, GradientAxis, QuadStyle, write_png,
 };
 
 const W: u32 = 480;
 const H: u32 = 320;
-
-/// Render a single `DrawList` to an RGBA image (tightly packed, W*4 per row).
-fn render_list(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    ui: &mut UiRenderer,
-    list: &DrawList,
-) -> Vec<u8> {
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("parity target"),
-        size: wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-
-    let bytes_per_row = (W * 4 + 255) & !255;
-    let readback = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("parity readback"),
-        size: (bytes_per_row * H) as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-
-    let mut encoder =
-        device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-    {
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("clear"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-    }
-    // One submission = one frame (see `UiRenderer::begin_frame`).
-    ui.begin_frame();
-    ui.render(device, queue, &mut encoder, &view, (W, H), 1.0, list);
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture: &target,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &readback,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(H),
-            },
-        },
-        wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit(Some(encoder.finish()));
-
-    let slice = readback.slice(..);
-    slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .expect("failed to wait for the GPU");
-    let data = slice
-        .get_mapped_range()
-        .expect("failed to read the mapped readback buffer");
-
-    let row_stride = (W * 4) as usize;
-    let bpr = bytes_per_row as usize;
-    let mut pixels = Vec::with_capacity(row_stride * H as usize);
-    for row in 0..H as usize {
-        let start = row * bpr;
-        pixels.extend_from_slice(&data[start..start + row_stride]);
-    }
-    pixels
-}
 
 /// Lay out a 4×3 grid of 90×50 buttons.
 fn button_rects() -> Vec<Rect> {
@@ -148,49 +54,30 @@ const BORDER: [f32; 4] = [0.85, 0.85, 0.90, 1.0];
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn instanced_chrome_matches_immediate() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::default(),
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .expect("no GPU adapter (run under DISPLAY=:0)");
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("parity device"),
-        ..Default::default()
-    }))
-    .expect("request device");
-
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let font_system: FontSystemHandle = wgpu_gameui::shared_font_system();
-    let mut ui = UiRenderer::new(&device, &queue, format, font_system.clone());
+    let mut target = SrgbTarget::new();
 
     let rects = button_rects();
 
     // Instanced path.
-    let mut instanced = DrawList::with_font_system(font_system.clone());
+    let mut instanced = target.draw_list();
     for r in &rects {
         instanced.chrome_rect(*r, RADIUS, THICKNESS, BG, BORDER);
     }
 
     // Reference: the same chrome as a separate fill + outline (two SDF
     // instances per button instead of one combined instance).
-    let mut immediate = DrawList::with_font_system(font_system.clone());
+    let mut immediate = target.draw_list();
     for r in &rects {
         immediate.rounded_rect(*r, RADIUS, BG);
         immediate.rounded_rect_outline(*r, RADIUS, THICKNESS, BORDER);
     }
 
-    let img_inst = render_list(&device, &queue, &mut ui, &instanced);
-    let img_imm = render_list(&device, &queue, &mut ui, &immediate);
+    let img_inst = target.capture(&instanced, (W, H), BLACK);
+    let img_imm = target.capture(&immediate, (W, H), BLACK);
 
     // Persist for eyeballing.
-    std::fs::create_dir_all("test_output").ok();
-    image::RgbaImage::from_raw(W, H, img_inst.clone())
-        .and_then(|i| i.save("test_output/chrome_instanced.png").ok().map(|_| i));
-    image::RgbaImage::from_raw(W, H, img_imm.clone())
-        .and_then(|i| i.save("test_output/chrome_immediate.png").ok().map(|_| i));
+    write_png("test_output/chrome_instanced.png", &img_inst, (W, H)).expect("save png");
+    write_png("test_output/chrome_immediate.png", &img_imm, (W, H)).expect("save png");
 
     assert_eq!(img_inst.len(), img_imm.len());
 
@@ -253,9 +140,7 @@ type DrawRotated = fn(&mut DrawList, Rect);
 /// A transposed matrix (the shape turning the wrong way) fails the inside and
 /// outside checks.
 fn assert_rotated_shape(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    ui: &mut UiRenderer,
+    target: &mut SrgbTarget,
     name: &str,
     draw: DrawRotated,
     angle: f32,
@@ -263,7 +148,7 @@ fn assert_rotated_shape(
 ) {
     let size = [140.0f32, 70.0];
     let center = [W as f32 * 0.5, H as f32 * 0.5];
-    let mut list = DrawList::with_font_system(wgpu_gameui::shared_font_system());
+    let mut list = target.draw_list();
     list.translate(center[0], center[1]);
     list.rotate(angle);
     list.scale(s, s);
@@ -276,11 +161,9 @@ fn assert_rotated_shape(
         1,
         "{name}: a rotated shape should be one SDF instance, not tessellated"
     );
-    let image = render_list(device, queue, ui, &list);
-    image::RgbaImage::from_raw(W, H, image.clone()).and_then(|i| {
-        i.save(format!("test_output/chrome_rotated_{name}.png"))
-            .ok()
-    });
+    let image = target.capture(&list, (W, H), BLACK);
+    let path = format!("test_output/chrome_rotated_{name}.png");
+    write_png(path, &image, (W, H)).expect("save png");
 
     let (sin, cos) = angle.sin_cos();
     let (mut inside, mut outside, mut fringe) = (0, 0, 0);
@@ -324,26 +207,7 @@ fn assert_rotated_shape(
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn rotated_chrome_uses_the_sdf_path_and_lands_where_the_transform_says() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::default(),
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .expect("no GPU adapter (run under DISPLAY=:0)");
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("rotated chrome device"),
-        ..Default::default()
-    }))
-    .expect("request device");
-    let mut ui = UiRenderer::new(
-        &device,
-        &queue,
-        wgpu::TextureFormat::Rgba8UnormSrgb,
-        wgpu_gameui::shared_font_system(),
-    );
-    std::fs::create_dir_all("test_output").ok();
+    let mut target = SrgbTarget::new();
 
     let cases: [(&str, DrawRotated); 5] = [
         ("paint_quad", |list, r| {
@@ -373,36 +237,17 @@ fn rotated_chrome_uses_the_sdf_path_and_lands_where_the_transform_says() {
         }),
     ];
     for (name, draw) in cases {
-        assert_rotated_shape(&device, &queue, &mut ui, name, draw, 0.35, 1.0);
+        assert_rotated_shape(&mut target, name, draw, 0.35, 1.0);
         let scaled = format!("{name}_scaled");
-        assert_rotated_shape(&device, &queue, &mut ui, &scaled, draw, -0.6, 1.5);
+        assert_rotated_shape(&mut target, &scaled, draw, -0.6, 1.5);
     }
 }
 
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn composable_quad_renders_affine_unequal_rounded_border_gradient_and_clip() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::default(),
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .expect("no GPU adapter (run under DISPLAY=:0)");
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("composable quad device"),
-        ..Default::default()
-    }))
-    .expect("request device");
-    let font_system = wgpu_gameui::shared_font_system();
-    let mut ui = UiRenderer::new(
-        &device,
-        &queue,
-        wgpu::TextureFormat::Rgba8UnormSrgb,
-        font_system.clone(),
-    );
-    let mut list = DrawList::with_font_system(font_system);
+    let mut target = SrgbTarget::new();
+    let mut list = target.draw_list();
     list.push_clip(Rect::new(80.0, 55.0, 95.0, 85.0));
     list.translate(120.0, 95.0);
     list.rotate(0.35);
@@ -420,7 +265,7 @@ fn composable_quad_renders_affine_unequal_rounded_border_gradient_and_clip() {
             corner_radii: CornerRadii::new(24.0, 6.0, 18.0, 10.0),
         },
     );
-    let image = render_list(&device, &queue, &mut ui, &list);
+    let image = target.capture(&list, (W, H), BLACK);
     let pixel = |x: u32, y: u32| -> &[u8] {
         let start = ((y * W + x) * 4) as usize;
         &image[start..start + 4]
@@ -443,26 +288,7 @@ fn composable_quad_renders_affine_unequal_rounded_border_gradient_and_clip() {
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn one_side_rounded_quad_has_no_seam_where_its_halves_meet() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::default(),
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .expect("no GPU adapter (run under DISPLAY=:0)");
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("seam device"),
-        ..Default::default()
-    }))
-    .expect("request device");
-    let font_system = wgpu_gameui::shared_font_system();
-    let mut ui = UiRenderer::new(
-        &device,
-        &queue,
-        wgpu::TextureFormat::Rgba8UnormSrgb,
-        font_system.clone(),
-    );
+    let mut target = SrgbTarget::new();
     let fill = [0.4, 0.6, 0.8, 1.0];
     // Odd and even heights, and a half-pixel offset: the halves meet on a
     // pixel centre, a pixel edge, or in between.
@@ -484,11 +310,11 @@ fn one_side_rounded_quad_has_no_seam_where_its_halves_meet() {
             CornerRadii::new(0.0, 6.0, 6.0, 0.0),
         ),
     ];
-    let mut list = DrawList::with_font_system(font_system);
+    let mut list = target.draw_list();
     for (rect, radii) in quads {
         list.paint_quad_background(rect, Background::Solid(fill), radii);
     }
-    let image = render_list(&device, &queue, &mut ui, &list);
+    let image = target.capture(&list, (W, H), BLACK);
     let pixel = |x: u32, y: u32| -> [u8; 4] {
         let start = ((y * W + x) * 4) as usize;
         image[start..start + 4].try_into().unwrap()
@@ -514,30 +340,11 @@ fn one_side_rounded_quad_has_no_seam_where_its_halves_meet() {
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn an_angled_gradient_lands_where_css_puts_it() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::default(),
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .expect("no GPU adapter (run under DISPLAY=:0)");
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("angled gradient device"),
-        ..Default::default()
-    }))
-    .expect("request device");
-    let font_system = wgpu_gameui::shared_font_system();
-    let mut ui = UiRenderer::new(
-        &device,
-        &queue,
-        wgpu::TextureFormat::Rgba8UnormSrgb,
-        font_system.clone(),
-    );
+    let mut target = SrgbTarget::new();
     let rect = Rect::new(40.0, 60.0, 300.0, 120.0);
     for degrees in [0.0, 45.0, 120.0, 200.0, 315.0] {
         let axis = GradientAxis::Angle(degrees);
-        let mut list = DrawList::with_font_system(font_system.clone());
+        let mut list = target.draw_list();
         list.paint_quad(
             rect,
             QuadStyle {
@@ -550,7 +357,7 @@ fn an_angled_gradient_lands_where_css_puts_it() {
                 ..Default::default()
             },
         );
-        let image = render_list(&device, &queue, &mut ui, &list);
+        let image = target.capture(&list, (W, H), BLACK);
         // Points clear of the rounded corners' antialiasing.
         for (fx, fy) in [(0.1, 0.5), (0.5, 0.2), (0.5, 0.5), (0.9, 0.8), (0.3, 0.9)] {
             let local = [rect.width * fx, rect.height * fy];
@@ -573,33 +380,15 @@ fn an_angled_gradient_lands_where_css_puts_it() {
 #[test]
 #[ignore = "requires a GPU adapter (DISPLAY=:0)"]
 fn whole_pixel_quads_are_solid_to_their_edges_and_fractional_edges_split() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::default(),
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .expect("no GPU adapter (run under DISPLAY=:0)");
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("edge coverage device"),
-        ..Default::default()
-    }))
-    .expect("request device");
-    let mut ui = UiRenderer::new(
-        &device,
-        &queue,
-        wgpu::TextureFormat::Rgba8UnormSrgb,
-        wgpu_gameui::shared_font_system(),
-    );
-    let mut list = DrawList::new();
+    let mut target = SrgbTarget::new();
+    let mut list = target.draw_list();
     // A 1px rule and a box on whole pixels: every pixel solid, edges and
     // corners alike, and nothing outside.
     list.quad(10.0, 20.0, 30.0, 1.0, [1.0; 4]);
     list.quad(10.0, 40.0, 30.0, 10.0, [1.0; 4]);
     // A 1px rule 0.4px down a row: 60% in the first, 40% in the next.
     list.quad(60.0, 20.4, 30.0, 1.0, [1.0; 4]);
-    let image = render_list(&device, &queue, &mut ui, &list);
+    let image = target.capture(&list, (W, H), BLACK);
     let at = |x: u32, y: u32| image[((y * W + x) * 4) as usize];
     for x in 10..40 {
         assert_eq!(at(x, 20), 255, "rule ({x}, 20)");

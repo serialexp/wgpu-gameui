@@ -9,148 +9,37 @@
 //! caret is driven to the bottom of a value taller than the box — a non-zero
 //! `scroll_offset` (autoscroll engaged).
 
-use wgpu_gameui::layout::Rect;
-use wgpu_gameui::{DrawContext, DrawList, FocusState, InputState, TextInput, Theme, UiRenderer};
+#[path = "support/srgb_target.rs"]
+mod srgb_target;
 
-// W * 4 must be a multiple of COPY_BYTES_PER_ROW_ALIGNMENT (256), so W is a
-// multiple of 64.
+use srgb_target::{BLACK, SrgbTarget};
+use wgpu_gameui::layout::Rect;
+use wgpu_gameui::{DrawContext, FocusState, InputState, TextInput, Theme};
+
 const W: u32 = 384;
 const H: u32 = 160;
 
-fn gpu_setup() -> Option<(wgpu::Device, wgpu::Queue, wgpu::TextureFormat)> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::default(),
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .ok()?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("multiline test device"),
-        ..Default::default()
-    }))
-    .ok()?;
-    Some((device, queue, wgpu::TextureFormat::Rgba8UnormSrgb))
-}
-
 /// Render the given field once into an RGBA image.
-#[allow(clippy::too_many_arguments)]
 fn render_field(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    ui: &mut UiRenderer,
-    format: wgpu::TextureFormat,
-    font_system: &wgpu_gameui::FontSystemHandle,
+    target: &mut SrgbTarget,
     field: &mut TextInput,
     focus: &mut FocusState,
     field_id: u64,
     input: &InputState,
 ) -> image::RgbaImage {
-    let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("multiline target"),
-        size: wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-
-    let bytes_per_row = W * 4;
-    let readback = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("readback"),
-        size: (bytes_per_row * H) as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-
     let theme = Theme::default();
     focus.begin_frame(input);
-    let mut list = DrawList::with_font_system(font_system.clone());
-    {
-        let mut ctx = DrawContext::new(&mut list, focus, &theme, input, W as f32, H as f32);
-        field.draw(field_id, &mut ctx);
-    }
-
-    let mut encoder =
-        device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("enc") });
-    {
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("clear"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: 0.05,
-                        g: 0.06,
-                        b: 0.08,
-                        a: 1.0,
-                    }),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-    }
-    // One submission = one frame (see `UiRenderer::begin_frame`).
-    ui.begin_frame();
-    ui.render(device, queue, &mut encoder, &view, (W, H), 1.0, &list);
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture: &target,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &readback,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(H),
-            },
-        },
-        wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit(Some(encoder.finish()));
-
-    let slice = readback.slice(..);
-    slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .expect("failed to wait for the GPU");
-    let data = slice
-        .get_mapped_range()
-        .expect("failed to read the mapped readback buffer");
-    image::RgbaImage::from_raw(W, H, data.to_vec()).expect("image from raw")
+    let mut list = target.draw_list();
+    let mut ctx = DrawContext::new(&mut list, focus, &theme, input, W as f32, H as f32);
+    field.draw(field_id, &mut ctx);
+    let pixels = target.capture(&list, (W, H), BLACK);
+    image::RgbaImage::from_raw(W, H, pixels).expect("image from raw")
 }
 
 #[test]
 #[ignore = "needs a GPU adapter; writes a PNG for manual inspection"]
 fn render_focused_multiline_text_input() {
-    let Some((device, queue, format)) = gpu_setup() else {
-        eprintln!("no GPU adapter — skipping multiline_text_input test");
-        return;
-    };
-
-    let font_system = wgpu_gameui::shared_font_system();
-    let mut ui = UiRenderer::new(&device, &queue, format, font_system.clone());
+    let mut target = SrgbTarget::new();
 
     const FIELD_ID: u64 = 0;
     let field_rect = Rect {
@@ -176,17 +65,7 @@ fn render_focused_multiline_text_input() {
     focus.focus(FIELD_ID);
 
     let input = InputState::default();
-    let img = render_field(
-        &device,
-        &queue,
-        &mut ui,
-        format,
-        &font_system,
-        &mut field,
-        &mut focus,
-        FIELD_ID,
-        &input,
-    );
+    let img = render_field(&mut target, &mut field, &mut focus, FIELD_ID, &input);
 
     std::fs::create_dir_all("test_output").unwrap();
     img.save("test_output/multiline_text_input.png")
@@ -234,17 +113,7 @@ fn render_focused_multiline_text_input() {
     field.cursor_pos = field.value.len();
     // A handful of Enter presses (each one frame) to push the caret below the box.
     for _ in 0..6 {
-        let _ = render_field(
-            &device,
-            &queue,
-            &mut ui,
-            format,
-            &font_system,
-            &mut field,
-            &mut focus,
-            FIELD_ID,
-            &typed,
-        );
+        let _ = render_field(&mut target, &mut field, &mut focus, FIELD_ID, &typed);
     }
     assert!(
         field.scroll_offset > 0.0,

@@ -7,7 +7,11 @@
 //! Writes `test_output/msdf_render.png`. Eyeball it to confirm fill crispness and
 //! glyph placement across sizes before declaring fill parity.
 
-use wgpu_gameui::{DrawList, TextBlock, UiRenderer};
+#[path = "support/srgb_target.rs"]
+mod srgb_target;
+
+use srgb_target::SrgbTarget;
+use wgpu_gameui::TextBlock;
 
 /// Target clear colour (sRGB-encoded, `#0d0f14`); the pixel checks below
 /// compare against the same bytes.
@@ -19,51 +23,8 @@ const H: u32 = 256;
 #[test]
 #[ignore = "needs a GPU adapter; writes a PNG for manual inspection"]
 fn render_text_to_png() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::default(),
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .expect("no GPU adapter available");
-
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("msdf test device"),
-        ..Default::default()
-    }))
-    .expect("request device");
-
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let font_system = wgpu_gameui::shared_font_system();
-    let mut ui = UiRenderer::new(&device, &queue, format, font_system.clone());
-
-    let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("msdf target"),
-        size: wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-
-    // Readback buffer (bytes_per_row must be 256-aligned; W*4 = 2048 already is).
-    let bytes_per_row = W * 4;
-    let readback = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("readback"),
-        size: (bytes_per_row * H) as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-
-    let mut list = DrawList::with_font_system(font_system.clone());
+    let mut target = SrgbTarget::new();
+    let mut list = target.draw_list();
     list.text(
         TextBlock::new("Ag", 16.0, 4.0)
             .with_size(64.0)
@@ -113,67 +74,10 @@ fn render_text_to_png() {
             .with_outline(20, 20, 20, 255, 1.5),
     );
 
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("encoder"),
-    });
-    {
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("clear"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(ui.clear_color(CLEAR).color()),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-    }
-
-    // One submission = one frame (see `UiRenderer::begin_frame`).
-    ui.begin_frame();
-    ui.render(&device, &queue, &mut encoder, &view, (W, H), 1.0, &list);
-
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture: &target,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &readback,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(H),
-            },
-        },
-        wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-    );
-
-    queue.submit(Some(encoder.finish()));
-
-    let slice = readback.slice(..);
-    slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .expect("failed to wait for the GPU");
-    let data = slice
-        .get_mapped_range()
-        .expect("failed to read the mapped readback buffer");
+    let pixels = target.capture(&list, (W, H), CLEAR);
 
     std::fs::create_dir_all("test_output").unwrap();
-    let img = image::RgbaImage::from_raw(W, H, data.to_vec()).expect("image from raw");
+    let img = image::RgbaImage::from_raw(W, H, pixels).expect("image from raw");
     img.save("test_output/msdf_render.png").expect("save png");
     eprintln!("wrote test_output/msdf_render.png");
 

@@ -13,135 +13,28 @@
 //! DISPLAY=:0 cargo test --test stripes -- --ignored
 //! ```
 
+#[path = "support/srgb_target.rs"]
+mod srgb_target;
+
+use srgb_target::{BLACK, SrgbTarget};
 use wgpu_gameui::layout::Rect;
-use wgpu_gameui::{DrawList, Stripes, UiRenderer};
+use wgpu_gameui::{DrawList, Stripes};
 
 const W: u32 = 320;
 const H: u32 = 240;
 const WHITE: [f32; 4] = [1.0; 4];
 
-struct Gpu {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    ui: UiRenderer,
-}
+struct Gpu(SrgbTarget);
 
 impl Gpu {
     fn new() -> Self {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::default(),
-            compatible_surface: None,
-            force_fallback_adapter: false,
-            apply_limit_buckets: false,
-        }))
-        .expect("no GPU adapter (run under DISPLAY=:0)");
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("stripes device"),
-            ..Default::default()
-        }))
-        .expect("request device");
-        let ui = UiRenderer::new(
-            &device,
-            &queue,
-            wgpu::TextureFormat::Rgba8UnormSrgb,
-            wgpu_gameui::shared_font_system(),
-        );
-        Self { device, queue, ui }
+        Self(SrgbTarget::new())
     }
 
     /// Render `list` over black; the red channel of each pixel, row-major.
     fn render(&mut self, list: &DrawList) -> Vec<u8> {
-        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let target = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("stripes target"),
-            size: wgpu::Extent3d {
-                width: W,
-                height: H,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-        let bytes_per_row = (W * 4 + 255) & !255;
-        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("stripes readback"),
-            size: (bytes_per_row * H) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-        {
-            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("clear"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-        }
-        self.ui.begin_frame();
-        self.ui.render(
-            &self.device,
-            &self.queue,
-            &mut encoder,
-            &view,
-            (W, H),
-            1.0,
-            list,
-        );
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &target,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &readback,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(bytes_per_row),
-                    rows_per_image: Some(H),
-                },
-            },
-            wgpu::Extent3d {
-                width: W,
-                height: H,
-                depth_or_array_layers: 1,
-            },
-        );
-        self.queue.submit(Some(encoder.finish()));
-        let slice = readback.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
-        self.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .expect("failed to wait for the GPU");
-        let data = slice
-            .get_mapped_range()
-            .expect("failed to read the mapped readback buffer");
-        let mut red = Vec::with_capacity((W * H) as usize);
-        for row in 0..H as usize {
-            let start = row * bytes_per_row as usize;
-            red.extend((0..W as usize).map(|x| data[start + x * 4]));
-        }
-        red
+        let rgba = self.0.capture(list, (W, H), BLACK);
+        rgba.iter().copied().step_by(4).collect()
     }
 }
 
