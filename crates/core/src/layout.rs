@@ -726,31 +726,52 @@ impl MainAlign {
     }
 }
 
-/// Vertical stack - children arranged top to bottom.
-pub struct VStack {
+/// The direction a stack lays its children out in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Axis {
+    Horizontal,
+    Vertical,
+}
+
+impl Axis {
+    /// `[horizontal, vertical]` as `[along the axis, across it]`, and back.
+    pub(crate) fn order(self, [x, y]: [f32; 2]) -> [f32; 2] {
+        match self {
+            Axis::Horizontal => [x, y],
+            Axis::Vertical => [y, x],
+        }
+    }
+
+    /// The rect at `position` with `size`, both `[along the axis, across it]`.
+    pub(crate) fn rect(self, position: [f32; 2], size: [f32; 2]) -> Rect {
+        let [x, y] = self.order(position);
+        let [width, height] = self.order(size);
+        Rect::new(x, y, width, height)
+    }
+}
+
+/// Children arranged one after another: a [`VStack`] or an [`HStack`].
+///
+/// The *main* axis is the one the children follow each other on, the *cross*
+/// axis the other one. For a [`VStack`] a child's main size is its height and
+/// its cross size its width; for an [`HStack`] it is the other way round.
+pub struct Stack<const VERTICAL: bool> {
     /// Gap in pixels between adjacent children.
     pub spacing: f32,
     /// Inset in pixels applied on all four sides.
     pub padding: f32,
-    /// Children in top-to-bottom order.
+    /// Children in order, from the top or from the left.
     pub children: Vec<StackChild>,
-    /// Main-axis (vertical) distribution of leftover space. Defaults to
+    /// Main-axis distribution of leftover space. Defaults to
     /// [`MainAlign::Start`]; ignored when a [`SizeSpec::Fill`] child is present.
     pub main_align: MainAlign,
 }
 
+/// Vertical stack - children arranged top to bottom.
+pub type VStack = Stack<true>;
+
 /// Horizontal stack - children arranged left to right.
-pub struct HStack {
-    /// Gap in pixels between adjacent children.
-    pub spacing: f32,
-    /// Inset in pixels applied on all four sides.
-    pub padding: f32,
-    /// Children in left-to-right order.
-    pub children: Vec<StackChild>,
-    /// Main-axis (horizontal) distribution of leftover space. Defaults to
-    /// [`MainAlign::Start`]; ignored when a [`SizeSpec::Fill`] child is present.
-    pub main_align: MainAlign,
-}
+pub type HStack = Stack<false>;
 
 /// A declarative child specification shared by [`HStack`] and [`VStack`].
 ///
@@ -842,13 +863,19 @@ impl StackChild {
     }
 }
 
-impl VStack {
-    /// A vertical stack with `spacing` pixels between children and no padding.
+impl<const VERTICAL: bool> Stack<VERTICAL> {
+    const AXIS: Axis = if VERTICAL {
+        Axis::Vertical
+    } else {
+        Axis::Horizontal
+    };
+
+    /// A stack with `spacing` pixels between children and no padding.
     pub fn new(spacing: f32) -> Self {
         Self::from_children(spacing, Vec::new())
     }
 
-    /// Construct a vertical stack from declarative child specifications.
+    /// Construct a stack from declarative child specifications.
     pub fn from_children(spacing: f32, children: impl IntoIterator<Item = StackChild>) -> Self {
         Self {
             spacing,
@@ -875,7 +902,7 @@ impl VStack {
         self
     }
 
-    /// Set the main-axis (vertical) distribution of leftover space — the
+    /// Set the main-axis distribution of leftover space — the
     /// `justify-content` equivalent. Defaults to [`MainAlign::Start`]. No effect
     /// when a [`SizeSpec::Fill`] child is present (the fill consumes the slack).
     ///
@@ -888,57 +915,53 @@ impl VStack {
         self
     }
 
-    /// Add a child with fixed height.
-    pub fn child(mut self, height: f32, width: f32) -> Self {
-        self.children
-            .push(StackChild::new(SizeSpec::Fixed(height), height, width));
-        self
+    /// Add a child with a fixed main size.
+    pub fn child(self, main_size: f32, cross_size: f32) -> Self {
+        self.child_spec(StackChild::fixed(main_size, cross_size))
     }
 
     /// Add a child that fills remaining space.
-    pub fn child_fill(mut self, width: f32) -> Self {
-        self.children
-            .push(StackChild::new(SizeSpec::Fill, 0.0, width));
+    pub fn child_fill(self, cross_size: f32) -> Self {
+        self.child_spec(StackChild::fill(cross_size))
+    }
+
+    /// Add a child whose main size is a fraction of the stack's.
+    pub fn child_percent(self, percent: f32, cross_size: f32) -> Self {
+        self.child_spec(StackChild::percent(percent, cross_size))
+    }
+
+    /// Change the most recently added child, if there is one.
+    fn with_last(mut self, change: impl FnOnce(StackChild) -> StackChild) -> Self {
+        if let Some(last) = self.children.last_mut() {
+            *last = change(*last);
+        }
         self
     }
 
-    /// Add a child with percentage height.
-    pub fn child_percent(mut self, percent: f32, width: f32) -> Self {
-        self.children
-            .push(StackChild::new(SizeSpec::Percent(percent), 0.0, width));
-        self
-    }
-
-    /// Apply a min/max pixel clamp to the most recently added child's height.
+    /// Apply a min/max pixel clamp to the most recently added child's main size.
     /// Composes with any `child*` builder, e.g.
     /// `VStack::new(4.0).child_fill(100.0).constrain(Constraint::between(50.0, 200.0))`.
     ///
     /// Note: for `Fill` children the clamp is applied after remaining space is
     /// split evenly; this is a single pass, so a clamped `Fill` does not
     /// redistribute its slack to siblings.
-    pub fn constrain(mut self, constraint: Constraint) -> Self {
-        if let Some(last) = self.children.last_mut() {
-            last.constraint = constraint;
-        }
-        self
+    pub fn constrain(self, constraint: Constraint) -> Self {
+        self.with_last(|child| child.constrain(constraint))
     }
 
     /// Set the cross-axis alignment for the most recently added child.
     ///
-    /// By default every child stretches to fill the full width ([`CrossAlign::Stretch`]).
-    /// Call this after a `child*` builder to pin the child at its `cross_size`
-    /// instead:
+    /// By default every child stretches across the whole stack
+    /// ([`CrossAlign::Stretch`]). Call this after a `child*` builder to pin the
+    /// child at its `cross_size` instead:
     ///
     /// ```ignore
     /// VStack::new(8.0)
     ///     .child(30.0, 80.0).align(CrossAlign::Center)
     ///     .child_fill(60.0)
     /// ```
-    pub fn align(mut self, align: CrossAlign) -> Self {
-        if let Some(last) = self.children.last_mut() {
-            last.align = align;
-        }
-        self
+    pub fn align(self, align: CrossAlign) -> Self {
+        self.with_last(|child| child.align(align))
     }
 
     /// Set the fill-distribution weight for the most recently added child.
@@ -947,65 +970,62 @@ impl VStack {
     /// proportion to each fill child's weight (default `1.0`). A 2:1 split is
     /// `…child_fill(w).weight(2.0)…child_fill(w).weight(1.0)`. Negative weights
     /// are clamped to `0.0`. No-op when there is no child yet.
-    pub fn weight(mut self, weight: f32) -> Self {
-        if let Some(last) = self.children.last_mut() {
-            last.weight = weight.max(0.0);
-        }
-        self
+    pub fn weight(self, weight: f32) -> Self {
+        self.with_last(|child| child.weight(weight))
     }
 
     /// Tag the most recently added child with a stable [`NodeId`] for
     /// order-independent lookup via [`LayoutResult::get_by_id`]. No-op when there
     /// is no child yet.
-    pub fn id(mut self, id: impl Into<NodeId>) -> Self {
-        if let Some(last) = self.children.last_mut() {
-            last.id = Some(id.into());
-        }
-        self
+    pub fn id(self, id: impl Into<NodeId>) -> Self {
+        self.with_last(|child| child.id(id))
     }
 }
 
-impl LayoutNode for VStack {
+impl<const VERTICAL: bool> LayoutNode for Stack<VERTICAL> {
     fn content_size(&self) -> (f32, f32) {
-        let mut height = self.padding * 2.0;
-        let mut width: f32 = 0.0;
+        let mut main = self.padding * 2.0;
+        let mut cross: f32 = 0.0;
 
         for (i, child) in self.children.iter().enumerate() {
             if i > 0 {
-                height += self.spacing;
+                main += self.spacing;
             }
-            height += child.content_size;
-            width = width.max(child.cross_size);
+            main += child.content_size;
+            cross = cross.max(child.cross_size);
         }
 
-        (width + self.padding * 2.0, height)
+        let [width, height] = Self::AXIS.order([main, cross + self.padding * 2.0]);
+        (width, height)
     }
 
     fn layout_into(&self, bounds: Rect, out: &mut LayoutResult) {
         out.entries.clear();
         out.push(None, bounds);
-        let inner_width = bounds.width - self.padding * 2.0;
-        let inner_height = bounds.height - self.padding * 2.0;
+        let [main_start, cross_start] = Self::AXIS.order([bounds.x, bounds.y]);
+        let [inner_main, inner_cross] = Self::AXIS
+            .order([bounds.width, bounds.height])
+            .map(|size| size - self.padding * 2.0);
 
-        // Calculate total fixed height and sum fill weights
-        let mut fixed_height = 0.0;
+        // Calculate total fixed size and sum fill weights
+        let mut fixed = 0.0;
         let mut fill_weight = 0.0;
         for (i, child) in self.children.iter().enumerate() {
             if i > 0 {
-                fixed_height += self.spacing;
+                fixed += self.spacing;
             }
             match child.size {
-                SizeSpec::Fixed(h) => fixed_height += h,
-                SizeSpec::Percent(p) => fixed_height += inner_height * p,
+                SizeSpec::Fixed(size) => fixed += size,
+                SizeSpec::Percent(p) => fixed += inner_main * p,
                 SizeSpec::Fill => fill_weight += child.weight,
-                SizeSpec::Fit => fixed_height += child.content_size,
+                SizeSpec::Fit => fixed += child.content_size,
             }
         }
 
         // Distribute remaining space to fill children in proportion to weight
         // (equal weights reduce to remaining / fill_count, byte-identical).
-        let remaining = (inner_height - fixed_height).max(0.0);
-        let height_per_weight = if fill_weight > 0.0 {
+        let remaining = (inner_main - fixed).max(0.0);
+        let per_weight = if fill_weight > 0.0 {
             remaining / fill_weight
         } else {
             0.0
@@ -1013,7 +1033,7 @@ impl LayoutNode for VStack {
 
         // Main-axis justification distributes the leftover space when no Fill
         // child claimed it. `remaining` already equals that slack here (fill
-        // children resolve to 0 height), so reuse it directly. Default
+        // children resolve to 0), so reuse it directly. Default
         // `MainAlign::Start` → (0, 0), byte-identical to the un-justified layout.
         let (justify_offset, justify_gap) = if fill_weight == 0.0 {
             self.main_align.distribution(remaining, self.children.len())
@@ -1022,256 +1042,31 @@ impl LayoutNode for VStack {
         };
 
         // Position children
-        let mut y = bounds.y + self.padding + justify_offset;
+        let mut position = main_start + self.padding + justify_offset;
         for (i, child) in self.children.iter().enumerate() {
             if i > 0 {
-                y += self.spacing + justify_gap;
+                position += self.spacing + justify_gap;
             }
 
-            let base_height = match child.size {
-                SizeSpec::Fixed(h) => h,
-                SizeSpec::Percent(p) => inner_height * p,
-                SizeSpec::Fill => height_per_weight * child.weight,
+            let main = child.constraint.apply(match child.size {
+                SizeSpec::Fixed(size) => size,
+                SizeSpec::Percent(p) => inner_main * p,
+                SizeSpec::Fill => per_weight * child.weight,
                 SizeSpec::Fit => child.content_size,
-            };
-            let height = child.constraint.apply(base_height);
+            });
 
-            // Resolve cross-axis alignment (VStack cross axis = width).
-            let (cx, cwidth) = match child.align {
-                CrossAlign::Stretch => (bounds.x + self.padding, inner_width),
-                CrossAlign::Start => (bounds.x + self.padding, child.cross_size.min(inner_width)),
-                CrossAlign::Center => {
-                    let w = child.cross_size.min(inner_width);
-                    (bounds.x + self.padding + (inner_width - w) * 0.5, w)
-                }
-                CrossAlign::End => {
-                    let w = child.cross_size.min(inner_width);
-                    (bounds.x + self.padding + inner_width - w, w)
-                }
-                CrossAlign::Baseline => {
-                    (bounds.x + self.padding, child.cross_size.min(inner_width))
-                }
+            let start = cross_start + self.padding;
+            let own = child.cross_size.min(inner_cross);
+            let (cross_position, cross) = match child.align {
+                CrossAlign::Stretch => (start, inner_cross),
+                CrossAlign::Start | CrossAlign::Baseline => (start, own),
+                CrossAlign::Center => (start + (inner_cross - own) * 0.5, own),
+                CrossAlign::End => (start + inner_cross - own, own),
             };
 
-            out.push(child.id, Rect::new(cx, y, cwidth, height));
-            y += height;
-        }
-    }
-}
-
-impl HStack {
-    /// A horizontal stack with `spacing` pixels between children and no padding.
-    pub fn new(spacing: f32) -> Self {
-        Self::from_children(spacing, Vec::new())
-    }
-
-    /// Construct a horizontal stack from declarative child specifications.
-    pub fn from_children(spacing: f32, children: impl IntoIterator<Item = StackChild>) -> Self {
-        Self {
-            spacing,
-            padding: 0.0,
-            children: children.into_iter().collect(),
-            main_align: MainAlign::Start,
-        }
-    }
-
-    /// Append a declarative child specification.
-    pub fn push_child(&mut self, child: StackChild) {
-        self.children.push(child);
-    }
-
-    /// Append a declarative child specification using builder syntax.
-    pub fn child_spec(mut self, child: StackChild) -> Self {
-        self.push_child(child);
-        self
-    }
-
-    /// Set the inset applied on all four sides.
-    pub fn with_padding(mut self, padding: f32) -> Self {
-        self.padding = padding;
-        self
-    }
-
-    /// Set the main-axis (horizontal) distribution of leftover space — the
-    /// `justify-content` equivalent. Defaults to [`MainAlign::Start`]. No effect
-    /// when a [`SizeSpec::Fill`] child is present (the fill consumes the slack).
-    ///
-    /// ```ignore
-    /// HStack::new(8.0).justify(MainAlign::SpaceBetween)
-    ///     .child(80.0, 30.0).child(80.0, 30.0)
-    /// ```
-    pub fn justify(mut self, main_align: MainAlign) -> Self {
-        self.main_align = main_align;
-        self
-    }
-
-    /// Add a child with fixed width.
-    pub fn child(mut self, width: f32, height: f32) -> Self {
-        self.children
-            .push(StackChild::new(SizeSpec::Fixed(width), width, height));
-        self
-    }
-
-    /// Add a child that fills remaining space.
-    pub fn child_fill(mut self, height: f32) -> Self {
-        self.children
-            .push(StackChild::new(SizeSpec::Fill, 0.0, height));
-        self
-    }
-
-    /// Add a child with percentage width.
-    pub fn child_percent(mut self, percent: f32, height: f32) -> Self {
-        self.children
-            .push(StackChild::new(SizeSpec::Percent(percent), 0.0, height));
-        self
-    }
-
-    /// Apply a min/max pixel clamp to the most recently added child's width.
-    /// Composes with any `child*` builder, e.g.
-    /// `HStack::new(4.0).child_fill(100.0).constrain(Constraint::between(50.0, 200.0))`.
-    ///
-    /// Note: for `Fill` children the clamp is applied after remaining space is
-    /// split evenly; this is a single pass, so a clamped `Fill` does not
-    /// redistribute its slack to siblings.
-    pub fn constrain(mut self, constraint: Constraint) -> Self {
-        if let Some(last) = self.children.last_mut() {
-            last.constraint = constraint;
-        }
-        self
-    }
-
-    /// Set the cross-axis alignment for the most recently added child.
-    ///
-    /// By default every child stretches to fill the full height ([`CrossAlign::Stretch`]).
-    /// Call this after a `child*` builder to pin the child at its `cross_size`
-    /// instead:
-    ///
-    /// ```ignore
-    /// HStack::new(8.0)
-    ///     .child(80.0, 30.0).align(CrossAlign::Center)
-    ///     .child_fill(60.0)
-    /// ```
-    pub fn align(mut self, align: CrossAlign) -> Self {
-        if let Some(last) = self.children.last_mut() {
-            last.align = align;
-        }
-        self
-    }
-
-    /// Set the fill-distribution weight for the most recently added child.
-    ///
-    /// Only affects [`SizeSpec::Fill`] children: remaining space is split in
-    /// proportion to each fill child's weight (default `1.0`). A 2:1 split is
-    /// `…child_fill(h).weight(2.0)…child_fill(h).weight(1.0)`. Negative weights
-    /// are clamped to `0.0`. No-op when there is no child yet.
-    pub fn weight(mut self, weight: f32) -> Self {
-        if let Some(last) = self.children.last_mut() {
-            last.weight = weight.max(0.0);
-        }
-        self
-    }
-
-    /// Tag the most recently added child with a stable [`NodeId`] for
-    /// order-independent lookup via [`LayoutResult::get_by_id`]. No-op when there
-    /// is no child yet.
-    pub fn id(mut self, id: impl Into<NodeId>) -> Self {
-        if let Some(last) = self.children.last_mut() {
-            last.id = Some(id.into());
-        }
-        self
-    }
-}
-
-impl LayoutNode for HStack {
-    fn content_size(&self) -> (f32, f32) {
-        let mut width = self.padding * 2.0;
-        let mut height: f32 = 0.0;
-
-        for (i, child) in self.children.iter().enumerate() {
-            if i > 0 {
-                width += self.spacing;
-            }
-            width += child.content_size;
-            height = height.max(child.cross_size);
-        }
-
-        (width, height + self.padding * 2.0)
-    }
-
-    fn layout_into(&self, bounds: Rect, out: &mut LayoutResult) {
-        out.entries.clear();
-        out.push(None, bounds);
-        let inner_width = bounds.width - self.padding * 2.0;
-        let inner_height = bounds.height - self.padding * 2.0;
-
-        // Calculate total fixed width and sum fill weights
-        let mut fixed_width = 0.0;
-        let mut fill_weight = 0.0;
-        for (i, child) in self.children.iter().enumerate() {
-            if i > 0 {
-                fixed_width += self.spacing;
-            }
-            match child.size {
-                SizeSpec::Fixed(w) => fixed_width += w,
-                SizeSpec::Percent(p) => fixed_width += inner_width * p,
-                SizeSpec::Fill => fill_weight += child.weight,
-                SizeSpec::Fit => fixed_width += child.content_size,
-            }
-        }
-
-        // Distribute remaining space to fill children in proportion to weight
-        // (equal weights reduce to remaining / fill_count, byte-identical).
-        let remaining = (inner_width - fixed_width).max(0.0);
-        let width_per_weight = if fill_weight > 0.0 {
-            remaining / fill_weight
-        } else {
-            0.0
-        };
-
-        // Main-axis justification distributes the leftover space when no Fill
-        // child claimed it. `remaining` already equals that slack here (fill
-        // children resolve to 0 width), so reuse it directly. Default
-        // `MainAlign::Start` → (0, 0), byte-identical to the un-justified layout.
-        let (justify_offset, justify_gap) = if fill_weight == 0.0 {
-            self.main_align.distribution(remaining, self.children.len())
-        } else {
-            (0.0, 0.0)
-        };
-
-        // Position children
-        let mut x = bounds.x + self.padding + justify_offset;
-        for (i, child) in self.children.iter().enumerate() {
-            if i > 0 {
-                x += self.spacing + justify_gap;
-            }
-
-            let base_width = match child.size {
-                SizeSpec::Fixed(w) => w,
-                SizeSpec::Percent(p) => inner_width * p,
-                SizeSpec::Fill => width_per_weight * child.weight,
-                SizeSpec::Fit => child.content_size,
-            };
-            let width = child.constraint.apply(base_width);
-
-            // Resolve cross-axis alignment (HStack cross axis = height).
-            let (cy, cheight) = match child.align {
-                CrossAlign::Stretch => (bounds.y + self.padding, inner_height),
-                CrossAlign::Start => (bounds.y + self.padding, child.cross_size.min(inner_height)),
-                CrossAlign::Center => {
-                    let h = child.cross_size.min(inner_height);
-                    (bounds.y + self.padding + (inner_height - h) * 0.5, h)
-                }
-                CrossAlign::End => {
-                    let h = child.cross_size.min(inner_height);
-                    (bounds.y + self.padding + inner_height - h, h)
-                }
-                CrossAlign::Baseline => {
-                    (bounds.y + self.padding, child.cross_size.min(inner_height))
-                }
-            };
-
-            out.push(child.id, Rect::new(x, cy, width, cheight));
-            x += width;
+            let rect = Self::AXIS.rect([position, cross_position], [main, cross]);
+            out.push(child.id, rect);
+            position += main;
         }
     }
 }
