@@ -4,7 +4,9 @@
 //! resolve styles, but never emits paint, registers interaction, or invokes an
 //! application draw callback. Containers consume the resulting plain records.
 
-use crate::layout::{Constraint, CrossAlign, LayoutResult, MainAlign, NodeId, Rect, SizeSpec};
+use crate::layout::{
+    Axis, Constraint, CrossAlign, LayoutResult, MainAlign, NodeId, Rect, SizeSpec,
+};
 use crate::{FontSpec, StyleResolver, TextBlock, TextMeasurer, WrapMode};
 
 /// Logical-pixel bounds supplied to one public measurement operation.
@@ -522,12 +524,6 @@ pub enum ArrangeError {
     },
 }
 
-#[derive(Clone, Copy)]
-enum Axis {
-    Horizontal,
-    Vertical,
-}
-
 fn arrange(
     children: &[MeasuredChild],
     axis: Axis,
@@ -539,29 +535,24 @@ fn arrange(
 ) -> Result<(), ArrangeError> {
     let spacing = spacing.max(0.0);
     let padding = padding.max(0.0);
-    let inner_main = match axis {
-        Axis::Horizontal => bounds.width,
-        Axis::Vertical => bounds.height,
-    } - padding * 2.0;
-    let inner_cross = match axis {
-        Axis::Horizontal => bounds.height,
-        Axis::Vertical => bounds.width,
-    } - padding * 2.0;
-    let inner_main = inner_main.max(0.0);
-    let inner_cross = inner_cross.max(0.0);
+    // `[x, y]` pairs, such as a child's preferred size, indexed along the
+    // stack and across it.
+    let [main_axis, cross_axis] = match axis {
+        Axis::Horizontal => [0, 1],
+        Axis::Vertical => [1, 0],
+    };
+    let [inner_main, inner_cross] = axis
+        .order([bounds.width, bounds.height])
+        .map(|size| (size - padding * 2.0).max(0.0));
     let gaps = spacing * children.len().saturating_sub(1) as f32;
     let mut fixed = gaps;
     let mut fill_weight = 0.0;
     for child in children {
-        let preferred_main = match axis {
-            Axis::Horizontal => child.measurement.preferred[0],
-            Axis::Vertical => child.measurement.preferred[1],
-        };
         match child.size {
             SizeSpec::Fixed(v) => fixed += v,
             SizeSpec::Percent(p) => fixed += inner_main * p,
             SizeSpec::Fill => fill_weight += child.weight,
-            SizeSpec::Fit => fixed += preferred_main,
+            SizeSpec::Fit => fixed += child.measurement.preferred[main_axis],
         }
     }
     let free = (inner_main - fixed).max(0.0);
@@ -575,57 +566,32 @@ fn arrange(
     } else {
         (0.0, 0.0)
     };
-    let baseline_target = children
-        .iter()
-        .filter(|c| c.align == CrossAlign::Baseline)
-        .filter_map(|c| c.measurement.baseline)
-        .fold(0.0, f32::max);
+    let main_size = |child: &MeasuredChild| {
+        let size = match child.size {
+            SizeSpec::Fixed(v) => v,
+            SizeSpec::Percent(p) => inner_main * p,
+            SizeSpec::Fill => per_weight * child.weight,
+            SizeSpec::Fit => child.measurement.preferred[main_axis],
+        };
+        child
+            .constraint
+            .apply(measured_axis(child.measurement, main_axis, size))
+    };
+    let cross_size = |child: &MeasuredChild| {
+        let size = match child.align {
+            CrossAlign::Stretch => inner_cross,
+            CrossAlign::Start | CrossAlign::Center | CrossAlign::End | CrossAlign::Baseline => {
+                child.measurement.preferred[cross_axis]
+            }
+        };
+        measured_axis(child.measurement, cross_axis, size).min(inner_cross)
+    };
 
     // Validate every prepared width before touching caller output. An error must
     // leave the previous completed layout intact rather than exposing a partial
     // prefix of the new arrangement.
     for child in children {
-        let preferred_main = match axis {
-            Axis::Horizontal => child.measurement.preferred[0],
-            Axis::Vertical => child.measurement.preferred[1],
-        };
-        let main_axis = match axis {
-            Axis::Horizontal => 0,
-            Axis::Vertical => 1,
-        };
-        let main = child.constraint.apply(measured_axis(
-            child.measurement,
-            main_axis,
-            match child.size {
-                SizeSpec::Fixed(v) => v,
-                SizeSpec::Percent(p) => inner_main * p,
-                SizeSpec::Fill => per_weight * child.weight,
-                SizeSpec::Fit => preferred_main,
-            },
-        ));
-        let preferred_cross = match axis {
-            Axis::Horizontal => child.measurement.preferred[1],
-            Axis::Vertical => child.measurement.preferred[0],
-        };
-        let cross_axis = match axis {
-            Axis::Horizontal => 1,
-            Axis::Vertical => 0,
-        };
-        let cross = measured_axis(
-            child.measurement,
-            cross_axis,
-            match child.align {
-                CrossAlign::Stretch => inner_cross,
-                CrossAlign::Start | CrossAlign::Center | CrossAlign::End | CrossAlign::Baseline => {
-                    preferred_cross.min(inner_cross)
-                }
-            },
-        )
-        .min(inner_cross);
-        let arranged_width = match axis {
-            Axis::Horizontal => main,
-            Axis::Vertical => cross,
-        };
+        let [arranged_width, _] = axis.order([main_size(child), cross_size(child)]);
         if let Some(measured_width) = child.measurement.measured_width
             && (measured_width - arranged_width).abs() > 0.01
         {
@@ -637,107 +603,34 @@ fn arrange(
         }
     }
 
+    let baseline_target = children
+        .iter()
+        .filter(|c| c.align == CrossAlign::Baseline)
+        .filter_map(|c| c.measurement.baseline)
+        .fold(0.0, f32::max);
+    let [main_start, cross_start] = axis.order([bounds.x, bounds.y]);
     out.begin_arrangement(bounds);
     let mut cursor = padding + leading;
     for (index, child) in children.iter().enumerate() {
         if index > 0 {
             cursor += spacing + extra_gap;
         }
-        let preferred = child.measurement.preferred;
-        let preferred_main = match axis {
-            Axis::Horizontal => preferred[0],
-            Axis::Vertical => preferred[1],
-        };
-        let main_axis = match axis {
-            Axis::Horizontal => 0,
-            Axis::Vertical => 1,
-        };
-        let main = child.constraint.apply(measured_axis(
-            child.measurement,
-            main_axis,
-            match child.size {
-                SizeSpec::Fixed(v) => v,
-                SizeSpec::Percent(p) => inner_main * p,
-                SizeSpec::Fill => per_weight * child.weight,
-                SizeSpec::Fit => preferred_main,
-            },
-        ));
-        let preferred_cross = match axis {
-            Axis::Horizontal => preferred[1],
-            Axis::Vertical => preferred[0],
-        };
-        let (cross_offset, cross) = match child.align {
-            CrossAlign::Stretch => {
-                let axis = match axis {
-                    Axis::Horizontal => 1,
-                    Axis::Vertical => 0,
-                };
-                (
-                    0.0,
-                    measured_axis(child.measurement, axis, inner_cross).min(inner_cross),
-                )
-            }
-            CrossAlign::Start => {
-                let axis = match axis {
-                    Axis::Horizontal => 1,
-                    Axis::Vertical => 0,
-                };
-                (
-                    0.0,
-                    measured_axis(child.measurement, axis, preferred_cross).min(inner_cross),
-                )
-            }
-            CrossAlign::Center => {
-                let axis = match axis {
-                    Axis::Horizontal => 1,
-                    Axis::Vertical => 0,
-                };
-                let cross =
-                    measured_axis(child.measurement, axis, preferred_cross).min(inner_cross);
-                ((inner_cross - cross) * 0.5, cross)
-            }
-            CrossAlign::End => {
-                let axis = match axis {
-                    Axis::Horizontal => 1,
-                    Axis::Vertical => 0,
-                };
-                let cross =
-                    measured_axis(child.measurement, axis, preferred_cross).min(inner_cross);
-                (inner_cross - cross, cross)
-            }
+        let main = main_size(child);
+        let cross = cross_size(child);
+        let centered = (inner_cross - cross) * 0.5;
+        let cross_offset = match child.align {
+            CrossAlign::Stretch | CrossAlign::Start => 0.0,
+            CrossAlign::Center => centered,
+            CrossAlign::End => inner_cross - cross,
+            // Only a row has a baseline to share; what has none is centered.
             CrossAlign::Baseline => match (axis, child.measurement.baseline) {
-                (Axis::Horizontal, Some(own)) => {
-                    let cross =
-                        measured_axis(child.measurement, 1, preferred_cross).min(inner_cross);
-                    (baseline_target - own, cross)
-                }
-                (Axis::Horizontal, None) => {
-                    let cross =
-                        measured_axis(child.measurement, 1, preferred_cross).min(inner_cross);
-                    ((inner_cross - cross) * 0.5, cross)
-                }
-                (Axis::Vertical, _) => {
-                    let cross =
-                        measured_axis(child.measurement, 0, preferred_cross).min(inner_cross);
-                    (0.0, cross)
-                }
+                (Axis::Horizontal, Some(own)) => baseline_target - own,
+                (Axis::Horizontal, None) => centered,
+                (Axis::Vertical, _) => 0.0,
             },
         };
-        let rect = match axis {
-            Axis::Horizontal => Rect::new(
-                bounds.x + cursor,
-                bounds.y + padding + cross_offset,
-                main,
-                cross,
-            ),
-            Axis::Vertical => Rect::new(
-                bounds.x + padding + cross_offset,
-                bounds.y + cursor,
-                cross,
-                main,
-            ),
-        };
-        out.push_arranged(child.id, rect);
+        let position = [main_start + cursor, cross_start + padding + cross_offset];
+        out.push_arranged(child.id, axis.rect(position, [main, cross]));
         cursor += main;
     }
     Ok(())
