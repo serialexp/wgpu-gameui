@@ -65,6 +65,109 @@ then the dated batches in the order they were written.
       a click still reports, and the caller picks the value. The gallery's
       three-object Inspector uses both.
 
+## Finished items cleared out of the backlog (moved 2026-12-28)
+
+Done earlier, but left in `TODO.md`; under the heading each one had there.
+
+### Video phase 3 follow-ups (review, 2026-10-16)
+
+- [x] **agent-ui needs the media profile lines.** `[profile.dev.package]`
+      only applies at the workspace root: an app using `wgpu-gameui-media`
+      should copy gameui's `opt-level = 3` for `wsola`, `rubato`, `realfft`
+      and `rustfft`, or a debug build may not stretch sound in real time.
+      (Done in agent-ui's root `Cargo.toml`, with `rust_h264` and
+      `symphonia-codec-aac`.)
+
+### 2026-09-25 — Sidebar pieces (Forge `components/sidebar`, for agent-ui)
+
+- [x] **P2 — Ellipsis shapes the full text twice.** Done 2026-10-22 (Phase 3
+  of `docs/design/shared-text-layout.md`): the cut is read from the cached
+  unwrapped layout the measure uses, and a right-to-left label is cut to its
+  start (it kept its end and overflowed). It was: on a miss, an ellipsized
+  block's natural width is shaped by the measurer, and `ellipsis_cut` shapes
+  the full content again to find the cut.
+- [x] **P2 — Caret, cursor and visual layouts shape on their own.** Done
+  2026-10-21 (Phase 1 of `docs/design/shared-text-layout.md`): carets and
+  visual glyphs are read from the cached layout a block is drawn with, and
+  the multi-line IME caret is on the composition's line. It was:
+  `text_caret_layout`, `text_cursor_positions` and `text_visual_layout` build
+  their own `Buffer` every call rather than using the shared layouts; a
+  large text input reshapes its whole content for each of them. Planned in
+  `docs/design/shared-text-layout.md`, with a bug found on the way: a
+  multi-line field composing with the IME puts its caret on the first line.
+  (The other, line starts found by `\n` only, is fixed: `text::line_starts`.)
+- [x] **P3 — No caret affinity at a direction boundary.** Done 2026-10-22:
+  a single-line field keeps the x of the stop its caret stands at, set by
+  the click, drag or Left/Right that put it there, and draws the caret and
+  starts the next arrow from it (`TextInput::caret_at`). Multi-line fields
+  still draw a logical caret (see the design doc's "Behaviour kept"). It
+  was: Where
+  left-to-right and right-to-left text meet, one byte has two caret stops
+  (the end of one run, the start of the other), and `visual_caret_pos`
+  always draws the leftmost. A click on the other one (found by Codex,
+  2026-10-21: `"abגד"`, a click near x=40 picks byte 2 and the caret is
+  drawn at x=20) puts the right byte in the field but the caret away from
+  the pointer, as arrowing onto it does. The field would keep which stop it
+  stands at with its byte, set by the click or the arrow that put it there.
+- [x] **P2 — Text places glyphs outside its clip.** Done 2026-10-21:
+  `text_prep::glyphs_in_clip` finds the lines that can reach into a block's
+  clip and `append_placements` skips glyphs that can't; the focused
+  5,000-line field's idle frame went from 39 ms to 1.3 ms. It was:
+  `text::append_placements`
+  places, orders and uploads a quad for every glyph of a block and leaves
+  the clip to the shader, so a focused 5,000-line field spends 40 ms a frame
+  on ~250K glyphs to show a screenful (sampled 2026-10-21, see "Phase 1
+  numbers" in `docs/design/shared-text-layout.md`). Skip the lines wholly
+  outside the clip (lines are sorted by `top`, so a binary search finds the
+  first in view).
+- [x] **P3 — A glyph uploads six fat vertices.** Done 2026-10-22: MSDF
+  text and icons draw as instances of the shared unit quad, like the other
+  instanced pipelines. A glyph is one packed 64-byte `MsdfInstance` (its
+  corner and edges, clip, tile in atlas texels, 8-bit fill and outline, and
+  f16 effect parameters), and `ui_msdf.wgsl` places the corner. It was: A sample of the focused
+  5,000-line field's idle frame (2026-10-21, with the clip culling in) has
+  `Queue::write_buffer` copying about a sixth of the frame's samples. It
+  uploads only what the frame draws (`RenderStats::buffer_bytes_uploaded`:
+  about 1 MB at 500 lines and at 5,000, for a screenful), but each glyph is
+  six `MsdfVertex`es of 88 bytes, of which only position and uv differ: 528
+  bytes a glyph. One instance a glyph (its rect, uv rect, fill, clip,
+  outline) would be about a sixth of that, and a sixth of the vertex
+  building in `append_placements`. Changes the MSDF pipeline and shader;
+  for Bart to decide.
+
+### Learned from gpui (compared with ~/Projects/gpuix, 2026-10-08)
+
+- [x] **P2 — Skip ordering a list of one key.** Done 2026-10-21: units
+      of one key stay out of the grid until a second key arrives; the
+      polyline encodes in 0.75 ms (was 1.11, paint order 0.48), see the
+      note in `docs/design/draw-call-batching.md`. It was: When every unit of a list
+      has the same batch key, ordering can't change anything: the units
+      draw as one batch, in paint order. The plan still boxes
+      and orders each unit, which costs a 10k-segment polyline about 0.6 ms
+      to encode over paint order (`batching/polyline`, 2026-10-16). The
+      boxes are still needed to cull; the grid isn't.
+- [x] **P1 — `List` with measured row heights and an item-anchored scroll
+      position.** Done (739f9bf; agent-ui ed19404), see
+      `docs/design/measured-row-heights.md`. It was: `List` only handles fixed row heights. gpui's list keeps
+      its position as "item N, this far into it" instead of a pixel offset,
+      so when rows above the view change height nothing moves and nothing
+      needs correcting. agent-ui's transcript already measures rows, but
+      keeps a pixel offset and corrects it on every change (`hold` /
+      `reading` in `crates/desktop/src/transcript_pane.rs`). Moving that
+      measuring into `List`, with gpui's anchor, would serve both.
+- [x] **P2 — One text layout for drawing, caret and hit testing.** gpui
+      shapes a string once and uses that layout to draw it, place the caret
+      and map a click to a character. gameui's text widgets shape separately
+      for each. gpui also caches per line, so typing in a long field
+      reshapes only the edited line. (Related: "Ellipsis shapes the full
+      text twice" and "A `TextBlock` costs 3 heap allocations" above; gpui
+      keeps short strings inline and shares long ones, which is its answer
+      to the second.) 2026-10-21: one layout for all of them is done (Phase 1
+      of `docs/design/shared-text-layout.md`); caching per line is its
+      Phase 2, for Bart to decide on the numbers there. 2026-10-21: Phase 2
+      is done as paragraphs taken from the previous layout rather than kept
+      one by one; a 5,000-line keystroke shapes the paragraph typed in.
+
 ## Widgets under other widgets (2026-12-28)
 
 - [x] **P2 — Resolve every widget through the interaction scene.** A click on
