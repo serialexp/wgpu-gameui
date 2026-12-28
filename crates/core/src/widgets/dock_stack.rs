@@ -11,7 +11,7 @@ use super::drag::{DragCapture, DragId};
 use super::material::Tone;
 use super::splitter::Splitter;
 use super::tree::{CARET_HALF, draw_disclosure};
-use super::{DrawContext, IconKey};
+use super::{DrawContext, IconKey, TooltipHint};
 
 /// Header padding before the caret.
 const PAD_LEFT: f32 = 7.0;
@@ -30,12 +30,38 @@ const TOOLBAR_RULE: f32 = 1.0;
 /// Smallest weight a section can carry, so a zero weight still divides.
 const MIN_WEIGHT: f32 = 1e-3;
 
+/// A key on the right of a [`DockSection`]'s header: an icon, and what its
+/// tooltip says.
+#[derive(Clone, Copy, Debug)]
+pub struct DockAction<'a> {
+    icon: PhosphorIcon,
+    label: &'a str,
+    shortcut: &'a str,
+}
+
+impl<'a> DockAction<'a> {
+    /// A key showing `icon`, whose tooltip says `label`.
+    pub const fn new(icon: PhosphorIcon, label: &'a str) -> Self {
+        Self {
+            icon,
+            label,
+            shortcut: "",
+        }
+    }
+
+    /// Show `shortcut` after the tooltip's label.
+    pub const fn shortcut(mut self, shortcut: &'a str) -> Self {
+        self.shortcut = shortcut;
+        self
+    }
+}
+
 /// One section's per-frame description. See [`DockStack`].
 #[derive(Clone, Copy, Debug)]
 pub struct DockSection<'a> {
     title: &'a str,
     count: Option<usize>,
-    actions: &'a [PhosphorIcon],
+    actions: &'a [DockAction<'a>],
     toolbar: Option<f32>,
     weight: f32,
     fixed: Option<f32>,
@@ -69,9 +95,10 @@ impl<'a> DockSection<'a> {
     }
 
     /// Ghost keys on the right of the header, left to right. A click reports
-    /// `(section, index into icons)` in [`DockStackOutput::action`].
-    pub fn actions(mut self, icons: &'a [PhosphorIcon]) -> Self {
-        self.actions = icons;
+    /// `(section, index into actions)` in [`DockStackOutput::action`]. Their
+    /// tooltips show where the context has a [`HintState`](crate::HintState).
+    pub fn actions(mut self, actions: &'a [DockAction<'a>]) -> Self {
+        self.actions = actions;
         self
     }
 
@@ -229,9 +256,9 @@ pub struct DockStackOutput {
 /// ```ignore
 /// let sections = [
 ///     DockSection::new("Projects").count(24).toolbar(SearchField::HEIGHT)
-///         .actions(&[PhosphorIcon::ArrowsClockwise]),
+///         .actions(&[DockAction::new(PhosphorIcon::ArrowsClockwise, "Rescan")]),
 ///     DockSection::new("Sessions").count(12).weight(1.4)
-///         .actions(&[PhosphorIcon::Plus]),
+///         .actions(&[DockAction::new(PhosphorIcon::Plus, "New Session").shortcut("Ctrl+N")]),
 /// ];
 /// let out = DockStack::new(&sections).draw(STACK_ID, body, &mut stack, &mut capture, &mut ctx);
 /// if out.action == Some((0, 0)) { rescan(); }
@@ -597,14 +624,15 @@ impl<'a> DockStack<'a> {
 
         let mut clicked = None;
         if let Some(keys) = keys {
-            for (k, &icon) in section.actions.iter().enumerate() {
+            for (k, action) in section.actions.iter().enumerate() {
                 let r = Rect::new(
                     keys.x + k as f32 * (key_w + ACTION_GAP),
                     (cy - IconKey::header_size(&s) * 0.5).round(),
                     key_w,
                     key_h,
                 );
-                if key(icon).draw(r, ctx).clicked {
+                let hint = TooltipHint::new(action.label).shortcut(action.shortcut);
+                if key(action.icon).draw_with_tooltip(r, hint, ctx).clicked {
                     clicked = Some(k);
                 }
             }
@@ -824,7 +852,10 @@ mod tests {
 
     #[test]
     fn header_keys_report_their_click_without_collapsing() {
-        let actions = [PhosphorIcon::ArrowsClockwise, PhosphorIcon::Plus];
+        let actions = [
+            DockAction::new(PhosphorIcon::ArrowsClockwise, "Rescan"),
+            DockAction::new(PhosphorIcon::Plus, "Add").shortcut("Ctrl+N"),
+        ];
         let sections = [DockSection::new("Projects").actions(&actions)];
         let mut state = DockStackState::default();
         let mut capture = DragCapture::new();

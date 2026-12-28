@@ -264,6 +264,13 @@ pub struct UiState {
     /// ([`DrawContext::with_cursor`]), and after the frame
     /// [`take`](crate::CursorState::take)s the shape to show.
     pub cursor: crate::CursorState,
+    /// The key tooltip this frame's widgets ask for (see
+    /// [`HintState`](crate::HintState)). [`begin_frame`](Self::begin_frame)
+    /// clears it and every verb's widget can ask; the host paints it over the
+    /// finished frame with
+    /// [`draw_into_layers`](crate::HintState::draw_into_layers), before
+    /// [`end_frame`](Self::end_frame).
+    pub hints: crate::HintState,
 }
 
 impl UiState {
@@ -395,6 +402,7 @@ impl UiState {
         self.frame_timings.reset(dt);
         self.text_selection.handle_input(input);
         self.cursor.begin_frame();
+        self.hints.begin_frame();
         if self
             .text_selection
             .hovers_text(input.mouse_x, input.mouse_y)
@@ -1904,6 +1912,7 @@ impl<'a> UiContext<'a> {
             interactions,
             screen,
             cursor,
+            hints,
             drag,
             text_inputs,
             tree,
@@ -1917,6 +1926,7 @@ impl<'a> UiContext<'a> {
             .with_active_layer(self.drawing_layers.last().copied())
             .with_style(self.style_stack.last().expect("style stack is never empty"))
             .with_cursor(cursor)
+            .with_hints(hints)
             .with_animations(anim)
             .with_interactions(interactions);
         let retained = Retained {

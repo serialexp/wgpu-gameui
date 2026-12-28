@@ -317,6 +317,94 @@ impl<'a> TooltipHint<'a> {
     }
 }
 
+/// The hint this frame's widgets ask for: at most one shows at a time.
+///
+/// A widget asks with [`DrawContext::tooltip`](super::DrawContext::tooltip)
+/// (an [`IconKey`](super::IconKey) with
+/// [`draw_with_tooltip`](super::IconKey::draw_with_tooltip)) while it draws,
+/// and the host paints the answer over the frame. It is caller-owned, like
+/// [`CursorState`](crate::CursorState): [`UiState`](crate::UiState) has one
+/// ([`hints`](crate::UiState::hints)) that its verbs and `begin_frame` look
+/// after; any other context gets one with
+/// [`DrawContext::with_hints`](super::DrawContext::with_hints).
+///
+/// The widget under the pointer wins over the one with the keyboard focus,
+/// and between two of a kind the one drawn last.
+///
+/// ```ignore
+/// hints.begin_frame();
+/// // ... draw the UI, with `.with_hints(&mut hints)` on its contexts ...
+/// hints.draw_into_layers(&mut layers, &styles, viewport);
+/// ```
+#[derive(Clone, Debug, Default)]
+pub struct HintState {
+    /// Kept between frames for their buffers; only `shown` says whether they
+    /// hold this frame's hint.
+    label: String,
+    shortcut: String,
+    side: TooltipSide,
+    anchor: Rect,
+    shown: Option<HintCause>,
+}
+
+/// Why a hint shows, the stronger reason last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum HintCause {
+    /// Its widget has the focus, from the keyboard or a gamepad.
+    Focus,
+    /// The pointer is on its widget.
+    Pointer,
+}
+
+impl HintState {
+    /// No hint asked for.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Forget the last frame's hint. Call before drawing.
+    pub fn begin_frame(&mut self) {
+        self.shown = None;
+    }
+
+    /// Ask for `hint` beside `anchor` (on the screen).
+    pub(crate) fn request(&mut self, hint: TooltipHint, anchor: Rect, cause: HintCause) {
+        if self.shown.is_some_and(|shown| shown > cause) {
+            return;
+        }
+        self.shown = Some(cause);
+        self.label.clear();
+        self.label.push_str(hint.label);
+        self.shortcut.clear();
+        self.shortcut.push_str(hint.shortcut.unwrap_or_default());
+        self.side = hint.side;
+        self.anchor = anchor;
+    }
+
+    /// This frame's hint and the rect on the screen it belongs beside, for a
+    /// host that paints it itself.
+    pub fn current(&self) -> Option<(TooltipHint<'_>, Rect)> {
+        self.shown?;
+        let hint = TooltipHint::new(&self.label)
+            .shortcut(&self.shortcut)
+            .side(self.side);
+        Some((hint, self.anchor))
+    }
+
+    /// Paint this frame's hint, if any, onto a tooltip layer of `layers`,
+    /// inside `viewport`. Call after everything that may ask is drawn.
+    /// Returns its border box.
+    pub fn draw_into_layers(
+        &self,
+        layers: &mut LayerStack,
+        style: &StyleResolver,
+        viewport: Rect,
+    ) -> Option<Rect> {
+        let (hint, anchor) = self.current()?;
+        Some(hint.draw_into_layers(layers, style, anchor, viewport))
+    }
+}
+
 /// Place a `width`×`height` hint on `side` of `anchor`, flipping to the
 /// opposite side when only that one fits, then clamping into `viewport`.
 fn place_hint(anchor: Rect, side: TooltipSide, width: f32, height: f32, viewport: Rect) -> Rect {
@@ -950,6 +1038,238 @@ mod tests {
             list.chrome_instances()
                 .any(|i| i.bg == [0.2, 0.3, 0.4, 1.0])
         );
+    }
+
+    const KEY: Rect = Rect {
+        x: 40.0,
+        y: 50.0,
+        width: 24.0,
+        height: 26.0,
+    };
+    const KEY_ID: crate::FocusId = 0x71;
+
+    /// Run `draw` in a context with a [`HintState`] attached; returns what
+    /// was asked for: label, shortcut and anchor.
+    fn hint_of(
+        input: &InputState,
+        focus: &mut crate::FocusState,
+        draw: impl FnOnce(&mut crate::DrawContext),
+    ) -> Option<(String, String, Rect)> {
+        let theme = crate::Theme::default();
+        let mut list = DrawList::new();
+        let mut hints = HintState::new();
+        draw(
+            &mut crate::DrawContext::new(&mut list, focus, &theme, input, 400.0, 300.0)
+                .with_hints(&mut hints),
+        );
+        hints.current().map(|(hint, anchor)| {
+            let shortcut = hint.shortcut.unwrap_or_default();
+            (hint.label.to_owned(), shortcut.to_owned(), anchor)
+        })
+    }
+
+    fn key() -> crate::IconKey {
+        crate::IconKey::glyph("+", 24.0).focusable(KEY_ID)
+    }
+
+    fn add() -> TooltipHint<'static> {
+        TooltipHint::new("Add").shortcut("Ctrl+N")
+    }
+
+    #[test]
+    fn a_key_asks_for_its_hint_under_a_resting_pointer() {
+        let ask = |key: crate::IconKey, input: &InputState| {
+            hint_of(input, &mut crate::FocusState::new(), |ctx| {
+                key.draw_with_tooltip(KEY, add(), ctx);
+            })
+        };
+        let over = input_at(50.0, 60.0);
+        let expected = Some(("Add".to_owned(), "Ctrl+N".to_owned(), KEY));
+        assert_eq!(ask(key(), &over), expected);
+        assert_eq!(
+            ask(key().enabled(false), &over),
+            expected,
+            "a disabled key still says what it is"
+        );
+        assert_eq!(ask(key(), &input_at(5.0, 5.0)), None);
+        let pressed = InputState {
+            mouse_down: true,
+            ..over.clone()
+        };
+        assert_eq!(ask(key(), &pressed), None, "a held button hides it");
+        assert_eq!(
+            ask(key(), &over.consumed()),
+            None,
+            "a layer has the pointer"
+        );
+    }
+
+    #[test]
+    fn keyboard_focus_asks_too_but_the_pointer_wins() {
+        let mut focus = crate::FocusState::new();
+        focus.focus(KEY_ID);
+        let away = input_at(5.0, 5.0);
+        let label = |input: &InputState, focus: &mut crate::FocusState| {
+            hint_of(input, focus, |ctx| {
+                let other = crate::IconKey::glyph("x", 24.0);
+                let beside = Rect::new(100.0, 50.0, 24.0, 26.0);
+                other.draw_with_tooltip(beside, TooltipHint::new("Close"), ctx);
+                key().draw_with_tooltip(KEY, add(), ctx);
+            })
+            .map(|(label, ..)| label)
+        };
+        focus.set_focus_visible(false);
+        assert_eq!(label(&away, &mut focus), None, "focus from a click");
+        focus.set_focus_visible(true);
+        assert_eq!(label(&away, &mut focus).as_deref(), Some("Add"));
+        assert_eq!(
+            label(&input_at(110.0, 60.0), &mut focus).as_deref(),
+            Some("Close"),
+            "although the focused key is drawn after it"
+        );
+    }
+
+    #[test]
+    fn a_hint_is_placed_on_the_screen_and_not_for_a_clipped_key() {
+        let ask = |clip: Rect| {
+            // The pointer in the moved space, as widgets there get it.
+            hint_of(
+                &input_at(50.0, 60.0),
+                &mut crate::FocusState::new(),
+                |ctx| {
+                    ctx.draw_list.push_clip(clip);
+                    ctx.draw_list.push_transform();
+                    ctx.draw_list.translate(0.0, -30.0);
+                    key().draw_with_tooltip(KEY, add(), ctx);
+                    ctx.draw_list.pop_transform();
+                    ctx.draw_list.pop_clip();
+                },
+            )
+            .map(|(.., anchor)| anchor)
+        };
+        assert_eq!(
+            ask(Rect::new(0.0, 0.0, 400.0, 300.0)),
+            Some(Rect::new(40.0, 20.0, 24.0, 26.0))
+        );
+        assert_eq!(ask(Rect::new(0.0, 100.0, 400.0, 200.0)), None);
+    }
+
+    #[test]
+    fn a_covered_key_shows_no_hint() {
+        let theme = crate::Theme::default();
+        let over = input_at(50.0, 60.0);
+        let shown = |covered: bool| {
+            let mut scene = crate::InteractionScene::new();
+            let mut hints = HintState::new();
+            // The scene answers from the frame before.
+            for _ in 0..2 {
+                let mut list = DrawList::new();
+                let mut focus = crate::FocusState::new();
+                scene.begin_frame(&over);
+                hints.begin_frame();
+                let mut ctx =
+                    crate::DrawContext::new(&mut list, &mut focus, &theme, &over, 400.0, 300.0)
+                        .with_interactions(&mut scene)
+                        .with_hints(&mut hints);
+                key().draw_with_tooltip(KEY, add(), &mut ctx);
+                if covered {
+                    ctx.sense(crate::WidgetId(9), KEY);
+                }
+                scene.end_frame(&[]);
+            }
+            hints.current().is_some()
+        };
+        assert!(shown(false), "nor does the hint's own area hide the key");
+        assert!(!shown(true));
+    }
+
+    #[test]
+    fn a_new_frame_forgets_the_hint_and_drawing_it_adds_one_layer() {
+        let theme = crate::Theme::default();
+        let styles = StyleResolver::new(&theme);
+        let mut layers = LayerStack::new();
+        let mut hints = HintState::new();
+        assert_eq!(hints.draw_into_layers(&mut layers, &styles, VIEWPORT), None);
+        assert!(layers.layers().is_empty());
+        hints.request(add().side(TooltipSide::Right), ANCHOR, HintCause::Pointer);
+        let rect = hints.draw_into_layers(&mut layers, &styles, VIEWPORT);
+        assert_eq!(layers.layers().len(), 1);
+        assert_eq!(rect, Some(layers.layers()[0].rect));
+        assert_eq!(rect.unwrap().x, ANCHOR.right() + HINT_OFFSET);
+        hints.begin_frame();
+        assert!(hints.current().is_none());
+    }
+
+    #[test]
+    fn a_verbs_widgets_ask_through_the_ui_state() {
+        let theme = crate::Theme::default();
+        let mut state = crate::UiState::new();
+        let mut over = input_at(50.0, 60.0);
+        for _ in 0..2 {
+            let mut list = DrawList::new();
+            state.begin_frame(&mut over, &theme, 0.0, &crate::KeyboardNav);
+            {
+                let mut ui = crate::UiContext::interactive(&mut list, &over, &mut state, &theme);
+                ui.with_draw_context(|ctx| {
+                    key().draw_with_tooltip(KEY, add(), ctx);
+                });
+            }
+            state.end_frame(&[]);
+        }
+        assert_eq!(state.hints.current().unwrap().1, KEY);
+        let mut away = input_at(5.0, 5.0);
+        state.begin_frame(&mut away, &theme, 0.0, &crate::KeyboardNav);
+        assert!(state.hints.current().is_none());
+    }
+
+    #[cfg(feature = "phosphor-icons")]
+    #[test]
+    fn the_librarys_own_keys_say_what_they_do() {
+        use crate::{CaptionKeys, DockAction, DockSection, DockStack, DockStackState, SearchField};
+        let bar = Rect::new(0.0, 0.0, 200.0, 28.0);
+        let ask = |x: f32, y: f32, draw: &dyn Fn(&mut crate::DrawContext)| {
+            hint_of(&input_at(x, y), &mut crate::FocusState::new(), |ctx| {
+                draw(ctx)
+            })
+            .map(|(label, shortcut, _)| (label, shortcut))
+        };
+        let says = |label: &str, shortcut: &str| Some((label.to_owned(), shortcut.to_owned()));
+
+        let search = |ctx: &mut crate::DrawContext| {
+            let mut field = crate::TextInput::default().with_value("agent");
+            SearchField::new().draw(&mut field, 1, bar, ctx);
+        };
+        assert_eq!(ask(187.0, 13.0, &search), says("Clear", ""));
+
+        let dock = |ctx: &mut crate::DrawContext| {
+            let actions = [DockAction::new(crate::PhosphorIcon::Plus, "New").shortcut("Ctrl+N")];
+            let sections = [DockSection::new("Sessions").actions(&actions)];
+            let mut state = DockStackState::new(&sections);
+            let mut capture = crate::DragCapture::new();
+            let rect = Rect::new(0.0, 0.0, 200.0, 200.0);
+            DockStack::new(&sections).draw(1, rect, &mut state, &mut capture, ctx);
+        };
+        assert_eq!(ask(188.0, 11.0, &dock), says("New", "Ctrl+N"));
+
+        let theme = crate::Theme::default();
+        let styles = StyleResolver::new(&theme);
+        for (control, maximised, label) in [
+            (crate::WindowControl::Minimise, false, "Minimise"),
+            (crate::WindowControl::ToggleMaximise, false, "Maximise"),
+            (crate::WindowControl::ToggleMaximise, true, "Restore"),
+            (crate::WindowControl::Close, false, "Close"),
+        ] {
+            let at = CaptionKeys::All.rect(control, bar, &styles).unwrap();
+            let caption = |ctx: &mut crate::DrawContext| {
+                let state = crate::FrameState {
+                    maximised,
+                    focused: true,
+                };
+                CaptionKeys::All.draw(bar, state, ctx);
+            };
+            let (x, y) = (at.x + at.width * 0.5, at.y + at.height * 0.5);
+            assert_eq!(ask(x, y, &caption), says(label, ""));
+        }
     }
 
     #[test]

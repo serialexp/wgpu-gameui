@@ -727,9 +727,6 @@ harden those foundations rather than create parallel replacements.
   `(font id, glyph id)` and rasterises from the font file, so a variable font
   draws every weight at its default instance. Carry the weight into the
   atlas key and apply the variation when one is needed.
-- [ ] **P3 — Key tooltips.** The design's `IconKey`s carry a tooltip (title
-  plus shortcut); gameui's keys take none, so DockStack actions and the
-  search clear key show nothing on hover.
 - [ ] **P3 — Tree disabled reason.** Like ListView, a disabled node has no
   tooltip saying why.
 - [ ] **P3 — Keyboard expand of a disabled branch.** A disabled branch

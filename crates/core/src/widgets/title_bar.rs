@@ -29,7 +29,7 @@ use crate::{CursorIcon, DrawList, Weight};
 use crate::render::PhosphorIcon;
 
 use super::material::Tone;
-use super::{DrawContext, IconKey};
+use super::{DrawContext, IconKey, TooltipHint, TooltipSide};
 
 /// Whether a window has no frame of its own on this platform, so its title
 /// bar, caption keys and resizing edges are the app's to draw.
@@ -164,11 +164,23 @@ impl CaptionKeys {
                 WindowControl::Close if state.focused => Tone::Danger,
                 _ => Tone::Default,
             };
-            if key(control, state, face).tone(tone).draw(rect, ctx).clicked {
+            let hint = TooltipHint::new(label(control, state)).side(TooltipSide::Bottom);
+            let key = key(control, state, face).tone(tone);
+            if key.draw_with_tooltip(rect, hint, ctx).clicked {
                 pressed = Some(control);
             }
         }
         pressed
+    }
+}
+
+/// What `control`'s tooltip calls it.
+fn label(control: WindowControl, state: FrameState) -> &'static str {
+    match control {
+        WindowControl::Minimise => "Minimise",
+        WindowControl::ToggleMaximise if state.maximised => "Restore",
+        WindowControl::ToggleMaximise => "Maximise",
+        WindowControl::Close => "Close",
     }
 }
 

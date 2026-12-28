@@ -7,7 +7,7 @@ use crate::render::PhosphorIcon;
 use crate::style::{Ink, StyleKey};
 
 use super::material::{self, Tone};
-use super::{DrawContext, FocusId, Icon, IconKey, TextInput};
+use super::{DrawContext, FocusId, Icon, IconKey, TextInput, TooltipHint};
 
 /// Space between the well's left edge and the magnifier.
 const PAD_LEFT: f32 = 10.0;
@@ -143,7 +143,7 @@ impl SearchField {
                 .tone(Tone::Ghost)
                 .travel(CLEAR_TRAVEL)
                 .radius(CLEAR_KEY * 0.5)
-                .draw(parts.clear, ctx)
+                .draw_with_tooltip(parts.clear, TooltipHint::new("Clear"), ctx)
                 .clicked
         {
             input.value.clear();

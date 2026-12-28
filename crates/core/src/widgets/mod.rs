@@ -158,7 +158,9 @@ pub use data_grid::{
 pub use doc_tabs::{DocTab, DocTabsOutput, draw as draw_doc_tabs};
 pub use dock_panel::{DockPanel, DockPanelOutput, DockPanelState, DockSide, DockTab};
 #[cfg(feature = "phosphor-icons")]
-pub use dock_stack::{DockSection, DockSectionOutput, DockStack, DockStackOutput, DockStackState};
+pub use dock_stack::{
+    DockAction, DockSection, DockSectionOutput, DockStack, DockStackOutput, DockStackState,
+};
 pub use drag::{DragCapture, DragId};
 pub use drag_handle::{DragHandle, DragHandleOutput};
 pub use drag_list::{DRAG_ROW_HEIGHT, DragItem, DragList, DragListOutput, DragListState, DragMove};
@@ -312,7 +314,7 @@ pub use toolbar::{
     ToolDef, Toolbar, ToolbarEdge, ToolbarEvent, ToolbarId, ToolbarItem, ToolbarOutput,
     ToolbarState,
 };
-pub use tooltip::{TooltipContent, TooltipHint, TooltipLayer, TooltipSide};
+pub use tooltip::{HintState, TooltipContent, TooltipHint, TooltipLayer, TooltipSide};
 pub use transform_gizmo::{
     GizmoCamera, GizmoHandle, GizmoMode, GizmoRay, GizmoValue, GizmoView, TransformEvent,
     TransformGizmo, TransformGizmoOutput, TransformGizmoState, TransformPhase, TransformSnap,
@@ -386,6 +388,10 @@ pub struct DrawContext<'a> {
     /// [`CursorIcon`](crate::CursorIcon) after the frame and applies it to its
     /// window.
     pub cursor: Option<&'a mut crate::CursorState>,
+    /// Optional caller-owned [`HintState`] that [`tooltip`](Self::tooltip)
+    /// leaves the frame's hint in. `None` (the default) shows no hints; set
+    /// via [`with_hints`](Self::with_hints).
+    pub hints: Option<&'a mut HintState>,
     /// Optional retained interaction scene. When attached, widgets with stable
     /// IDs register their local geometry here and receive topmost-first responses
     /// resolved against the previous completed frame.
@@ -420,6 +426,7 @@ impl<'a> DrawContext<'a> {
             style: None,
             animations: None,
             cursor: None,
+            hints: None,
             interactions: None,
             enabled: true,
         }
@@ -470,6 +477,15 @@ impl<'a> DrawContext<'a> {
         self
     }
 
+    /// Attach a caller-owned [`HintState`] so keys with a tooltip can ask for
+    /// it. Builder-style; chain after [`new`](Self::new). The caller
+    /// [`begin_frame`](HintState::begin_frame)s it before drawing and paints
+    /// it with [`draw_into_layers`](HintState::draw_into_layers) afterwards.
+    pub fn with_hints(mut self, hints: &'a mut HintState) -> Self {
+        self.hints = Some(hints);
+        self
+    }
+
     /// Attach the retained interaction scene for this surface. Widgets that use
     /// [`interact`](Self::interact) then share their exact local allocation,
     /// active transform, clip, and layer ordering with hit testing.
@@ -502,6 +518,7 @@ impl<'a> DrawContext<'a> {
             style: self.style,
             animations: self.animations.as_deref_mut(),
             cursor: self.cursor.as_deref_mut(),
+            hints: self.hints.as_deref_mut(),
             interactions: self.interactions.as_deref_mut(),
             enabled: self.enabled,
         }
@@ -670,6 +687,44 @@ impl<'a> DrawContext<'a> {
     pub fn request_cursor(&mut self, icon: crate::CursorIcon) {
         if let Some(cursor) = self.cursor.as_deref_mut() {
             cursor.request(icon);
+        }
+    }
+
+    /// Show `hint` beside `rect` (in this context's local space) while the
+    /// pointer rests on it, or while `id` has the focus from the keyboard or a
+    /// gamepad. Call it after drawing what is in `rect`, enabled or not: a
+    /// disabled key's hint is how a user learns what it is. A held button
+    /// hides it, and so does anything drawn over the widget. No-op when no
+    /// [`HintState`] is attached.
+    pub fn tooltip(&mut self, rect: crate::layout::Rect, id: Option<FocusId>, hint: TooltipHint) {
+        if self.hints.is_none() {
+            return;
+        }
+        let transform = self.draw_list.current_transform();
+        let clip = self.draw_list.current_clip();
+        let shows = |x: f32, y: f32| clip.is_none_or(|clip| clip.contains(x, y));
+        let pointed = self.area_as(
+            crate::HitShape::Rect(rect),
+            crate::PointerPolicy::PassThrough,
+            |ctx| {
+                let input = ctx.input;
+                let [x, y] = transform.transform_point([input.mouse_x, input.mouse_y]);
+                !input.mouse_down
+                    && input.is_hovered(rect.x, rect.y, rect.width, rect.height)
+                    && shows(x, y)
+            },
+        );
+        let anchor = transform.transform_rect_aabb(rect);
+        let focused = self.focus.focus_visible()
+            && id.is_some_and(|id| self.focus.is_focused(id))
+            && clip.is_none_or(|clip| clip.intersection(anchor).is_some());
+        let cause = match (pointed, focused) {
+            (true, _) => tooltip::HintCause::Pointer,
+            (_, true) => tooltip::HintCause::Focus,
+            _ => return,
+        };
+        if let Some(hints) = self.hints.as_deref_mut() {
+            hints.request(hint, anchor, cause);
         }
     }
 

@@ -37,6 +37,19 @@ then the dated batches in the order they were written.
       without a `DrawContext`. The settings view's choices use it, which gives
       them Home and End.
 
+## Key tooltips (2026-12-28)
+
+- [x] **P3 — Key tooltips.** `IconKey::draw_with_tooltip(rect, hint, ctx)`
+      shows a `TooltipHint` (label, shortcut, side) while the pointer rests on
+      the key, disabled or not, or while it has the keyboard focus.
+      `DrawContext::tooltip(rect, id, hint)` does it for any other widget. The
+      hint lands in a caller-owned `HintState`, attached with
+      `DrawContext::with_hints`; `UiState::hints` is the one the verbs use, and
+      the host paints it with `HintState::draw_into_layers`. Dock header keys
+      are `DockAction`s now (icon, label, shortcut) instead of bare icons, the
+      search field's clear key says "Clear", and the caption keys "Minimise",
+      "Maximise" / "Restore" and "Close".
+
 ## Widgets under other widgets (2026-12-28)
 
 - [x] **P2 — Resolve every widget through the interaction scene.** A click on

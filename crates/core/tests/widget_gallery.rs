@@ -30,9 +30,9 @@ use wgpu_gameui::{
     Accelerator, AssetGrid, Backdrop, Banner, BlurParams, Breadcrumb, Button, Checkbox,
     ColorEncoding, ColorPicker, ColumnWidth, ContextMenu, ContextMenuState, Corner, DocTab,
     DragCapture, DragHandle, DrawContext, DrawList, Dropdown, DropdownState, Easing, FocusState,
-    GradientStop, Group, HitZone, Hsva, Image, ImageFit, InputState, InteractionScene, Key,
-    LayerStack, List, ListItem, ListState, MeasureBuffer, MeasureConstraints, MeasuredChild, Menu,
-    MenuBar, MenuBarState, MenuDrawEnv, MenuItem, NavInput, NumberInput, Pager, Popover,
+    GradientStop, Group, HintState, HitZone, Hsva, Image, ImageFit, InputState, InteractionScene,
+    Key, LayerStack, List, ListItem, ListState, MeasureBuffer, MeasureConstraints, MeasuredChild,
+    Menu, MenuBar, MenuBarState, MenuDrawEnv, MenuItem, NavInput, NumberInput, Pager, Popover,
     PopoverSide, PressState, Pressable, ProgressBar, ProgressFill, RadioGroup, ScrollState,
     ScrollView, SelectionMode, Separator, Severity, Slider, Splitter, Srgb, StatusCell, StyleKey,
     StyleOverlay, StyleResolver, Table, TableCell, TableColumn, Tabs, TextAlign, TextBlock,
@@ -3991,6 +3991,8 @@ fn render_gallery(
     // Reserved by the flow inside the scope below, used afterwards. The scope
     // runs unconditionally, so deferred init is sound (and avoids a dead store).
     let tooltip_rect;
+    // The hovered key's hint, painted with the other layers.
+    let mut key_hints = HintState::new();
     let content_bottom;
     // Hovered toolbars whose tooltips paint after the base layer, through the
     // toolbar's own overlay step (`draw_open_layer`) exactly as a host would —
@@ -9072,7 +9074,7 @@ fn render_gallery(
                 "sections with toolbar · collapsed · hovered header · fixed · splitter hovered",
             );
             use wgpu_gameui::{
-                DockSection, DockStack, DockStackState, ListRow, ListView, SearchField,
+                DockAction, DockSection, DockStack, DockStackState, ListRow, ListView, SearchField,
             };
 
             let projects = [
@@ -9090,8 +9092,8 @@ fn render_gallery(
                 ("Add dark scrollbar to composer", "01a0106b · 21 msgs", "1d"),
                 ("Tauri build fails on Fedora", "3b504918 · 64 msgs", "2d"),
             ];
-            let rescan = [PhosphorIcon::ArrowsClockwise];
-            let plus = [PhosphorIcon::Plus];
+            let rescan = [DockAction::new(PhosphorIcon::ArrowsClockwise, "Rescan")];
+            let plus = [DockAction::new(PhosphorIcon::Plus, "New Session").shortcut("Ctrl+N")];
             let sidebar = [
                 DockSection::new("Projects")
                     .count(projects.len())
@@ -9213,10 +9215,13 @@ fn render_gallery(
                 "DockSection",
                 "22 px raised header · count · ghost keys · toolbar strip",
             );
-            use wgpu_gameui::{DockSection, DockStack, DockStackState, SearchField};
+            use wgpu_gameui::{DockAction, DockSection, DockStack, DockStackState, SearchField};
 
-            let plus = [PhosphorIcon::Plus];
-            let rescan = [PhosphorIcon::ArrowsClockwise, PhosphorIcon::Plus];
+            let plus = [DockAction::new(PhosphorIcon::Plus, "New Session")];
+            let rescan = [
+                DockAction::new(PhosphorIcon::ArrowsClockwise, "Rescan"),
+                DockAction::new(PhosphorIcon::Plus, "Add Project"),
+            ];
             const SECTION_ID: u64 = 0xD5EC;
             const SECTION_SEARCH_ID: u64 = 0xD5EA;
             // (label, section, cell height, pointer on the header)
@@ -9467,7 +9472,12 @@ fn render_gallery(
         // Tooltip target last: its popup floats down-and-right into the empty
         // headroom below, overlapping no other widget. The reserve keeps the
         // popup inside the section's image.
-        flow.section(list, Category::Feedback, "Tooltip", "TooltipLayer");
+        flow.section(
+            list,
+            Category::Feedback,
+            "Tooltip",
+            "TooltipLayer · a key's hint",
+        );
         let r = flow.cell(list, "Tooltip target", 120.0, 24.0);
         flow.reserve(90.0);
         list.rounded_rect(r, 4.0, [0.25, 0.30, 0.40, 1.0]);
@@ -9477,6 +9487,25 @@ fn render_gallery(
                 .with_color(200, 210, 230),
         );
         tooltip_rect = r;
+        {
+            use wgpu_gameui::{IconKey, TooltipHint, TooltipSide};
+            let r = flow.cell(list, "Key hint · hovered", 180.0, 26.0);
+            let key = Rect::new(r.x, r.y, 24.0, 26.0);
+            let over = InputState {
+                mouse_x: key.x + 12.0,
+                mouse_y: key.y + 12.0,
+                ..Default::default()
+            };
+            let hint = TooltipHint::new("New Session")
+                .shortcut("Ctrl+N")
+                .side(TooltipSide::Right);
+            IconKey::glyph("+", IconKey::TOOLBAR).draw_with_tooltip(
+                key,
+                hint,
+                &mut DrawContext::new(list, &mut focus, &theme, &over, W as f32, 600.0)
+                    .with_hints(&mut key_hints),
+            );
+        }
 
         // Leave headroom below the last row for the tooltip popup. Finalize the
         // section map before moving it out for per-section image generation.
@@ -9603,6 +9632,12 @@ fn render_gallery(
             h as f32,
         );
     }
+
+    key_hints.draw_into_layers(
+        &mut layers,
+        &StyleResolver::new(&theme),
+        Rect::new(0.0, 0.0, W as f32, h as f32),
+    );
 
     // Dump the layout report alongside the PNG. The gallery is the largest real
     // corpus of this crate's own widgets, so it is also the best check on

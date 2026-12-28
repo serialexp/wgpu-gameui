@@ -11,7 +11,7 @@ use crate::text::TextBlock;
 #[cfg(feature = "phosphor-icons")]
 use super::Icon;
 use super::material::Tone;
-use super::{DrawContext, FocusId, PressState, Pressable};
+use super::{DrawContext, FocusId, PressState, Pressable, TooltipHint};
 
 /// What a key's face shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,6 +244,21 @@ impl IconKey {
     pub fn draw(&self, rect: Rect, ctx: &mut DrawContext) -> crate::Response {
         self.pressable()
             .draw(rect, ctx, |key, ctx| self.draw_face(key.face, key, ctx))
+    }
+
+    /// [`draw`](Self::draw), with `hint` beside the key while the pointer is
+    /// on it or it has the keyboard focus (the Forge `IconKey`'s `title`). A
+    /// disabled key shows it too. The host paints it; see
+    /// [`HintState`](super::HintState).
+    pub fn draw_with_tooltip(
+        &self,
+        rect: Rect,
+        hint: TooltipHint,
+        ctx: &mut DrawContext,
+    ) -> crate::Response {
+        let response = self.draw(rect, ctx);
+        ctx.tooltip(rect, self.focus_id, hint);
+        response
     }
 
     /// Draw the icon or glyph centred on `face`, in the ink for `key`'s state.
