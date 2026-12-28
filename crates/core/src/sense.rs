@@ -118,10 +118,57 @@ impl<'a> Sensor<'a> {
             },
             list,
         );
+        self.close_area();
+        out
+    }
+
+    /// Open an [`area`](Self::area) without a closure, for bindings whose
+    /// content is drawn between two calls (a script's "begin scroll" and
+    /// "end scroll"). `true` means the pointer is taken: draw the widget with
+    /// [`mouse_consumed`](InputState::mouse_consumed) set. Every open needs a
+    /// [`close_area`](Self::close_area), innermost first, on a sensor with the
+    /// same scene.
+    #[must_use]
+    pub fn open_area(&mut self, list: &DrawList, rect: Rect) -> bool {
+        begin_area(
+            self.scene.as_deref_mut(),
+            list,
+            rect,
+            PointerPolicy::Target,
+            self.layer,
+            self.input,
+        )
+    }
+
+    /// Close the innermost area opened with [`open_area`](Self::open_area).
+    pub fn close_area(&mut self) {
         if let Some(scene) = self.scene.as_deref_mut() {
             scene.end_area();
         }
-        out
+    }
+
+    /// Whether the pointer is over `rect`, in `list`'s current local space:
+    /// a question that takes the pointer from nothing, for a highlight behind
+    /// widgets or a hint about them. What was drawn later inside `rect` is
+    /// part of it, so a row stays hovered over its own keys. What was drawn
+    /// over it and reaches outside it (a window, an open list), or a modal or
+    /// popup layer above it, hides it. The clip isn't looked at.
+    ///
+    /// A place asked about for the first time answers from the pointer alone.
+    /// To act on a press, use [`sense`](Self::sense) or [`area`](Self::area).
+    pub fn pointer_over(&mut self, list: &DrawList, rect: Rect) -> bool {
+        if self.input.mouse_consumed {
+            return false;
+        }
+        let transform = list.current_transform();
+        let pointer = [self.input.mouse_x, self.input.mouse_y];
+        match self.scene.as_deref_mut() {
+            Some(scene) => scene.pointer_over(rect, transform, scene_layer(self.layer), pointer),
+            None => transform.try_inverse().is_some_and(|inverse| {
+                let [x, y] = inverse.transform_point(pointer);
+                rect.contains(x, y)
+            }),
+        }
     }
 }
 

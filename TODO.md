@@ -585,13 +585,6 @@ harden those foundations rather than create parallel replacements.
       provide one surface-host rendering path for clear/load policy, `DrawList`
       or `LayerStack`, submit, and present.
 
-- [ ] **P2 — Give the Lua host an interaction scene.** `UiHost` has none, so
-      in a Lua UI a click on something drawn over a widget still reaches the
-      widget too (Rust hosts no longer have this). It needs a scene per draw
-      target, as `run_in_virtual_context` draws offscreen screens in spaces of
-      their own, passed to every `DrawContext` the bindings make; its
-      hand-tested buttons and `UiIsMouseInRect` go through it as well. Scripts
-      would see widgets idle in their first frame.
 - [ ] **P2 — Split the largest source files.** `text.rs`, `ui_context.rs`,
       `widgets/draw_list.rs`, the Lua bindings' `mod.rs` and
       `tests/widget_gallery.rs` are each over 5,000 lines (`gt health list

@@ -576,3 +576,115 @@ fn without_a_scene_an_area_hides_nothing() {
         .area(&mut list, area(), |own, _| !own.input().mouse_consumed);
     assert!(free);
 }
+
+/// Ask whether the pointer is over `area()`, then draw each of `later` as an
+/// area of its own.
+fn over(rig: &mut Rig, input: &InputState, popup: Option<Rect>, later: &[Rect]) -> bool {
+    rig.frame(input, popup, |sensor, list| {
+        let over = sensor.pointer_over(list, area());
+        for &rect in later {
+            sensor.area(list, rect, |_, _| ());
+        }
+        over
+    })
+}
+
+#[test]
+fn a_question_answers_at_once_and_takes_the_pointer_from_nothing() {
+    let mut rig = Rig::default();
+    let mut draw = |input: &InputState| {
+        rig.frame(input, None, |sensor, list| {
+            let free = sensor.area(list, area(), |own, _| !own.input().mouse_consumed);
+            (free, sensor.pointer_over(list, area()))
+        })
+    };
+    assert_eq!(draw(&at(20.0, 20.0)), (false, true));
+    assert_eq!(draw(&press(20.0, 20.0)), (true, true));
+    assert_eq!(draw(&at(200.0, 20.0)), (true, false));
+}
+
+#[test]
+fn a_question_counts_what_lies_inside_its_rect_but_not_what_reaches_out() {
+    let input = at(20.0, 20.0);
+    let key = Rect::new(15.0, 15.0, 20.0, 20.0);
+    let window = Rect::new(0.0, 0.0, 60.0, 200.0);
+    for (later, expected) in [
+        (&[key][..], true),
+        (&[area()][..], true),
+        (&[window][..], false),
+        (&[window, key][..], false),
+    ] {
+        let mut rig = Rig::default();
+        over(&mut rig, &input, None, later);
+        assert_eq!(over(&mut rig, &input, None, later), expected, "{later:?}");
+    }
+}
+
+#[test]
+fn a_question_under_a_popup_is_answered_no_however_small_the_popup() {
+    let mut rig = Rig::default();
+    let popup = Some(Rect::new(15.0, 15.0, 20.0, 20.0));
+    for _ in 0..2 {
+        assert!(!over(&mut rig, &at(20.0, 20.0), popup, &[]));
+    }
+    assert!(over(&mut rig, &at(80.0, 20.0), popup, &[]));
+}
+
+#[test]
+fn asking_now_and_then_leaves_the_area_in_the_same_place_its_press() {
+    let mut rig = Rig::default();
+    let mut draw = |input: &InputState, ask: bool| {
+        rig.frame(input, None, |sensor, list| {
+            if ask {
+                sensor.pointer_over(list, area());
+            }
+            sensor.area(list, area(), |own, _| {
+                own.input().mouse_clicked && !own.input().mouse_consumed
+            })
+        })
+    };
+    draw(&at(20.0, 20.0), true);
+    assert!(draw(&press(20.0, 20.0), false));
+}
+
+#[test]
+fn an_area_opened_and_closed_by_hand_holds_what_is_drawn_between() {
+    let mut rig = Rig::default();
+    let mut draw = |input: &InputState| {
+        rig.frame(input, None, |sensor, list| {
+            let taken = sensor.open_area(list, area());
+            let row = sensor.area(list, area(), |own, _| !own.input().mouse_consumed);
+            sensor.close_area();
+            (!taken, row)
+        })
+    };
+    draw(&at(20.0, 20.0));
+    assert_eq!(draw(&press(20.0, 20.0)), (true, true));
+}
+
+#[test]
+fn a_host_can_choose_which_layer_blocks() {
+    let mut scene = InteractionScene::new();
+    let list = DrawList::new();
+    let mut frame = |input: &InputState, block: Option<usize>| {
+        scene.begin_frame(input);
+        let elsewhere = Rect::new(200.0, 200.0, 10.0, 10.0);
+        let mut on = |id, rect, layer| {
+            Sensor::new(Some(&mut scene), input, Some(layer))
+                .sense(&list, id, rect, true)
+                .clicked
+        };
+        let clicked = on(BACK, area(), 0);
+        on(FRONT, elsewhere, 1);
+        if let Some(index) = block {
+            scene.block_below(index, None);
+        }
+        scene.end_frame(&[]);
+        clicked
+    };
+    frame(&at(20.0, 20.0), Some(1));
+    assert!(!frame(&press(20.0, 20.0), None));
+    assert!(frame(&press(20.0, 20.0), Some(0)));
+    // A layer's block is under what is drawn on the layer itself.
+    assert!(frame(&press(20.0, 20.0), None));
+}

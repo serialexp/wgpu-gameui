@@ -134,6 +134,17 @@ impl HitRegion {
         let local = inverse.transform_point(world);
         self.shape.contains(local).then_some(local)
     }
+
+    /// Whether what shows of this region on screen is within `bounds`, give
+    /// or take rounding.
+    fn shows_within(&self, bounds: Rect) -> bool {
+        let placed = self.transform.transform_rect_aabb(self.shape.bounds());
+        let shown = match self.clip {
+            Some(clip) => placed.intersection(clip),
+            None => Some(placed),
+        };
+        shown.is_none_or(|shown| bounds.contains_rect(shown, 0.5))
+    }
 }
 
 /// Per-frame interaction result for a widget.
@@ -244,6 +255,15 @@ impl Area {
     }
 }
 
+/// Where a [`Sensor::pointer_over`](crate::Sensor::pointer_over) question was
+/// asked.
+#[derive(Clone, Copy, Debug)]
+struct Probe {
+    rect: Rect,
+    transform: Affine2,
+    order: OrderKey,
+}
+
 /// Previous/current retained interaction geometry for one UI surface.
 #[derive(Debug, Default)]
 pub struct InteractionScene {
@@ -256,6 +276,13 @@ pub struct InteractionScene {
     open_areas: Vec<usize>,
     /// The areas of `previous_areas` under the pointer.
     areas_under_pointer: Vec<usize>,
+    /// The questions asked with [`pointer_over`](Self::pointer_over) in the
+    /// previous frame and in this one, in asking order. Apart from the areas,
+    /// so asking one more doesn't change which area is which.
+    previous_probes: Vec<Probe>,
+    current_probes: Vec<Probe>,
+    /// The previous frame's targets under the pointer, topmost first.
+    targets_under_pointer: Vec<HitRegion>,
     /// Where the topmost target under the pointer is, disabled or not.
     top: Option<OrderKey>,
     /// Where the region that took the press being held (or let go of this
@@ -290,6 +317,8 @@ impl InteractionScene {
         self.current_areas.clear();
         self.open_areas.clear();
         self.areas_under_pointer.clear();
+        self.current_probes.clear();
+        self.targets_under_pointer.clear();
 
         let world = [input.mouse_x, input.mouse_y];
         self.areas_under_pointer.extend(
@@ -322,10 +351,12 @@ impl InteractionScene {
 
         // The topmost target takes the pointer; a disabled one takes it from
         // everything below and keeps it.
-        let top = hits
-            .iter()
-            .map(|(_, _, region, _)| region)
-            .find(|region| region.pointer_policy == PointerPolicy::Target);
+        self.targets_under_pointer.extend(
+            hits.iter()
+                .map(|(_, _, region, _)| *region)
+                .filter(|region| region.pointer_policy == PointerPolicy::Target),
+        );
+        let top = self.targets_under_pointer.first();
         self.top = top.map(|region| region.order);
         self.winner = top.filter(|region| region.enabled).map(|region| region.id);
 
@@ -517,6 +548,63 @@ impl InteractionScene {
         self.top.is_some_and(|top| top > end)
     }
 
+    /// Whether the pointer (`pointer`, on screen) is over `rect`, with
+    /// nothing in its way: see
+    /// [`Sensor::pointer_over`](crate::Sensor::pointer_over).
+    pub(crate) fn pointer_over(
+        &mut self,
+        rect: Rect,
+        transform: Affine2,
+        layer: u32,
+        pointer: [f32; 2],
+    ) -> bool {
+        let ordinal = self.current_probes.len();
+        self.next_sequence += 1;
+        self.current_probes.push(Probe {
+            rect,
+            transform,
+            order: OrderKey {
+                layer,
+                sequence: self.next_sequence,
+            },
+        });
+        let over = transform.try_inverse().is_some_and(|inverse| {
+            let [x, y] = inverse.transform_point(pointer);
+            rect.contains(x, y)
+        });
+        if !over || self.targets_under_pointer.is_empty() {
+            return over;
+        }
+        // The same question last frame, found by its place. Without it there
+        // is no telling what was drawn over it.
+        let Some(was) = self
+            .previous_probes
+            .iter()
+            .enumerate()
+            .filter(|(_, was)| {
+                was.rect == rect && was.transform == transform && was.order.layer == layer
+            })
+            .min_by_key(|(index, _)| index.abs_diff(ordinal))
+            .map(|(_, was)| was.order)
+        else {
+            return true;
+        };
+        let bounds = transform.transform_rect_aabb(rect);
+        self.targets_under_pointer
+            .iter()
+            .take_while(|region| region.order > was)
+            .all(|region| region.order.sequence != 0 && region.shows_within(bounds))
+    }
+
+    /// Keep the pointer on layer `index` of the frame's
+    /// [`LayerStack`](crate::LayerStack) from everything below it, over `area`
+    /// or everywhere for `None`. [`end_frame`](Self::end_frame) does this for
+    /// the layers it is given, by their kind; this is for a host with rules of
+    /// its own about which modal counts, which then ends the frame with `&[]`.
+    pub fn block_below(&mut self, index: usize, area: Option<Rect>) {
+        self.block(crate::sense::scene_layer(Some(index)), area);
+    }
+
     /// Keep the pointer on `layer` from every layer below it: over `area`,
     /// or everywhere for `None` (a modal). The blocker is a disabled region
     /// under everything drawn on `layer` itself, whenever that is drawn, so
@@ -559,6 +647,8 @@ impl InteractionScene {
         }
         std::mem::swap(&mut self.previous, &mut self.current);
         std::mem::swap(&mut self.previous_areas, &mut self.current_areas);
+        std::mem::swap(&mut self.previous_probes, &mut self.current_probes);
+        self.current_probes.clear();
         self.current.clear();
         self.current_areas.clear();
         self.open_areas.clear();

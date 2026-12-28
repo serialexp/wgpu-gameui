@@ -20,9 +20,9 @@
 
 use mlua::prelude::*;
 use wgpu_gameui::layout::Rect;
-use wgpu_gameui::{DragId, DrawContext, StyleKey, StyleResolver, Window, WindowState};
+use wgpu_gameui::{DragId, StyleKey, StyleResolver, Window, WindowState};
 
-use super::{is_input_disabled, theme_of, ui_of, with_ctx};
+use super::{pointer, theme_of, ui_of, with_ctx};
 
 /// The title strip height and the border width the window paints with.
 fn chrome_metrics(style: &StyleResolver) -> (f32, f32) {
@@ -38,7 +38,6 @@ pub(super) fn register(lua: &Lua, g: &LuaTable) -> LuaResult<()> {
             |lua, (id, title, x, y, w, h): (i64, String, f32, f32, f32, f32)| {
                 with_ctx(Ok(LuaValue::Nil), |ctx| {
                     let theme = theme_of(lua);
-                    let disabled = is_input_disabled(ctx);
                     let (screen_w, screen_h) = ctx.screen;
                     let ui = ui_of(ctx);
                     let inv = ui.list().current_transform().inverse();
@@ -49,24 +48,16 @@ pub(super) fn register(lua: &Lua, g: &LuaTable) -> LuaResult<()> {
                     let [mx, my] = inv.transform_point([input.mouse_x, input.mouse_y]);
                     input.mouse_x = mx;
                     input.mouse_y = my;
-                    if disabled {
-                        input.mouse_consumed = true;
-                    }
                     let mut state = WindowState::new(Rect::new(x, y, w.max(1.0), h.max(1.0)));
                     // SAFETY: as every widget binding: the frame's context
-                    // outlives this call, and `ui`, `focus` and `drag` are
-                    // disjoint fields of it.
-                    let ui = unsafe { &mut *ctx.ui };
-                    let list = ui.list();
-                    let focus = unsafe { &mut *ctx.focus };
+                    // outlives this call, and `drag` is apart from what
+                    // `draw_widget` borrows of it.
                     let drag = unsafe { &mut *ctx.drag_capture };
-                    let mut draw_ctx =
-                        DrawContext::new(list, focus, &theme, &input, ctx.screen.0, ctx.screen.1);
-                    let out = Window::new(id as DragId, &title).bounds(bounds).draw(
-                        &mut state,
-                        drag,
-                        &mut draw_ctx,
-                    );
+                    let out = pointer::draw_widget(ctx, &theme, &input, |cx| {
+                        Window::new(id as DragId, &title)
+                            .bounds(bounds)
+                            .draw(&mut state, drag, cx)
+                    });
                     let t = lua.create_table()?;
                     t.set("x", state.rect.x)?;
                     t.set("y", state.rect.y)?;

@@ -23,6 +23,7 @@ use wgpu_gameui::{
 
 use crate::bindings::{self, FontCache, ImageState};
 use crate::sandbox::new_sandboxed_lua;
+use crate::scene::UiScene;
 use crate::script_set::{self, ModuleSource};
 
 /// Default filesystem poll interval for hot-reloading scripts.
@@ -30,6 +31,11 @@ pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(500);
 
 /// Maximum number of per-frame runtime errors logged before suppressing spam.
 const MAX_LOGGED_ERRORS: u32 = 3;
+
+/// Frames ([`UiHost::begin_cursor_frame`]) an offscreen screen's hit scene is
+/// kept without being drawn on: it may be drawn every few frames only, and one
+/// that is gone for good shouldn't be kept.
+const SCREEN_SCENE_FRAMES: u64 = 600;
 
 /// Extra-bindings installer invoked whenever a VM is built (initial load and
 /// every hot reload).
@@ -57,6 +63,13 @@ pub struct UiHost {
     cursor: CursorState,
     blur_request: Option<f32>,
     blur_breaks: Vec<(usize, f32)>,
+    /// The hit scene of the screen: [`UiHost::draw_with`] and the virtual
+    /// contexts drawn over it.
+    scene: UiScene,
+    /// Those of the offscreen screens, by handle, with the frame each was last
+    /// drawn on.
+    screen_scenes: HashMap<u32, (UiScene, u64)>,
+    frame: u64,
     defer_focus_end: bool,
     make_interactive: bool,
     tooltip_layer: TooltipLayer,
@@ -150,6 +163,9 @@ impl UiHost {
             cursor: CursorState::new(),
             blur_request: None,
             blur_breaks: Vec::new(),
+            scene: UiScene::new(),
+            screen_scenes: HashMap::new(),
+            frame: 0,
             defer_focus_end: false,
             make_interactive: false,
             tooltip_layer: TooltipLayer::new(),
@@ -293,6 +309,7 @@ impl UiHost {
         self.tooltip_layer.clear();
         self.toast_stack.tick(dt);
         self.tooltip_layer.tick(dt, &input);
+        self.scene.begin_frame(&input);
 
         let input_for_post = input.clone();
         let base_input = layers.input_for_base(&input);
@@ -320,6 +337,7 @@ impl UiHost {
             &mut self.tooltip_layer,
             &mut self.toast_stack,
         );
+        bindings::set_scene(&mut self.scene);
         let result = draw.call::<()>(arg);
         drop(guard);
         drop(ui);
@@ -336,13 +354,14 @@ impl UiHost {
                 &input_for_post,
                 screen.0,
                 screen.1,
-            );
+            )
+            .with_interactions(&mut self.scene.hits);
             self.toast_stack
                 .draw(Rect::new(0.0, 0.0, screen.0, screen.1), &mut toast_ctx);
         }
 
         if !self.defer_focus_end {
-            self.focus.end_frame(None);
+            self.end_focus_frame(layers);
         }
         if let Err(e) = result {
             self.log_error("calling draw()", &e);
@@ -351,6 +370,13 @@ impl UiHost {
 
     /// Run a custom Lua draw callback inside this host's `UiContext` fitted to
     /// a virtual `virtual_size` canvas (e.g. 1920×1080) inside `target_size`.
+    ///
+    /// Its widgets and the script's keep clicks from each other by what is
+    /// drawn over what when it runs in the same frame as [`Self::draw_with`]:
+    /// after it, with [`Self::set_defer_focus_end`] on, and before
+    /// [`Self::end_focus_frame`]. An offscreen target (`image_override`) is a
+    /// surface of its own, known by its `screen_handle`, which must not be `0`
+    /// for that.
     #[allow(clippy::too_many_arguments)]
     pub fn run_in_virtual_context(
         &mut self,
@@ -392,6 +418,7 @@ impl UiHost {
         ui.scale(sx, sy);
         let root_transform_inv = ui.list().current_transform().inverse();
         let mut mod_interactive = false;
+        let scene_input = input.clone();
         let image_state = image_override.unwrap_or(&mut self.image);
         let guard = bindings::enter(
             &mut ui,
@@ -418,8 +445,20 @@ impl UiHost {
         if screen_handle != 0 {
             bindings::set_screen_handle(screen_handle);
         }
+        let mut screen_scene = None;
         if is_offscreen {
             bindings::set_ignore_modal_arbiter(true);
+            if screen_handle != 0 {
+                let (scene, drawn) = self.screen_scenes.entry(screen_handle).or_default();
+                *drawn = self.frame;
+                scene.begin_frame(&scene_input);
+                screen_scene = Some(scene);
+            }
+        }
+        if let Some(scene) = screen_scene.as_deref_mut() {
+            bindings::set_scene(scene);
+        } else if !is_offscreen && self.scene.is_open() {
+            bindings::set_scene(&mut self.scene);
         }
         if track_blur_breaks {
             bindings::set_blur_layer_tracker(&mut self.blur_breaks, initial_layers);
@@ -431,6 +470,10 @@ impl UiHost {
         }
         drop(guard);
         ui.pop();
+        drop(ui);
+        if let Some(scene) = screen_scene {
+            scene.end_frame(layers.layers());
+        }
         if mod_interactive {
             self.make_interactive = true;
         }
@@ -477,15 +520,22 @@ impl UiHost {
         self.defer_focus_end = defer;
     }
 
-    /// Finish the focus cycle when [`Self::set_defer_focus_end`] was enabled.
-    pub fn end_focus_frame(&mut self) {
+    /// Finish the frame's focus cycle and hit scene when
+    /// [`Self::set_defer_focus_end`] was enabled: after everything drawn on
+    /// the screen, with its `layers` before they are cleared.
+    pub fn end_focus_frame(&mut self, layers: &LayerStack) {
         self.focus.end_frame(None);
+        self.scene.end_frame(layers.layers());
     }
 
     /// Reset per-frame cursor, blur-break, and modal-arbiter frame counter state.
     pub fn begin_cursor_frame(&mut self) {
         self.cursor.begin_frame();
         self.blur_breaks.clear();
+        self.frame += 1;
+        let frame = self.frame;
+        self.screen_scenes
+            .retain(|_, (_, drawn)| frame - *drawn <= SCREEN_SCENE_FRAMES);
         bindings::advance_frame_no();
     }
 
@@ -500,6 +550,10 @@ impl UiHost {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "host_scene_tests.rs"]
+mod scene_tests;
 
 #[cfg(test)]
 mod tests {

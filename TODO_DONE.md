@@ -7,6 +7,22 @@ then the dated batches in the order they were written.
 
 ---
 
+## Clicks in a Lua UI (2026-12-28)
+
+- [x] **P2 — Give the Lua host an interaction scene.** A press reaches only
+      the widget drawn on top, also under windows, modals, popups and a mod's
+      virtual context. `UiHost` keeps a `UiScene` for the screen and one per
+      offscreen `screen_handle` (dropped after 600 frames undrawn); a host
+      calling `enter` itself owns `UiScene`s, begins and ends them around the
+      frame and hands one over with `set_scene`. `UiHost::end_focus_frame`
+      takes the `LayerStack`. Of ranked modals only the winner keeps presses
+      from what is below. `UiIsMouseInRect` is a question
+      (`Sensor::pointer_over`): it takes the pointer from nothing, so a row
+      stays hovered over its own key. A widget is idle in its first frame.
+      Core gained `Sensor::open_area`/`close_area`,
+      `InteractionScene::block_below` and `UiContext::active_layer`.
+      `UiTextButton` with input disabled is drawn now; it used to vanish.
+
 ## Colours widgets drew on their own (2026-12-28)
 
 - [x] **P2 — The last widgets that hard-code Forge**, with the `SpanTabs`,

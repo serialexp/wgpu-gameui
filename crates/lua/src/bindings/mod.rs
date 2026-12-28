@@ -19,17 +19,18 @@ use wgpu_gameui::layout::{LayoutResult, Rect, vstack_fit};
 use wgpu_gameui::render::NineSliceId;
 use wgpu_gameui::{
     Affine2, Banner, Button, Checkbox, ColorPicker, CursorIcon, CursorState, DragCapture,
-    DragHandle, DragId, DrawContext, FocusId, FocusState, FontHandle, FontSystemHandle, Group,
-    HitZone, Hsva, InputState, NumberInput, Panel, ProgressBar, RadioGroup, ScrollBegin,
-    ScrollState, ScrollView, Separator, Severity, Slider, StyleKey, StyleResolver, Tabs, TextAlign,
-    TextBlock, TextInput, TextStyleRange, Theme, Toast, ToastStack, TooltipContent, TooltipLayer,
-    TreeAction, TreeNode, TreeState, UiContext, UiRenderer, Underline, Weight, WrapMode,
-    load_font_file,
+    DragHandle, DragId, FocusId, FocusState, FontHandle, FontSystemHandle, Group, HitZone, Hsva,
+    InputState, NumberInput, Panel, ProgressBar, RadioGroup, ScrollBegin, ScrollState, ScrollView,
+    Separator, Severity, Slider, StyleKey, StyleResolver, Tabs, TextAlign, TextBlock, TextInput,
+    TextStyleRange, Theme, Toast, ToastStack, TooltipContent, TooltipLayer, TreeAction, TreeNode,
+    TreeState, UiContext, UiRenderer, Underline, Weight, WrapMode, load_font_file,
 };
 use wgpu_gameui::{ProgressFill, indeterminate_step, spinner as busy_spinner};
 
 use crate::button_tone::button_tone;
+use crate::scene::UiScene;
 
+mod pointer;
 mod prompts;
 mod window;
 
@@ -680,6 +681,9 @@ fn measure_inline_segments(
     (w, h)
 }
 
+/// Draw `segments` in a box at (`start_x`, `start_y`), and return the id of the
+/// link clicked. Only `links` take the pointer: a key's label leaves it to the
+/// key.
 #[allow(clippy::too_many_arguments)]
 fn draw_inline_segments_at(
     ctx: &mut UiCtx,
@@ -691,9 +695,9 @@ fn draw_inline_segments_at(
     box_w: f32,
     box_h: f32,
     wrap_width: Option<f32>,
+    links: bool,
 ) -> Option<String> {
     let ui_ptr = ctx.ui;
-    let disabled = is_input_disabled(ctx);
     let clicked_flag = ctx.input.mouse_clicked;
     let (mx, my) = (ctx.input.mouse_x, ctx.input.mouse_y);
     let (in_clip, local_mouse) = {
@@ -740,15 +744,14 @@ fn draw_inline_segments_at(
                         continue;
                     }
                     let ty = cursor_y + (line.height - *sth) * 0.5;
-                    if let Some(lid) = link_id
-                        && !disabled
+                    let link_rect = Rect::new(cursor_x, ty, *stw, *sth);
+                    if links
+                        && let Some(lid) = link_id
+                        && pointer::reaches(ctx, link_rect)
                         && clicked_flag
                         && in_clip
                         && clicked_link.is_none()
-                        && local_mouse[0] >= cursor_x
-                        && local_mouse[0] <= cursor_x + *stw
-                        && local_mouse[1] >= ty
-                        && local_mouse[1] <= ty + *sth
+                        && link_rect.contains(local_mouse[0], local_mouse[1])
                     {
                         clicked_link = Some((*lid).to_string());
                     }
@@ -899,12 +902,11 @@ struct UiCtx {
     /// `draw()`.
     scroll_states: *mut HashMap<String, ScrollState>,
     /// Open `UiBeginScroll` regions awaiting their `UiEndScroll` (supports
-    /// nesting). Each entry is `(id, viewport_local, transform, ScrollBegin)`.
-    /// The viewport is stored in **local** (pre-transform) space and the
-    /// begin-time `transform` is kept so `UiEndScroll` can rebuild the matching
-    /// `ScrollView` for its bars and localize the mouse into the same space —
-    /// see `UiBeginScroll` for why this avoids the double-transform.
-    scroll_stack: Vec<(String, Rect, Affine2, ScrollBegin)>,
+    /// nesting).
+    scroll_stack: Vec<OpenScroll>,
+    /// The surface's hit scene ([`set_scene`]); null without one, and widgets
+    /// then test the pointer without knowing what covers them.
+    scene: *mut UiScene,
     /// Pointer to the `UiScript`-owned slider drag arbiter. Valid only during
     /// `draw()`. Persisted across frames so a drag survives the frame boundary.
     drag_capture: *mut DragCapture,
@@ -1036,6 +1038,23 @@ struct UiCtx {
     /// HUD-wide `MODAL_ARBITER` so background monitor ticks do not read or mutate
     /// main-screen modal state.
     ignore_modal_arbiter: bool,
+}
+
+/// A `UiBeginScroll` region awaiting its `UiEndScroll`.
+struct OpenScroll {
+    id: String,
+    /// The viewport in **local** (pre-transform) space, with the begin-time
+    /// `transform`, so `UiEndScroll` can rebuild the matching `ScrollView` for
+    /// its bars and localize the mouse into the same space — see
+    /// `UiBeginScroll` for why this avoids the double-transform.
+    viewport: Rect,
+    transform: Affine2,
+    begun: ScrollBegin,
+    area: pointer::OpenArea,
+    /// `mouse_consumed` as it was outside the region.
+    outer_consumed: bool,
+    /// The layer it was opened on.
+    layer: Option<usize>,
 }
 
 /// Canvas-space bounding box accumulated inside `UiBeginFrame()` .. `UiEndFrame()`.
@@ -1223,6 +1242,7 @@ pub fn enter<'a>(
             input,
             scroll_states: scroll_ptr,
             scroll_stack: Vec::new(),
+            scene: std::ptr::null_mut(),
             drag_capture: drag_ptr,
             slider_prev_active,
             image: image_ptr,
@@ -1290,6 +1310,24 @@ pub fn set_mod_draw_scope(
             ctx.text_input_seq = 0;
         }
     });
+}
+
+/// Resolve the active `UiCtx`'s widgets through `scene`, so a click on
+/// something drawn over a widget doesn't reach the widget too. Call it after
+/// [`enter`], with the scene of the surface being drawn on, its frame begun.
+/// `scene` must stay alive and untouched until the guard drops.
+pub fn set_scene(scene: &mut UiScene) {
+    let scene = scene as *mut UiScene;
+    UI.with(|c| {
+        if let Some(ctx) = c.borrow_mut().as_mut() {
+            ctx.scene = scene;
+        }
+    });
+}
+
+/// The modal the arbiter gives the input to, of those opened this frame.
+pub(crate) fn winning_modal() -> u32 {
+    MODAL_ARBITER.with(|m| m.borrow().cur_winner)
 }
 
 /// Set the active in-world `<screen>` entity handle returned by `UiGetScreen()`.
@@ -1412,6 +1450,7 @@ pub struct UiStackCheckpoint {
     modal_depth: usize,
     frame_depth: usize,
     modal_prev_len: usize,
+    scroll_depth: usize,
 }
 
 pub fn push_ui_checkpoint() -> Option<UiStackCheckpoint> {
@@ -1423,6 +1462,7 @@ pub fn push_ui_checkpoint() -> Option<UiStackCheckpoint> {
             modal_depth: ctx.modal_depth,
             frame_depth: ctx.frame_stack.len(),
             modal_prev_len: ctx.modal_prev_ids.len(),
+            scroll_depth: ctx.scroll_stack.len(),
         };
         let (cur_tx, cur_tint) = {
             let l = ui_of(ctx).list();
@@ -1473,6 +1513,22 @@ pub fn restore_ui_checkpoint(cp: Option<UiStackCheckpoint>) {
             }
         }
         ctx.modal_prev_ids.truncate(cp.modal_prev_len);
+        while ctx.scroll_stack.len() > cp.scroll_depth {
+            let Some(open) = ctx.scroll_stack.pop() else {
+                break;
+            };
+            if open.area.in_scene {
+                pointer::close_area(ctx);
+            }
+            ctx.input.mouse_consumed = open.outer_consumed;
+            // Its clip goes with the checkpoint's own `pop` below; its
+            // transform is one more than that pops, unless the layer it was
+            // on is closed already.
+            let ui = ui_of(ctx);
+            if ui.active_layer() == open.layer {
+                ui.list().pop_transform();
+            }
+        }
         ctx.frame_stack.truncate(cp.frame_depth);
         for lim in &mut ctx.frame_skip_limit_stack {
             *lim = (*lim).min(cp.frame_depth);
@@ -2298,6 +2354,7 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                         local.width,
                         local.height,
                         style.wrap_width,
+                        true,
                     );
                     // Advance only after drawing: `local` is relative to the
                     // pre-advance transform, exactly as the plain-text path below.
@@ -2742,22 +2799,24 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
         })?,
     )?;
     // UiIsMouseInRect(w, h) -> bool: align-aware hit test of a w×h rect at the
-    // current origin against the mouse (Teardown semantics).
+    // current origin against the mouse (Teardown semantics). It takes the mouse
+    // from nothing, so a row can ask before drawing its own keys; what is drawn
+    // over the rect and reaches outside it hides it.
     g.set(
         "UiIsMouseInRect",
         lua.create_function(|_, (w, h): (f32, f32)| {
             Ok(with_ctx(false, |ctx| {
-                if is_input_disabled(ctx) {
-                    return false;
-                }
                 let (mx, my) = (ctx.input.mouse_x, ctx.input.mouse_y);
                 let teardown_compat = ctx.teardown_compat;
                 let ui = ui_of(ctx);
-                if teardown_compat && !ui.is_in_clip_region(mx, my) {
-                    return false;
-                }
-                let r = ui.place_rect(w, h);
-                r.contains(mx, my)
+                let shown = !teardown_compat || ui.is_in_clip_region(mx, my);
+                let world = ui.place_rect(w, h);
+                let inv = ui.list().current_transform().inverse();
+                // Asked wherever the mouse is: the scene answers from what was
+                // drawn over the rect the frame before.
+                pointer::is_over(ctx, inv.transform_rect_aabb(world))
+                    && shown
+                    && world.contains(mx, my)
             }))
         })?,
     )?;
@@ -2793,6 +2852,11 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 let m = ui.list().current_transform();
                 let inv = m.inverse();
                 let (viewport_local, mut local_input) = localize(inv, world, &ctx.input);
+                let outer_consumed = ctx.input.mouse_consumed;
+                let area = pointer::open_area(ctx, viewport_local);
+                // SAFETY: as above; borrowed again after the call used it.
+                let ui = unsafe { &mut *ui_ptr };
+                local_input.mouse_consumed |= area.covered;
                 let state = states.entry(id.clone()).or_default();
                 state.content_size = [cw, ch];
                 let view = ScrollView::new(viewport_local);
@@ -2801,13 +2865,25 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 // scrollables / widgets don't also react to the same wheel.
                 ctx.input.scroll_consumed = local_input.scroll_consumed;
                 ctx.input.scroll_delta = local_input.scroll_delta;
+                // The content doesn't see the mouse where the region doesn't,
+                // or where a floating scrollbar thumb lies over it.
+                ctx.input.mouse_consumed = local_input.mouse_consumed;
                 let result = (
                     state.offset[0],
                     state.offset[1],
                     begun.inner.width,
                     begun.inner.height,
                 );
-                ctx.scroll_stack.push((id, viewport_local, m, begun));
+                let layer = ui.active_layer();
+                ctx.scroll_stack.push(OpenScroll {
+                    id,
+                    viewport: viewport_local,
+                    transform: m,
+                    begun,
+                    area,
+                    outer_consumed,
+                    layer,
+                });
                 result
             }))
         })?,
@@ -2834,26 +2910,32 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
         "UiEndScroll",
         lua.create_function(|lua, ()| {
             with_ctx((), |ctx| {
-                let Some((id, viewport_local, m, begun)) = ctx.scroll_stack.pop() else {
+                let Some(open) = ctx.scroll_stack.pop() else {
                     log::warn!("UiEndScroll called without a matching UiBeginScroll — ignored");
                     return;
                 };
+                if open.area.in_scene {
+                    pointer::close_area(ctx);
+                }
+                ctx.input.mouse_consumed = open.outer_consumed;
                 let ui_ptr = ctx.ui;
                 let scroll_ptr = ctx.scroll_states;
                 // SAFETY: see UiBeginScroll.
                 let ui = unsafe { &mut *ui_ptr };
                 let states = unsafe { &mut *scroll_ptr };
-                if let Some(state) = states.get_mut(&id) {
+                if let Some(state) = states.get_mut(&open.id) {
                     // The viewport is in local space (see UiBeginScroll); the
                     // bar hit-tests run against it, so localize the mouse into
                     // the same space using the begin-time transform.
-                    let (_, local_input) = localize(m.inverse(), viewport_local, &ctx.input);
-                    ScrollView::new(viewport_local).end(
+                    let (_, mut local_input) =
+                        localize(open.transform.inverse(), open.viewport, &ctx.input);
+                    local_input.mouse_consumed |= open.area.covered;
+                    ScrollView::new(open.viewport).end(
                         state,
                         ui.list(),
                         &wgpu_gameui::StyleResolver::new(&theme_of(lua)),
                         &local_input,
-                        begun,
+                        open.begun,
                     );
                 }
             });
@@ -3078,14 +3160,17 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     ctx.input.mouse_y,
                     ctx.input.mouse_clicked,
                 );
-                let disabled = is_input_disabled(ctx);
                 let down_flag = ctx.input.mouse_down;
                 let style = ctx.text_style.last().cloned().unwrap_or_default();
                 let hit = if dw > 0.0 && dh > 0.0 {
                     let ui = ui_of(ctx);
                     let rect = ui.place_rect(dw, dh);
+                    let inv = ui.list().current_transform().inverse();
                     let in_clip = ui.is_in_clip_region(mx, my);
-                    let hovered = !disabled && in_clip && rect.contains(mx, my);
+                    let hovered = pointer::reaches(ctx, inv.transform_rect_aabb(rect))
+                        && in_clip
+                        && rect.contains(mx, my);
+                    let ui = ui_of(ctx);
                     let pressed = hovered && down_flag;
                     let filter = if pressed {
                         style.btn_press_color.or(style.btn_hover_color)
@@ -3196,7 +3281,7 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     let clicked = if btn_img.is_some() || ctx.teardown_compat {
                         let (mx, my) = (ctx.input.mouse_x, ctx.input.mouse_y);
                         let in_clip = ui_of(ctx).is_in_clip_region(mx, my);
-                        let hovered = !is_input_disabled(ctx)
+                        let hovered = pointer::reaches(ctx, rect)
                             && in_clip
                             && rect.contains(input.mouse_x, input.mouse_y);
                         let pressed = hovered && input.mouse_down;
@@ -3267,7 +3352,7 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                             let tx = rect.x + (rect.width - mtw) * 0.5;
                             let ty = rect.y + (rect.height - mth) * 0.5;
                             let _ = draw_inline_segments_at(
-                                ctx, &style, font_sz, &segs, tx, ty, mtw, mth, None,
+                                ctx, &style, font_sz, &segs, tx, ty, mtw, mth, None, false,
                             );
                         } else {
                             let (mtw, mth) = ui_of(ctx).list().measure_text_with_font(
@@ -3306,25 +3391,13 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                         }
                         hovered && input.mouse_clicked
                     } else {
-                        let list = ui.list();
-                        let focus = unsafe { &mut *ctx.focus };
-                        let mut draw_ctx = DrawContext::new(
-                            list,
-                            focus,
-                            &theme,
-                            &input,
-                            ctx.screen.0,
-                            ctx.screen.1,
-                        );
-                        !is_input_disabled(ctx)
-                            && Button::new(&text)
-                                .tone(tone)
-                                .held(held)
-                                .draw(rect, &mut draw_ctx)
+                        pointer::draw_widget(ctx, &theme, &input, |cx| {
+                            Button::new(&text).tone(tone).held(held).draw(rect, cx)
+                        })
                     };
                     record_item_world_rect(ctx, bw, bh, world);
                     if !ctx.teardown_compat {
-                        ui.advance_cursor(bh);
+                        ui_of(ctx).advance_cursor(bh);
                     }
                     clicked
                 }))
@@ -3343,9 +3416,13 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     ctx.input.mouse_y,
                     ctx.input.mouse_clicked,
                 );
-                let rect = ui_of(ctx).place_rect(w, h);
+                let ui = ui_of(ctx);
+                let rect = ui.place_rect(w, h);
+                let inv = ui.list().current_transform().inverse();
                 record_item_world_rect(ctx, w, h, rect);
-                !is_input_disabled(ctx) && clicked_flag && rect.contains(mx, my)
+                pointer::reaches(ctx, inv.transform_rect_aabb(rect))
+                    && clicked_flag
+                    && rect.contains(mx, my)
             }))
         })?,
     )?;
@@ -3407,21 +3484,11 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                         ui.push();
                         ui.color_filter(c[0], c[1], c[2], c[3]);
                     }
-                    let out = {
-                        let list = ui.list();
-                        let focus = unsafe { &mut *ctx.focus };
-                        let mut draw_ctx = DrawContext::new(
-                            list,
-                            focus,
-                            &theme,
-                            &input,
-                            ctx.screen.0,
-                            ctx.screen.1,
-                        );
-                        Slider::new(min, max).draw(current, id, cap, rect, &mut draw_ctx)
-                    };
+                    let out = pointer::draw_widget(ctx, &theme, &input, |cx| {
+                        Slider::new(min, max).draw(current, id, cap, rect, cx)
+                    });
                     if hover_filter.is_some() {
-                        ui.pop();
+                        ui_of(ctx).pop();
                     }
                     record_item_world_rect(ctx, track_w, track_h, world);
                     // Release edge: owned the drag at frame start, no longer does.
@@ -3503,8 +3570,6 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 let world = ui.place_rect(width, height);
                 let inv = ui.list().current_transform().inverse();
                 let (rect, input) = localize(inv, world, &ctx.input);
-                let list = ui.list();
-                let focus = unsafe { &mut *ctx.focus };
                 let ts = unsafe { &mut *ctx.tree_state };
                 // Mirror the game's selection into TreeState so the widget's
                 // accent highlight matches `opts.selected` (selection lives in the
@@ -3515,10 +3580,9 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 } else if ts.is_selected(nid) {
                     ts.clear_selection();
                 }
-                let mut draw_ctx =
-                    DrawContext::new(list, focus, &theme, &input, ctx.screen.0, ctx.screen.1);
-                let out = node.draw(nid, rect, ts, &mut draw_ctx);
-                ui.advance_cursor(height);
+                let out =
+                    pointer::draw_widget(ctx, &theme, &input, |cx| node.draw(nid, rect, ts, cx));
+                ui_of(ctx).advance_cursor(height);
 
                 let t = lua.create_table()?;
                 t.set("expanded", out.expanded)?;
@@ -3597,7 +3661,6 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                             let world = ui.place_rect(width, height);
                             let inv = ui.list().current_transform().inverse();
                             let (rect, input) = localize(inv, world, &ctx.input);
-                            let list = ui.list();
                             let focus = unsafe { &mut *ctx.focus };
                             let inputs = unsafe { &mut *ctx.tree_text_inputs };
                             let ti = inputs.entry(fid).or_insert_with(|| {
@@ -3608,18 +3671,12 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                             ti.y = rect.y;
                             ti.width = rect.width;
                             ti.height = rect.height;
-                            let mut draw_ctx = DrawContext::new(
-                                list,
-                                focus,
-                                &theme,
-                                &input,
-                                ctx.screen.0,
-                                ctx.screen.1,
-                            );
-                            ti.draw(fid, &mut draw_ctx);
+                            pointer::draw_widget(ctx, &theme, &input, |cx| {
+                                ti.draw(fid, cx);
+                            });
                             record_item_world_rect(ctx, width, height, world);
-                            ui.advance_cursor(height);
-                            let focused = focus.is_focused(fid);
+                            ui_of(ctx).advance_cursor(height);
+                            let focused = unsafe { &*ctx.focus }.is_focused(fid);
                             let committed = focused && input.enter_pressed;
                             let text = ti.value.clone();
                             if committed || !focused {
@@ -3661,7 +3718,6 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                                 input.mouse_clicked = false;
                                 input.mouse_down = false;
                             }
-                            let list = ui.list();
                             let focus = unsafe { &mut *ctx.focus };
                             let inputs = unsafe { &mut *ctx.tree_text_inputs };
                             let ti = inputs.entry(fid).or_insert_with(|| {
@@ -3683,18 +3739,12 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                             ti.width = rect.width;
                             ti.height = rect.height;
                             if !is_input_disabled(ctx) {
-                                let mut draw_ctx = DrawContext::new(
-                                    list,
-                                    focus,
-                                    &td_theme,
-                                    &input,
-                                    ctx.screen.0,
-                                    ctx.screen.1,
-                                );
-                                ti.draw(fid, &mut draw_ctx);
+                                pointer::draw_widget(ctx, &td_theme, &input, |cx| {
+                                    ti.draw(fid, cx);
+                                });
                             }
                             record_item_world_rect(ctx, width, height, world);
-                            let focused = focus.is_focused(fid);
+                            let focused = unsafe { &*ctx.focus }.is_focused(fid);
                             let finished = focused && input.enter_pressed;
                             let out_text = ti.value.clone();
                             (out_text, finished, focused)
@@ -3727,8 +3777,6 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     let world = ui.place_rect(width, height);
                     let inv = ui.list().current_transform().inverse();
                     let (rect, input) = localize(inv, world, &ctx.input);
-                    let list = ui.list();
-                    let focus = unsafe { &mut *ctx.focus };
                     let inputs = unsafe { &mut *ctx.tree_text_inputs };
                     let ti = inputs.entry(fid).or_insert_with(|| {
                         let mut ti = TextInput::new(rect.x, rect.y, rect.width, rect.height)
@@ -3743,10 +3791,10 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     ti.height = rect.height;
                     ti.multiline = true;
                     ti.placeholder = placeholder.unwrap_or_default();
-                    let mut draw_ctx =
-                        DrawContext::new(list, focus, &theme, &input, ctx.screen.0, ctx.screen.1);
-                    ti.draw(fid, &mut draw_ctx);
-                    ui.advance_cursor(height);
+                    pointer::draw_widget(ctx, &theme, &input, |cx| {
+                        ti.draw(fid, cx);
+                    });
+                    ui_of(ctx).advance_cursor(height);
                     ti.value.clone()
                 }))
             },
@@ -3806,8 +3854,6 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 let world = ui.place_rect(width, height);
                 let inv = ui.list().current_transform().inverse();
                 let (rect, input) = localize(inv, world, &ctx.input);
-                let list = ui.list();
-                let focus = unsafe { &mut *ctx.focus };
                 let inputs = unsafe { &mut *ctx.tree_text_inputs };
                 // The edit buffer persists across frames (unlike UiTextInput we
                 // never drop it: the widget re-seeds it from `value` when
@@ -3829,10 +3875,10 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 if let Some(d) = decimals {
                     ni = ni.with_decimals(d.max(0) as usize);
                 }
-                let mut draw_ctx =
-                    DrawContext::new(list, focus, &theme, &input, ctx.screen.0, ctx.screen.1);
-                let out = ni.draw(value, fid, ti, rect, &mut draw_ctx);
-                ui.advance_cursor(height);
+                let out = pointer::draw_widget(ctx, &theme, &input, |cx| {
+                    ni.draw(value, fid, ti, rect, cx)
+                });
+                ui_of(ctx).advance_cursor(height);
                 (out.value, out.changed)
             }))
         })?,
@@ -3871,16 +3917,13 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                         ui.push();
                         ui.color_filter(0.50, 0.50, 0.50, 0.85);
                     }
-                    let list = ui.list();
-                    let focus = unsafe { &mut *ctx.focus };
-                    let mut draw_ctx =
-                        DrawContext::new(list, focus, &theme, &input, ctx.screen.0, ctx.screen.1);
-                    let clicked =
-                        Checkbox::new().draw(checked, &label, rect, &mut draw_ctx) && !is_disabled;
+                    let clicked = pointer::draw_widget(ctx, &theme, &input, |cx| {
+                        Checkbox::new().draw(checked, &label, rect, cx)
+                    }) && !is_disabled;
                     if is_disabled {
-                        ui.pop();
+                        ui_of(ctx).pop();
                     }
-                    ui.advance_cursor(height);
+                    ui_of(ctx).advance_cursor(height);
                     clicked
                 }))
             },
@@ -3923,10 +3966,20 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 let prev_tint = ui.list().current_tint();
                 let r = ui.place_rect(1.0, 1.0); // modal covers current placement area
                 ui.modal_begin(r);
+                let layer = ui.active_layer();
                 // Preserve the active transform & tint (e.g. mod 1920x1080 virtual-canvas
                 // scale and window animator fade) on the freshly pushed modal layer.
                 apply_affine_to_ui(ui, prev_tx);
                 ui.list().set_tint(prev_tint);
+                if ctx.teardown_compat
+                    && !ctx.ignore_modal_arbiter
+                    && let Some(layer) = layer
+                    // SAFETY: null, or valid during draw().
+                    && let Some(scene) = unsafe { ctx.scene.as_mut() }
+                {
+                    let id = ctx.modal_id_stack.last().copied().unwrap_or(0);
+                    scene.ranked_modals.push((layer, id));
+                }
             });
             Ok(())
         })?,
@@ -4681,7 +4734,7 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     _ => Separator::horizontal(),
                 };
                 sep.draw(local, list, &style);
-                ui.advance_cursor(height);
+                ui_of(ctx).advance_cursor(height);
             });
             Ok(())
         })?,
@@ -4725,7 +4778,7 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                             .with_text(show_text.unwrap_or(false)),
                     };
                     bar.draw(local, list, &style);
-                    ui.advance_cursor(height);
+                    ui_of(ctx).advance_cursor(height);
                 });
                 Ok(())
             },
@@ -4792,12 +4845,10 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     let world = ui.place_rect(width, height);
                     let inv = ui.list().current_transform().inverse();
                     let (rect, input) = localize(inv, world, &ctx.input);
-                    let list = ui.list();
-                    let focus = unsafe { &mut *ctx.focus };
-                    let mut draw_ctx =
-                        DrawContext::new(list, focus, &theme, &input, ctx.screen.0, ctx.screen.1);
-                    let pressed = banner.draw(rect, &mut draw_ctx) && !is_input_disabled(ctx);
-                    ui.advance_cursor(height);
+                    let pressed =
+                        pointer::draw_widget(ctx, &theme, &input, |cx| banner.draw(rect, cx))
+                            && !is_input_disabled(ctx);
+                    ui_of(ctx).advance_cursor(height);
                     pressed
                 }))
             },
@@ -4825,7 +4876,7 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 // Store the group info for UiGroupEnd to advance cursor.
                 // We push onto a group stack stored in... we don't have one.
                 // For now, advance by height and return content rect.
-                ui.advance_cursor(height);
+                ui_of(ctx).advance_cursor(height);
                 let t = lua.create_table()?;
                 t.set("x", content.x)?;
                 t.set("y", content.y)?;
@@ -4859,7 +4910,7 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 // `draw` returns the content rect; `UiPanel` is a bare frame the
                 // script fills itself via the cursor, so it has no use for it.
                 Panel::new().draw(local, list, &style);
-                ui.advance_cursor(height);
+                ui_of(ctx).advance_cursor(height);
             });
             Ok(())
         })?,
@@ -4890,14 +4941,15 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     let world = ui.place_rect(width, height);
                     let inv = ui.list().current_transform().inverse();
                     let (rect, input) = localize(inv, world, &ctx.input);
-                    let list = ui.list();
+                    let input = pointer::input_in(ctx, rect, input);
+                    let list = ui_of(ctx).list();
                     let style = StyleResolver::new(&theme);
                     // Lua passes a 1-based active index (symmetric with the
                     // 1-based `clicked` return); the widget wants 0-based.
                     let active0 = active.saturating_sub(1);
                     let out =
                         Tabs::new(&label_refs).draw(rect, active0, list, &style, &input, None);
-                    ui.advance_cursor(height);
+                    ui_of(ctx).advance_cursor(height);
                     let t = lua.create_table()?;
                     t.set("clicked", out.clicked.map(|c| c as i64 + 1))?; // 1-based for Lua
                     let rt = lua.create_table()?;
@@ -4938,19 +4990,17 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     let world = ui.place_rect(width, height);
                     let inv = ui.list().current_transform().inverse();
                     let (rect, input) = localize(inv, world, &ctx.input);
-                    let list = ui.list();
-                    let focus = unsafe { &mut *ctx.focus };
                     let drag = unsafe { &mut *ctx.drag_capture };
-                    let mut draw_ctx =
-                        DrawContext::new(list, focus, &theme, &input, ctx.screen.0, ctx.screen.1);
-                    let out = ColorPicker::new().with_alpha(true).draw(
-                        color,
-                        id as DragId,
-                        drag,
-                        rect,
-                        &mut draw_ctx,
-                    );
-                    ui.advance_cursor(height);
+                    let out = pointer::draw_widget(ctx, &theme, &input, |cx| {
+                        ColorPicker::new().with_alpha(true).draw(
+                            color,
+                            id as DragId,
+                            drag,
+                            rect,
+                            cx,
+                        )
+                    });
+                    ui_of(ctx).advance_cursor(height);
                     let t = lua.create_table()?;
                     let hsva_t = lua.create_table()?;
                     hsva_t.set(1, out.hsva.h)?;
@@ -4987,17 +5037,15 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     let world = ui.place_rect(width, height);
                     let inv = ui.list().current_transform().inverse();
                     let (rect, input) = localize(inv, world, &ctx.input);
-                    let list = ui.list();
-                    let focus = unsafe { &mut *ctx.focus };
                     let drag = unsafe { &mut *ctx.drag_capture };
-                    let mut draw_ctx =
-                        DrawContext::new(list, focus, &theme, &input, ctx.screen.0, ctx.screen.1);
                     let mut handle = DragHandle::new();
                     if let Some(lbl) = &label {
                         handle = handle.with_label(lbl);
                     }
-                    let out = handle.draw(id as DragId, drag, rect, &mut draw_ctx);
-                    ui.advance_cursor(height);
+                    let out = pointer::draw_widget(ctx, &theme, &input, |cx| {
+                        handle.draw(id as DragId, drag, rect, cx)
+                    });
+                    ui_of(ctx).advance_cursor(height);
                     let t = lua.create_table()?;
                     t.set("dragging", out.dragging)?;
                     t.set("started", out.started)?;
@@ -5046,16 +5094,13 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     let world = ui.place_rect(width, height);
                     let inv = ui.list().current_transform().inverse();
                     let (rect, input) = localize(inv, world, &ctx.input);
-                    let list = ui.list();
-                    let focus = unsafe { &mut *ctx.focus };
-                    let mut draw_ctx =
-                        DrawContext::new(list, focus, &theme, &input, ctx.screen.0, ctx.screen.1);
                     let mut rg = RadioGroup::new(&opt_refs);
                     if let Some(fid) = focus_id {
                         rg = rg.focusable(fid as FocusId);
                     }
-                    let new_sel = rg.draw(selected, rect, &mut draw_ctx);
-                    ui.advance_cursor(height);
+                    let new_sel =
+                        pointer::draw_widget(ctx, &theme, &input, |cx| rg.draw(selected, rect, cx));
+                    ui_of(ctx).advance_cursor(height);
                     Ok(new_sel)
                 })
             },
@@ -5075,8 +5120,9 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 let world = ui.place_rect(width, height);
                 let inv = ui.list().current_transform().inverse();
                 let (local, input) = localize(inv, world, &ctx.input);
+                let input = pointer::input_in(ctx, local, input);
                 let out = HitZone::new().test(local, &input);
-                ui.advance_cursor(height);
+                ui_of(ctx).advance_cursor(height);
                 let t = lua.create_table()?;
                 t.set("hovered", out.hovered)?;
                 t.set("pressed", out.pressed)?;

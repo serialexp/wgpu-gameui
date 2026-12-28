@@ -834,6 +834,14 @@ impl<'a> UiContext<'a> {
         self
     }
 
+    /// The [`LayerStack`] layer being drawn into, `None` for the base list: what
+    /// a [`Sensor`](crate::Sensor) or
+    /// [`DrawContext::with_active_layer`](crate::DrawContext::with_active_layer)
+    /// made over [`list`](Self::list) wants.
+    pub fn active_layer(&self) -> Option<usize> {
+        self.drawing_layers.last().copied()
+    }
+
     fn apply_theme_font_default(&mut self, theme: &Theme) {
         if let Some(font) = self.font_stack.first_mut() {
             font.font.clone_from(&theme.font);
