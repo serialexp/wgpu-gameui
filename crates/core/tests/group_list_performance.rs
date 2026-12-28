@@ -211,7 +211,7 @@ fn frame_allocations_do_not_depend_on_the_total_row_count() {
     // Scrolled deep into the large list, the cost stays bounded by what's
     // visible: the list's own fixed cost, plus at most four text blocks per
     // visible row (an item's title, sub line, chip and age; a header's
-    // monogram, name and count) and nothing else.
+    // monogram, name and count), its debug scope's name, and nothing else.
     let mut empty = Harness::new(Vec::new());
     empty.warm();
     let ((), fixed) = count_allocations(|| empty.frame());
@@ -226,11 +226,11 @@ fn frame_allocations_do_not_depend_on_the_total_row_count() {
     large.warm();
     let ((), deep_allocations) = count_allocations(|| large.frame());
     let visible_rows = (VIEW.height / GroupRowKind::Header.height()).ceil() as usize + 1;
-    let bound = fixed + visible_rows * TEXTS_PER_ROW * per_text;
+    let bound = fixed + visible_rows * (TEXTS_PER_ROW * per_text + 1);
     assert!(
         deep_allocations <= bound,
         "{deep_allocations} allocations for at most {visible_rows} visible rows \
-         (bound {bound}: {fixed} fixed, {per_text} per text block)"
+         (bound {bound}: {fixed} fixed, {per_text} per text block, 1 per row's debug name)"
     );
 }
 

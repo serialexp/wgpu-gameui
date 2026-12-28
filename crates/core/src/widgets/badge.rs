@@ -12,7 +12,7 @@ use crate::color::{HUE_DANGER, HUE_OK, HUE_WARN, HUE_WARN_INK, oklch};
 use crate::layout::Rect;
 use crate::shadow::{BoxShadow, CornerRadii};
 use crate::style::{Ink, StyleKey, StyleResolver, TextSize};
-use crate::text::TextBlock;
+use crate::text::{TextBlock, TextContent};
 
 use super::DrawList;
 use super::material;
@@ -252,9 +252,9 @@ impl Badge {
     fn text_block(&self, s: &StyleResolver, text: &str) -> TextBlock {
         let size = s.text_size(TextSize::Caption);
         let (content, tracking) = if self.compact {
-            (text.to_owned(), BADGE_COMPACT_TRACKING)
+            (TextContent::from(text), BADGE_COMPACT_TRACKING)
         } else {
-            (text.to_uppercase(), BADGE_TRACKING)
+            (text.to_uppercase().into(), BADGE_TRACKING)
         };
         s.mono_block(content, 0.0, 0.0, TextSize::Caption, Ink::Chip)
             .with_letter_spacing(size * tracking)
