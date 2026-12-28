@@ -247,7 +247,8 @@ pub fn draw_list(
                     if part.is_empty() {
                         continue;
                     }
-                    let (pw, _) = list.measure_text(part, font_size, None);
+                    let (pw, _) =
+                        list.measure_text_with_font(part, font_size, None, s.theme().font.as_ref());
                     list.text(
                         TextBlock::new(part, x, ty)
                             .with_size(font_size)

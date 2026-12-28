@@ -155,7 +155,8 @@ impl<'a> VectorField<'a> {
                 // Value text (right-aligned-ish; measure then place).
                 let val = vec[ci];
                 let text = format!("{val:.2}");
-                let (tw, _) = list.measure_text(&text, font_size, None);
+                let (tw, _) =
+                    list.measure_text_with_font(&text, font_size, None, s.theme().font.as_ref());
                 let vty = list.vcentered_text_y(
                     cell.y,
                     cell_h,

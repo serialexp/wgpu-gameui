@@ -3165,7 +3165,12 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                         };
                         (w.unwrap_or(tw.max(1.0)), h.unwrap_or(th.max(1.0)))
                     } else {
-                        let (tw, th) = ui.list().measure_text(&text, theme.font_size, None);
+                        let (tw, th) = ui.list().measure_text_with_font(
+                            &text,
+                            theme.font_size,
+                            None,
+                            theme.font.as_ref(),
+                        );
                         (
                             w.unwrap_or(tw + theme.padding * 2.0),
                             h.unwrap_or(th + theme.padding * 2.0),

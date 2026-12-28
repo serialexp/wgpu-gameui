@@ -284,6 +284,7 @@ impl Designer {
         self.dropdowns.begin_frame(input);
         self.scene.begin_frame(input);
         self.focus.begin_frame(input);
+        self.capture.begin_frame(input);
         self.cursor.begin_frame();
 
         let menu_slots = self.menu.push_open_layers(layers);

@@ -58,7 +58,9 @@ impl<'a> Breadcrumb<'a> {
             let w;
             {
                 let list = &mut *ctx.draw_list;
-                w = list.measure_text(seg, font_size, None).0;
+                w = list
+                    .measure_text_with_font(seg, font_size, None, s.theme().font.as_ref())
+                    .0;
             }
             let seg_rect = Rect::new(x, rect.y, w, rect.height);
 
@@ -92,7 +94,7 @@ impl<'a> Breadcrumb<'a> {
                 let sep = "/";
                 let (sw, _) = {
                     let list = &mut *ctx.draw_list;
-                    list.measure_text(sep, font_size, None)
+                    list.measure_text_with_font(sep, font_size, None, s.theme().font.as_ref())
                 };
                 let list = &mut *ctx.draw_list;
                 list.text(
@@ -114,10 +116,12 @@ impl<'a> Breadcrumb<'a> {
         let font_size = s.scalar(StyleKey::FontSize);
         let mut w = 0.0;
         for (i, seg) in self.segments.iter().enumerate() {
-            let (sw, _) = list.measure_text(seg, font_size, None);
+            let (sw, _) =
+                list.measure_text_with_font(seg, font_size, None, s.theme().font.as_ref());
             w += sw;
             if i < self.segments.len() - 1 {
-                let (sep_w, _) = list.measure_text("/", font_size, None);
+                let (sep_w, _) =
+                    list.measure_text_with_font("/", font_size, None, s.theme().font.as_ref());
                 w += self.gap * 2.0 + sep_w;
             }
         }
@@ -255,7 +259,8 @@ impl Pager {
                 } else {
                     s.color(StyleKey::Text)
                 };
-                let (tw, _) = list.measure_text(&label, font_size, None);
+                let (tw, _) =
+                    list.measure_text_with_font(&label, font_size, None, s.theme().font.as_ref());
                 let ty = list.vcentered_text_y(
                     r.y,
                     r.height,
@@ -284,7 +289,8 @@ impl Pager {
         // Page readout between the arrows.
         let readout = format!("{} / {}", page + 1, total.max(1));
         let font_size = s.scalar(StyleKey::FontSize) * 0.85;
-        let (tw, _) = list.measure_text(&readout, font_size, None);
+        let (tw, _) =
+            list.measure_text_with_font(&readout, font_size, None, s.theme().font.as_ref());
         let color = s.color(StyleKey::Text);
         let ty = list.vcentered_text_y(
             rect.y,

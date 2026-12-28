@@ -289,6 +289,7 @@ impl UiHost {
         };
 
         self.focus.begin_frame(&input);
+        self.drag_capture.begin_frame(&input);
         self.tooltip_layer.clear();
         self.toast_stack.tick(dt);
         self.tooltip_layer.tick(dt, &input);

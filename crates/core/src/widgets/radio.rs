@@ -166,7 +166,12 @@ impl<'a> RadioGroup<'a> {
         } else {
             LABEL_GAP
                 + list
-                    .measure_text(label, s.scalar(StyleKey::FontSize), None)
+                    .measure_text_with_font(
+                        label,
+                        s.scalar(StyleKey::FontSize),
+                        None,
+                        s.theme().font.as_ref(),
+                    )
                     .0
         };
         diameter + label_w

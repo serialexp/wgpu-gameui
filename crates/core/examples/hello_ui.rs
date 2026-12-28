@@ -368,6 +368,7 @@ impl ApplicationHandler for App {
                 // `&mut` is deliberate: an open list claims this frame's Escape
                 // and arrow intents so `focus` (below) never sees them.
                 self.state.dropdowns.begin_frame(&mut self.input);
+                self.drag_capture.begin_frame(&self.input);
                 let dropdown_popup = self.state.dropdowns.push_open_layer(layers);
 
                 // Resolve input for the base layer. When a modal is open this

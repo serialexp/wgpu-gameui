@@ -378,11 +378,21 @@ impl<'a> Table<'a> {
             let text_x = match col.align {
                 Align::Left => x + padding,
                 Align::Center => {
-                    let (text_width, _) = list.measure_text(&col.label, font_size, None);
+                    let (text_width, _) = list.measure_text_with_font(
+                        &col.label,
+                        font_size,
+                        None,
+                        style.theme().font.as_ref(),
+                    );
                     x + (col_width - text_width) / 2.0
                 }
                 Align::Right => {
-                    let (text_width, _) = list.measure_text(&col.label, font_size, None);
+                    let (text_width, _) = list.measure_text_with_font(
+                        &col.label,
+                        font_size,
+                        None,
+                        style.theme().font.as_ref(),
+                    );
                     x + col_width - text_width - padding
                 }
             };
@@ -426,11 +436,21 @@ impl<'a> Table<'a> {
         let text_x = match column.align {
             Align::Left => rect.x + padding,
             Align::Center => {
-                let (text_width, _) = list.measure_text(&cell.text, font_size, None);
+                let (text_width, _) = list.measure_text_with_font(
+                    &cell.text,
+                    font_size,
+                    None,
+                    style.theme().font.as_ref(),
+                );
                 rect.x + (rect.width - text_width) / 2.0
             }
             Align::Right => {
-                let (text_width, _) = list.measure_text(&cell.text, font_size, None);
+                let (text_width, _) = list.measure_text_with_font(
+                    &cell.text,
+                    font_size,
+                    None,
+                    style.theme().font.as_ref(),
+                );
                 rect.x + rect.width - text_width - padding
             }
         };

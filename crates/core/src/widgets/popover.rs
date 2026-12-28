@@ -125,7 +125,15 @@ pub fn measure_sheet_height(
     let content_width = (body_width - POPOVER_PAD * 2.0).max(0.0);
     let line_stack: f32 = lines
         .iter()
-        .map(|line| list.measure_text(line, font_size, Some(content_width)).1 + 4.0)
+        .map(|line| {
+            list.measure_text_with_font(
+                line,
+                font_size,
+                Some(content_width),
+                s.theme().font.as_ref(),
+            )
+            .1 + 4.0
+        })
         .sum();
     // The content starts under the title bar and its rule, inside the pad.
     // Text shaping's visual bounds can sit below the measured line box, so
@@ -188,7 +196,8 @@ pub fn draw_sheet(
     let width = frame.content.width;
     let mut y = frame.content.y;
     for line in lines {
-        let (_, th) = list.measure_text(line, font_size, Some(width));
+        let (_, th) =
+            list.measure_text_with_font(line, font_size, Some(width), s.theme().font.as_ref());
         let ly = list.vcentered_text_y(y, th, font_size, s.theme().font.as_ref(), line);
         list.text(
             TextBlock::new(*line, frame.content.x, ly)
@@ -294,7 +303,7 @@ pub fn draw_frame(
         );
         if let Some(close) = close {
             let x_size = s.text_size(TextSize::Row);
-            let (xw, _) = list.measure_text("×", x_size, None);
+            let (xw, _) = list.measure_text_with_font("×", x_size, None, s.theme().font.as_ref());
             list.text(s.sans_block(
                 "×",
                 close.x + (CLOSE_KEY - xw) * 0.5,

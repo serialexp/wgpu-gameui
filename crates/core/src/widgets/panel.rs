@@ -194,7 +194,12 @@ pub fn label_at(list: &mut DrawList, style: &StyleResolver, text: &str, rect: Re
 
 /// Label centered horizontally and vertically in a rect.
 pub fn label_centered_at(list: &mut DrawList, style: &StyleResolver, text: &str, rect: Rect) {
-    let (text_width, _) = list.measure_text(text, style.scalar(StyleKey::FontSize), None);
+    let (text_width, _) = list.measure_text_with_font(
+        text,
+        style.scalar(StyleKey::FontSize),
+        None,
+        style.theme().font.as_ref(),
+    );
     let x = rect.x + (rect.width - text_width) / 2.0;
     let y = list.vcentered_text_y(
         rect.y,

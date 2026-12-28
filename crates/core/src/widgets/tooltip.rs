@@ -523,10 +523,16 @@ fn draw_tooltip_body(
     let (width, height) = match &region.content {
         TooltipContent::Text { title, body } => {
             let title_h = if title.is_some() { title_height } else { 0.0 };
-            let (body_width_natural, _) = list.measure_text(body, body_size, None);
+            let (body_width_natural, _) =
+                list.measure_text_with_font(body, body_size, None, style.theme().font.as_ref());
             let w = 220.0f32.max(body_width_natural).min(300.0);
             let inner_w = w - padding * 2.0;
-            let (_, body_h) = list.measure_text(body, body_size, Some(inner_w));
+            let (_, body_h) = list.measure_text_with_font(
+                body,
+                body_size,
+                Some(inner_w),
+                style.theme().font.as_ref(),
+            );
             let h = padding * 2.0 + title_h + body_h;
             (w, h)
         }
@@ -534,7 +540,10 @@ fn draw_tooltip_body(
             let title_h = if title.is_some() { title_height } else { 0.0 };
             let max_line_width = lines
                 .iter()
-                .map(|line| list.measure_text(line, body_size, None).0)
+                .map(|line| {
+                    list.measure_text_with_font(line, body_size, None, style.theme().font.as_ref())
+                        .0
+                })
                 .fold(0.0f32, f32::max);
             let w = 180.0f32.max(max_line_width).min(300.0);
             let h = padding * 2.0 + title_h + lines.len() as f32 * line_height;
@@ -547,7 +556,12 @@ fn draw_tooltip_body(
         } => {
             let w = 240.0;
             let inner_w = w - padding * 2.0;
-            let (_, desc_h) = list.measure_text(description, body_size, Some(inner_w));
+            let (_, desc_h) = list.measure_text_with_font(
+                description,
+                body_size,
+                Some(inner_w),
+                style.theme().font.as_ref(),
+            );
             rich_desc_h = desc_h;
             let h = padding * 2.0
                 + title_height

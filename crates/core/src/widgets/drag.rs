@@ -11,6 +11,8 @@
 //! UI surface and thread `&mut` into every draggable you draw, the same way the
 //! crate already threads caller-owned `ScrollState` into `ScrollView`.
 
+use crate::InputState;
+
 /// Stable identity for a draggable widget within one UI surface.
 ///
 /// Any scheme that is unique per draggable per frame works: a hash of a widget
@@ -21,15 +23,40 @@ pub type DragId = u64;
 ///
 /// At most one [`DragId`] can hold the capture at a time. Caller-owned;
 /// persists across frames.
+///
+/// The owner releases the capture when the button comes up, which it can only
+/// do while it is drawn. Call [`begin_frame`](Self::begin_frame) once per frame
+/// so a widget that went away mid-drag doesn't keep every other one from being
+/// dragged; [`UiState::begin_frame`](crate::UiState::begin_frame) does it for
+/// [`UiState::drag`](crate::UiState::drag).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct DragCapture {
     active: Option<DragId>,
+    /// Whether the last frame began with every button up.
+    was_up: bool,
 }
 
 impl DragCapture {
     /// A fresh capture with no active drag.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Frame-top upkeep, before any draggable is drawn: drop a capture that
+    /// was still held at the end of a frame with every button up. Its owner
+    /// was drawn no more by then, or it would have released it. The frame the
+    /// button comes up in is left to the owner, which may act on the release.
+    pub fn begin_frame(&mut self, input: &InputState) {
+        let pressed = input.mouse_down
+            || input.mouse_clicked
+            || input.mouse_right_down
+            || input.mouse_right_clicked
+            || input.mouse_middle_down
+            || input.mouse_middle_clicked;
+        if !pressed && self.was_up {
+            self.active = None;
+        }
+        self.was_up = !pressed;
     }
 
     /// The widget that currently owns the drag, if any.
@@ -126,6 +153,47 @@ mod tests {
         // The owner releasing frees the capture.
         cap.release(1);
         assert!(cap.is_free());
+    }
+
+    fn held(down: bool) -> InputState {
+        InputState {
+            mouse_down: down,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_capture_whose_owner_went_away_is_dropped_after_the_release() {
+        let mut cap = DragCapture::new();
+        cap.begin_frame(&held(true));
+        cap.try_begin(7);
+        // The owner is drawn no more, but the button is still held.
+        for _ in 0..3 {
+            cap.begin_frame(&held(true));
+            assert!(cap.is_active(7));
+        }
+        // The frame of the release is the owner's, to act on.
+        cap.begin_frame(&held(false));
+        assert!(cap.is_active(7));
+        cap.begin_frame(&held(false));
+        assert!(cap.is_free());
+    }
+
+    #[test]
+    fn a_press_after_a_long_idle_keeps_its_capture() {
+        let mut cap = DragCapture::new();
+        cap.begin_frame(&held(false));
+        cap.begin_frame(&held(false));
+        // Down and up again within one frame: the click is all there is.
+        let click = InputState {
+            mouse_clicked: true,
+            mouse_released: true,
+            ..Default::default()
+        };
+        cap.begin_frame(&click);
+        cap.try_begin(7);
+        cap.begin_frame(&held(false));
+        assert!(cap.is_active(7), "the owner still sees the button up");
     }
 
     #[test]

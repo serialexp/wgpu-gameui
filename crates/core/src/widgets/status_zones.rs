@@ -389,7 +389,8 @@ fn draw_toggle(
     } else {
         s.ink(Ink::Muted)
     };
-    let (w, _) = list.measure_text(toggle.glyph, TOGGLE_GLYPH, None);
+    let (w, _) =
+        list.measure_text_with_font(toggle.glyph, TOGGLE_GLYPH, None, s.theme().font.as_ref());
     list.text(
         s.sans_block(
             toggle.glyph,

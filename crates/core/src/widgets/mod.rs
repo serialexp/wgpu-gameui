@@ -96,6 +96,8 @@ mod tabs;
 mod tag_input;
 mod text_history;
 mod text_input;
+#[cfg(all(test, feature = "bundled-font"))]
+mod theme_font_tests;
 #[cfg(feature = "phosphor-icons")]
 mod thumb;
 #[cfg(feature = "phosphor-icons")]

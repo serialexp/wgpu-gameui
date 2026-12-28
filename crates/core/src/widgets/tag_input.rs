@@ -251,7 +251,9 @@ fn draw_chip(tag: &str, chip: Rect, list: &mut DrawList, s: &StyleResolver, on_x
     }
     let glyph = "\u{00d7}";
     let glyph_size = size * 1.05;
-    let width = list.measure_text(glyph, glyph_size, None).0;
+    let width = list
+        .measure_text_with_font(glyph, glyph_size, None, font.as_ref())
+        .0;
     let y = list.vcentered_text_y(x.y, x.height, glyph_size, font.as_ref(), glyph);
     list.text(
         TextBlock::new(glyph, x.x + (x.width - width) / 2.0, y)

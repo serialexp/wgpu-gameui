@@ -251,7 +251,8 @@ impl ProgressBar {
             let pct = (self.value * 100.0) as u32;
             let text = format!("{}%", pct);
             let font_size = rect.height * 0.7;
-            let (text_width, _) = list.measure_text(&text, font_size, None);
+            let (text_width, _) =
+                list.measure_text_with_font(&text, font_size, None, style.theme().font.as_ref());
             let text_x = rect.x + (rect.width - text_width) / 2.0;
             let text_y = list.vcentered_text_y(
                 rect.y,

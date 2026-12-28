@@ -127,7 +127,8 @@ impl<'a> AssetGrid<'a> {
             } else {
                 s.color(StyleKey::TextDim)
             };
-            let (gw, _) = list.measure_text(self.glyph, 19.0, None);
+            let (gw, _) =
+                list.measure_text_with_font(self.glyph, 19.0, None, s.theme().font.as_ref());
             let gy = list.vcentered_text_y(
                 thumb.y,
                 thumb.height,

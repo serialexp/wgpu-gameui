@@ -369,6 +369,7 @@ impl UiState {
         self.tree.begin_frame(input);
         self.focus.begin_frame(input);
         self.interactions.begin_frame(input);
+        self.drag.begin_frame(input);
         self.item_gap = theme.spacing;
         self.next_auto_id = 0;
         self.tree_focus_registered = false;
@@ -3413,7 +3414,12 @@ impl<'a> UiContext<'a> {
         };
         let style = StyleResolver::with_overlay_opt(theme, overlay.as_ref());
         let font_size = style.scalar(StyleKey::FontSize);
-        let (tw, _) = self.backend.list_mut().measure_text(label, font_size, None);
+        let (tw, _) = self.backend.list_mut().measure_text_with_font(
+            label,
+            font_size,
+            None,
+            style.theme().font.as_ref(),
+        );
         let w = (tw + 10.0).max(min_w);
         let h = font_size + 6.0;
         let rect = self.place_local(w, h);

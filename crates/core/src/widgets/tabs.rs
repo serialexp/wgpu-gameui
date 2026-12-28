@@ -194,7 +194,8 @@ impl<'a> Tabs<'a> {
                 style.theme().font.as_ref(),
                 label,
             );
-            let (text_width, _) = list.measure_text(label, font_size, None);
+            let (text_width, _) =
+                list.measure_text_with_font(label, font_size, None, style.theme().font.as_ref());
             let text_x = tab_x + (tab_width - text_width) / 2.0;
 
             let text = TextBlock::new(*label, text_x, text_y)

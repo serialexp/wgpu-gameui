@@ -627,10 +627,21 @@ fn measure_items(
             height += SEPARATOR_HEIGHT;
             continue;
         }
-        label_width = label_width.max(list.measure_text(item.label(), FONT_SIZE, None).0);
+        label_width = label_width.max(
+            list.measure_text_with_font(
+                item.label(),
+                FONT_SIZE,
+                None,
+                styles.theme().font.as_ref(),
+            )
+            .0,
+        );
         hint.clear();
         item.write_hint(platform, hint);
-        hint_width = hint_width.max(list.measure_text(hint, HINT_FONT_SIZE, None).0);
+        hint_width = hint_width.max(
+            list.measure_text_with_font(hint, HINT_FONT_SIZE, None, styles.theme().font.as_ref())
+                .0,
+        );
         height += row_h;
     }
     let gap = if hint_width > 0.0 { 7.0 } else { 0.0 };
@@ -777,7 +788,9 @@ fn paint_items(
         hint.clear();
         item.write_hint(platform, &mut hint);
         if !hint.is_empty() {
-            let width = list.measure_text(&hint, HINT_FONT_SIZE, None).0;
+            let width = list
+                .measure_text_with_font(&hint, HINT_FONT_SIZE, None, styles.theme().font.as_ref())
+                .0;
             let hint_color = if selected {
                 styles.ink(Ink::OnSelectionSecond)
             } else {

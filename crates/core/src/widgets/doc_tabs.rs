@@ -110,7 +110,8 @@ pub fn draw(
             s.theme().font.as_ref(),
             tab.label,
         );
-        let (tw, _) = list.measure_text(tab.label, font_size, None);
+        let (tw, _) =
+            list.measure_text_with_font(tab.label, font_size, None, s.theme().font.as_ref());
         list.text(
             TextBlock::new(tab.label, x + (tab_w - tw) * 0.5, ty)
                 .with_size(font_size)

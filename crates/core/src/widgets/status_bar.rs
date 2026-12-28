@@ -91,7 +91,7 @@ pub fn draw(rect: Rect, cells: &[StatusCell<'_>], ctx: &mut DrawContext) {
         let (tw, _) = if cell.text.is_empty() {
             (0.0, 0.0)
         } else {
-            list.measure_text(cell.text, font_size, None)
+            list.measure_text_with_font(cell.text, font_size, None, s.theme().font.as_ref())
         };
         let w = cell.width.unwrap_or(tw + pad * 2.0);
         measured.push((w, tw));

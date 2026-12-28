@@ -22,7 +22,7 @@ use super::material;
 /// key's side). `min_w` floors the width so single-glyph caps read as keys.
 pub fn keycap(list: &mut DrawList, s: &StyleResolver, rect: Rect, label: &str, min_w: f32) -> Rect {
     let font_size = s.scalar(StyleKey::FontSize) * 0.85;
-    let (tw, _) = list.measure_text(label, font_size, None);
+    let (tw, _) = list.measure_text_with_font(label, font_size, None, s.theme().font.as_ref());
     let h = 18.0f32.max(font_size + 8.0).min(rect.height);
     let w = (min_w.max(tw + 10.0)).min(rect.width);
     let r = Rect::new(rect.x, rect.y + (rect.height - h) * 0.5, w, h);
