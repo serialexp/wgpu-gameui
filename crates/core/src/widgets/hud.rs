@@ -372,6 +372,8 @@ impl<'a> HudBar<'a> {
             let r = if self.vertical {
                 // Keys stretch across a vertical bar; rules span it.
                 Rect::new(rect.x + PAD, at, inner_across, h)
+            } else if matches!(item, HudItem::Separator) {
+                Rect::new(at, rect.y + PAD, w, inner_across)
             } else {
                 Rect::new(at, rect.y + PAD + (inner_across - h) * 0.5, w, h)
             };
@@ -775,6 +777,34 @@ mod tests {
     fn travel() -> f32 {
         let theme = Theme::default();
         Pressable::new().travel_px(&StyleResolver::new(&theme))
+    }
+
+    #[test]
+    fn a_separator_is_a_rule_across_the_bar_either_way() {
+        let items = [
+            HudItem::Key(HudKey::new("Q")),
+            HudItem::Separator,
+            HudItem::Key(HudKey::new("W")),
+        ];
+        for vertical in [false, true] {
+            let (list, out) = draw(&items, vertical, &mut HudState::new(), &away());
+            assert_eq!(list.dropped_degenerate(), 0);
+            let across = if vertical {
+                out.rect.width
+            } else {
+                out.rect.height
+            } - (PAD + SEP_MARGIN_ACROSS) * 2.0;
+            let size = if vertical {
+                [across, 1.0]
+            } else {
+                [1.0, across]
+            };
+            let rules = list
+                .chrome_instances()
+                .filter(|c| c.rect[2..] == size)
+                .count();
+            assert_eq!(rules, 2, "vertical: {vertical}");
+        }
     }
 
     #[test]
