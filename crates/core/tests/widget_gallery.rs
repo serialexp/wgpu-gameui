@@ -8905,7 +8905,8 @@ fn render_gallery(
             state.active_tab = 0;
             let r = flow.cell(list, "Active / Hover / Idle (closable)", 240.0, 130.0);
             let dock_input = InputState {
-                mouse_x: r.x + 120.0,
+                // On the second tab in both themes; Forge's are narrower.
+                mouse_x: r.x + 80.0,
                 mouse_y: r.y + theme.dock_tab_height * 0.5,
                 ..InputState::default()
             };
