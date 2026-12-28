@@ -22,7 +22,10 @@
 //! Three groups:
 //! - `drawlist_build` — CPU-only widget → `DrawList` (no GPU): geometry
 //!   tessellation + `TextBlock`/string accumulation.
-//! - `frame_render` — full `render()` of N chrome buttons (the real frame cost).
+//! - `frame_render` — full `render()` of N chrome buttons, the same list every
+//!   frame: what an idle screen costs, most of it kept from the frame before.
+//! - `frame_render_moved` — the same buttons, each a pixel away from where it
+//!   was the frame before, so nothing is kept: the worst case.
 //! - `render_text_only` — N bare text blocks, identical vs unique labels, to
 //!   attribute how much of `frame_render` is cosmic-text shaping.
 //! - `target_path` — the same frame through the renderer's direct path
@@ -249,11 +252,18 @@ fn cols_for(count: usize) -> usize {
 
 /// Fill `list` with `count` chrome buttons in a grid.
 fn build_buttons(list: &mut DrawList, count: usize, theme: &Theme, input: &InputState) {
+    build_buttons_at(list, count, 0.0, theme, input);
+}
+
+/// [`build_buttons`], every one of them `dy` further down.
+fn build_buttons_at(list: &mut DrawList, count: usize, dy: f32, theme: &Theme, input: &InputState) {
     let cols = cols_for(count);
     let mut focus = FocusState::new();
     let mut ctx = DrawContext::new(list, &mut focus, theme, input, W as f32, H as f32);
     for i in 0..count {
-        Button::new("OK").draw(grid_rect(i, cols), &mut ctx);
+        let mut rect = grid_rect(i, cols);
+        rect.y += dy;
+        Button::new("OK").draw(rect, &mut ctx);
     }
 }
 
@@ -453,6 +463,35 @@ fn bench_frame_render(c: &mut Criterion) {
         group.throughput(Throughput::Elements(count as u64));
         group.bench_with_input(BenchmarkId::from_parameter(count), &count, |b, _| {
             b.iter(|| harness.render_frame(&list));
+        });
+    }
+    group.finish();
+}
+
+/// [`bench_frame_render`] with every button moved each frame.
+fn bench_frame_render_moved(c: &mut Criterion) {
+    let mut harness = Harness::new();
+    let theme = Theme::default();
+    let input = InputState::default();
+
+    let mut group = c.benchmark_group("frame_render_moved");
+    group.sample_size(30);
+    for &count in RENDER_COUNTS {
+        let lists = [0.0, 1.0].map(|dy| {
+            let mut list = harness.draw_list();
+            build_buttons_at(&mut list, count, dy, &theme, &input);
+            list
+        });
+        harness.render_frame_and_wait(&lists[0]);
+        let stats = harness.encode_and_submit(&lists[1]);
+        assert_eq!(stats.plans_replayed, 0, "every frame is planned again");
+        group.throughput(Throughput::Elements(count as u64));
+        group.bench_with_input(BenchmarkId::from_parameter(count), &count, |b, _| {
+            let mut turn = 0;
+            b.iter(|| {
+                turn ^= 1;
+                harness.render_frame(&lists[turn]);
+            });
         });
     }
     group.finish();
@@ -2234,6 +2273,7 @@ criterion_group!(
     bench_shadow_build,
     bench_shadow_render,
     bench_frame_render,
+    bench_frame_render_moved,
     bench_target_path,
     bench_render_text_only,
     bench_nine_slice,
