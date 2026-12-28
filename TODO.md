@@ -183,18 +183,6 @@ Found running `cargo test --workspace -- --include-ignored` on macOS (Metal).
       (`crates/media/tests/fixtures/make.sh bench`); they could skip with a
       note when it is missing instead of panicking.
 
-## Text settling after a scale animation (found 2026-12-28)
-
-- [ ] **P2 — Nothing asks for the frames in which text settles.** A glyph that
-      has a scalable tile keeps it at a hinted size until its hinted tile is
-      made, a few per frame (`HINT_UPGRADE_BUDGET_PER_PASS`). While some are
-      left, `MsdfPrepared::hint_upgrades_pending` is set, but only the
-      renderer sees it: a host that draws only when something changed can show
-      a mix of hinted and unhinted glyphs until its next frame. Expose it on
-      `UiRenderer`, so the host can ask for another frame.
-
----
-
 ## Settings window follow-ups (2026-11-30)
 
 - [ ] **`SettingList` drags have no ghost and don't scroll the page.**

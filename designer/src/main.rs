@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use wgpu_gameui::layout::Rect;
 use wgpu_gameui::{
     ClickTracker, CursorIcon, DragTracker, HeadlessGpu, HostEvent, InputState, Key, LayerStack,
-    StyleKey, UiRenderer, write_png,
+    StyleKey, UiFrameResult, UiRenderer, write_png,
 };
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
@@ -204,8 +204,14 @@ impl Host {
             event_loop.exit();
             return;
         }
-        self.next_deadline = out
-            .next_frame_in
+        let mut next = UiFrameResult {
+            needs_repaint: out.next_frame_in.is_some(),
+            next_deadline: out.next_frame_in,
+            ..UiFrameResult::IDLE
+        };
+        next.merge(gpu.ui.frame_result());
+        self.next_deadline = next
+            .next_deadline
             .map(|seconds| Instant::now() + Duration::from_secs_f32(seconds.max(0.001)));
         match self.next_deadline {
             Some(when) => event_loop.set_control_flow(ControlFlow::WaitUntil(when)),

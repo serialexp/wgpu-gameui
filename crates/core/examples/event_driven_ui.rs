@@ -290,7 +290,7 @@ impl ApplicationHandler for App {
                 // Field-level borrows keep the UI build and the GPU render
                 // from fighting over `self` (same as `hello_ui`). The caret
                 // clock was advanced at the top of `window_event`.
-                let (result, quit, mut encoder) = {
+                let (mut result, quit, mut encoder) = {
                     let device = &gpu.device;
                     let renderer = &mut gpu.ui;
                     let (result, quit) = build_ui(
@@ -345,6 +345,9 @@ impl ApplicationHandler for App {
                 if quit {
                     self.quit_requested = true;
                 }
+
+                // Text the renderer is still sharpening needs another frame too.
+                result.merge(gpu.ui.frame_result());
 
                 // The whole point: schedule the next redraw from the frame's
                 // aggregated deadline instead of spinning. `None` means the

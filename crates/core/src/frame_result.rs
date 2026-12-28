@@ -11,7 +11,10 @@
 //! the app animates on its own clock). [`UiState::end_frame`] aggregates them
 //! into a [`UiFrameResult`]; [`Frame::run`]/[`Frame::run_layers`] return it
 //! alongside the build closure's value so an event-driven host can schedule its
-//! next redraw instead of relying on incidental mouse movement.
+//! next redraw instead of relying on incidental mouse movement. What only the
+//! renderer knows comes from
+//! [`UiRenderer::frame_result`](crate::UiRenderer::frame_result), which the host
+//! merges in once it has drawn the frame.
 //!
 //! # Contract
 //!
@@ -58,8 +61,9 @@ impl UiFrameResult {
     ///
     /// `needs_repaint` is an OR; `next_deadline` keeps the minimum; a
     /// full-screen change in `other`, the later result, wins. Useful on the
-    /// host side for combining the UI frame's result with the application's
-    /// own timers before scheduling the next redraw.
+    /// host side for combining the UI frame's result with the renderer's
+    /// ([`UiRenderer::frame_result`](crate::UiRenderer::frame_result)) and the
+    /// application's own timers before scheduling the next redraw.
     pub fn merge(&mut self, other: UiFrameResult) {
         self.needs_repaint |= other.needs_repaint;
         self.next_deadline = match (self.next_deadline, other.next_deadline) {

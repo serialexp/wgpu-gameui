@@ -38,6 +38,16 @@ then the dated batches in the order they were written.
       used again**, so an app that loads and unloads in turn filled its atlas
       for good. It goes by whether a sprite was removed since the last packing.
 
+## Text settling after a scale animation (2026-12-28)
+
+- [x] **Nothing asked for the frames in which text settles.** A glyph drawn
+      scaled gets its hinted tile a few a frame once it rests, so a host that
+      drew only on changes could show sharp and soft letters side by side.
+      `UiRenderer::frame_result()` is a `UiFrameResult` that asks for the next
+      frame while some are left; the host merges it into the UI's own after
+      its render calls. The designer, `event_driven_ui` and `retained_window`
+      do. Test: `the_renderer_asks_for_frames_until_its_text_has_settled`.
+
 ## Font handles and measuring (2026-12-28)
 
 - [x] **`DrawList::measure_text` is gone.** It measured in the default font,

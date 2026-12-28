@@ -376,6 +376,11 @@ impl App {
         gpu.queue.submit(Some(encoder.finish()));
         window.pre_present_notify();
         gpu.queue.present(frame);
+        // Text the renderer is still sharpening: the tree has nothing new, but
+        // the same list looks better drawn again.
+        if gpu.renderer.frame_result().needs_repaint {
+            window.request_redraw();
+        }
 
         self.frames += 1;
         let s = self.ui.frame_stats();

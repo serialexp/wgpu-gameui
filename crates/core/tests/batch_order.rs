@@ -13,7 +13,7 @@ use wgpu_gameui::render::chroma_size;
 use wgpu_gameui::{
     BoxShadow, Button, CornerRadii, DrawContext, DrawList, FocusState, HeadlessGpu, InputState,
     Placement, ScrollState, ScrollView, SpriteId, Stroke, StyleResolver, TextBlock, Theme,
-    YuvColour, YuvPlanes,
+    UiFrameResult, YuvColour, YuvPlanes,
 };
 
 const SIZE: (u32, u32) = (240, 160);
@@ -373,15 +373,47 @@ fn difference(a: &[u8], b: &[u8]) -> Option<(usize, u8, u32, u32)> {
 /// hinted size: a frame makes only a few hinted tiles in place of scalable
 /// ones. So a first capture and a later one may differ in either order.
 fn capture_settled(gpu: &mut HeadlessGpu, list: &DrawList, scale: f32) -> Vec<u8> {
-    let mut last = gpu.capture_scaled(list, SIZE, scale);
-    for _ in 0..64 {
-        let next = gpu.capture_scaled(list, SIZE, scale);
-        if next == last {
-            return next;
+    for _ in 0..256 {
+        let pixels = gpu.capture_scaled(list, SIZE, scale);
+        if !gpu.renderer().frame_result().needs_repaint {
+            return pixels;
         }
-        last = next;
     }
     panic!("the text never settled");
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_renderer_asks_for_frames_until_its_text_has_settled() {
+    let mut gpu = HeadlessGpu::new().expect("no GPU adapter");
+    let label = |hinted| {
+        let mut list = gpu.draw_list();
+        list.text(TextBlock::new("Settling glyphs", 4.0, 4.0).with_hinting(hinted));
+        list
+    };
+    let (scaling, resting) = (label(false), label(true));
+    // Text drawn at once with its own tiles has nothing to wait for.
+    let mut fresh = HeadlessGpu::new().expect("no GPU adapter");
+    let want = fresh.capture_scaled(&resting, SIZE, 1.0);
+    assert_eq!(fresh.renderer().frame_result(), UiFrameResult::IDLE);
+
+    gpu.capture_scaled(&scaling, SIZE, 1.0);
+    assert_eq!(gpu.renderer().frame_result(), UiFrameResult::IDLE);
+    let first = gpu.capture_scaled(&resting, SIZE, 1.0);
+    let result = gpu.renderer().frame_result();
+    assert_eq!(
+        (result.needs_repaint, result.next_deadline),
+        (true, Some(0.0))
+    );
+    // Tiles elsewhere in the atlas may round a pixel one level differently.
+    let off = |pixels: &[u8]| pixels.iter().zip(&want).map(|(a, b)| a.abs_diff(*b)).max();
+    assert!(off(&first) > Some(8), "still the tiles it was scaled with");
+    let settled = capture_settled(&mut gpu, &resting, 1.0);
+    assert!(off(&settled) <= Some(1), "as if drawn for the first time");
+    // And a frame that repeats it, drawn from what was kept, asks for no more.
+    gpu.capture_scaled(&resting, SIZE, 1.0);
+    assert_eq!(gpu.renderer().frame_stats().plans_replayed, 1);
+    assert_eq!(gpu.renderer().frame_result(), UiFrameResult::IDLE);
 }
 
 #[test]

@@ -756,6 +756,8 @@ pub struct UiRenderer {
     stale_list: StaleListDetector,
     pressure: RenderPressureDetector,
     frame_stats: RenderStats,
+    /// Text drawn this frame has glyphs that get a sharper tile in a later one.
+    text_settling: bool,
     /// A few of the small sprites drawn from textures of their own this frame,
     /// named when the frame is reported for them.
     small_texture_names: Vec<String>,
@@ -1088,6 +1090,7 @@ impl UiRenderer {
             stale_list: StaleListDetector::default(),
             pressure: RenderPressureDetector::default(),
             frame_stats: RenderStats::default(),
+            text_settling: false,
             small_texture_names: Vec::new(),
         }
     }
@@ -1720,6 +1723,36 @@ impl UiRenderer {
         self.frame_stats
     }
 
+    /// Whether what was rendered since the last [`begin_frame`](Self::begin_frame)
+    /// looks different when it is rendered again: ask after the frame's render
+    /// calls.
+    ///
+    /// Text that was drawn scaled, as in a panel that grows into place, is
+    /// drawn from tiles made for any size. Once it rests, its sharper, hinted
+    /// tiles are made a few a frame, so that the frame it lands in is not
+    /// held up. A host that draws only when something changed merges this into
+    /// the UI's own result, or it may leave some letters sharp and some soft:
+    ///
+    /// ```no_run
+    /// # fn schedule(mut frame: wgpu_gameui::UiFrameResult, renderer: &wgpu_gameui::UiRenderer) {
+    /// // `frame` is from `Frame::run`, and `renderer` has drawn it.
+    /// frame.merge(renderer.frame_result());
+    /// if let Some(seconds) = frame.next_deadline {
+    ///     // draw again in `seconds`
+    /// }
+    /// # }
+    /// ```
+    pub fn frame_result(&self) -> crate::UiFrameResult {
+        if !self.text_settling {
+            return crate::UiFrameResult::IDLE;
+        }
+        crate::UiFrameResult {
+            needs_repaint: true,
+            next_deadline: Some(0.0),
+            ..crate::UiFrameResult::IDLE
+        }
+    }
+
     /// Open a frame: everything rendered until the next `begin_frame` is expected to
     /// reach the GPU through a single `Queue::submit`.
     ///
@@ -1760,6 +1793,7 @@ impl UiRenderer {
             );
         }
         self.frame_stats = RenderStats::default();
+        self.text_settling = false;
         self.small_texture_names.clear();
         self.frame_boundary_required = false;
         for arena in [
@@ -2184,6 +2218,7 @@ impl UiRenderer {
             &self.warned,
         );
         let prepared = self.text_renderer.prepared();
+        self.text_settling |= prepared.hint_upgrades_pending;
         // Making room in a full atlas moves tiles, and a glyph that didn't fit
         // may fit now: nothing kept for the place then says what this list draws.
         let tiles_kept = tiles_before.is_some() && tiles_before == prepared.tiles();
@@ -2367,6 +2402,7 @@ impl UiRenderer {
             std::iter::once(0..texts.len() as u32),
             None,
         );
+        self.text_settling |= self.text_renderer.prepared().hint_upgrades_pending;
         if let Some(run) = self.text_renderer.upload_text_command(device, queue, 0) {
             self.frame_stats.render_passes += 1;
             self.frame_stats.draw_calls += 1;
