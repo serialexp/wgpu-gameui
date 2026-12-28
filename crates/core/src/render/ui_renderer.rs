@@ -797,199 +797,63 @@ impl UiRenderer {
         let yuv_bgl = create_yuv_layout(device);
         let textures = Textures::new(device.limits().max_texture_dimension_2d);
 
-        // Color pipeline (no texture binding)
-        let color_pipeline_layout =
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("ui color pipeline layout"),
-                bind_group_layouts: &[Some(uniform_bgl)],
-                immediate_size: 0,
-            });
-
-        let color_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("ui color pipeline"),
-            layout: Some(&color_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_color"),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &COLOR_VERTEX_ATTRIBS,
-                })],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_color"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: work_format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-
-        // Icon (instanced textured-quad) pipeline. Shares the ortho uniform
-        // (group 0) AND the atlas texture (group 1). Two vertex buffers: the
-        // chrome unit-quad base mesh + per-instance records. The YUV pipeline
-        // draws the same instances from a YUV sprite's planes instead.
-        let icon_pipeline = create_icon_pipeline(
-            device,
-            &shader,
-            work_format,
-            &[Some(uniform_bgl), Some(&texture_bgl)],
-            "fs_icon",
+        // Every pipeline takes the ortho uniform (group 0); the sprite ones
+        // also take what they sample (group 1).
+        let untextured = [Some(uniform_bgl)];
+        let textured = [Some(uniform_bgl), Some(&texture_bgl)];
+        let yuv_textured = [Some(uniform_bgl), Some(&yuv_bgl)];
+        let pipeline = |label, layouts, entry_points, buffers: &[_]| {
+            create_pipeline(
+                device,
+                &shader,
+                work_format,
+                label,
+                layouts,
+                entry_points,
+                buffers,
+            )
+        };
+        let color_pipeline = pipeline(
+            "ui color pipeline",
+            &untextured,
+            ["vs_color", "fs_color"],
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &COLOR_VERTEX_ATTRIBS,
+            })],
+        );
+        let icon_pipeline = pipeline(
             "ui icon pipeline",
+            &textured,
+            ["vs_icon", "fs_icon"],
+            &quad_instances::<IconInstance>(&ICON_INSTANCE_ATTRIBS),
         );
-        let yuv_pipeline = create_icon_pipeline(
-            device,
-            &shader,
-            work_format,
-            &[Some(uniform_bgl), Some(&yuv_bgl)],
-            "fs_yuv",
+        // The same instances as icons, from a YUV sprite's planes.
+        let yuv_pipeline = pipeline(
             "ui yuv pipeline",
+            &yuv_textured,
+            ["vs_icon", "fs_yuv"],
+            &quad_instances::<IconInstance>(&ICON_INSTANCE_ATTRIBS),
         );
-
-        // Chrome (instanced SDF rounded-rect) pipeline. Shares the ortho uniform
-        // (group 0); no texture. Two vertex buffers: unit-quad base + instances.
-        let chrome_pipeline_layout =
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("ui chrome pipeline layout"),
-                bind_group_layouts: &[Some(uniform_bgl)],
-                immediate_size: 0,
-            });
-
-        let analytic_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("ui analytic chrome/shadow pipeline"),
-            layout: Some(&chrome_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_analytic"),
-                buffers: &[
-                    Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<[f32; 2]>() as wgpu::BufferAddress,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &QUAD_ATTRIBS,
-                    }),
-                    Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<AnalyticInstance>()
-                            as wgpu::BufferAddress,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &ANALYTIC_INSTANCE_ATTRIBS,
-                    }),
-                ],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_analytic"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: work_format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-
-        // Circle (instanced SDF disc/ring) pipeline. Same shape as chrome —
-        // ortho uniform (group 0), no texture, unit-quad base + instances — but
-        // its fragment computes a circle SDF instead of a rounded-rect one.
-        let circle_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("ui circle pipeline"),
-            layout: Some(&chrome_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_circle"),
-                buffers: &[
-                    Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<[f32; 2]>() as wgpu::BufferAddress,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &QUAD_ATTRIBS,
-                    }),
-                    Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<CircleInstance>() as wgpu::BufferAddress,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &CIRCLE_INSTANCE_ATTRIBS,
-                    }),
-                ],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_circle"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: work_format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-
-        // Nine-slice (instanced) pipeline. Shares the ortho uniform (group 0)
-        // AND the atlas texture (group 1, like the textured path). Two vertex
-        // buffers: the chrome unit-quad base mesh + per-instance records.
-        let nine_slice_pipeline_layout =
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("ui nine-slice pipeline layout"),
-                bind_group_layouts: &[Some(uniform_bgl), Some(&texture_bgl)],
-                immediate_size: 0,
-            });
-
-        let nine_slice_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("ui nine-slice pipeline"),
-            layout: Some(&nine_slice_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_nine_slice"),
-                buffers: &[
-                    Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<[f32; 2]>() as wgpu::BufferAddress,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &QUAD_ATTRIBS,
-                    }),
-                    Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<NineSliceInstance>()
-                            as wgpu::BufferAddress,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &NINE_INSTANCE_ATTRIBS,
-                    }),
-                ],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_nine_slice"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: work_format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let analytic_pipeline = pipeline(
+            "ui analytic chrome/shadow pipeline",
+            &untextured,
+            ["vs_analytic", "fs_analytic"],
+            &quad_instances::<AnalyticInstance>(&ANALYTIC_INSTANCE_ATTRIBS),
+        );
+        let circle_pipeline = pipeline(
+            "ui circle pipeline",
+            &untextured,
+            ["vs_circle", "fs_circle"],
+            &quad_instances::<CircleInstance>(&CIRCLE_INSTANCE_ATTRIBS),
+        );
+        let nine_slice_pipeline = pipeline(
+            "ui nine-slice pipeline",
+            &textured,
+            ["vs_nine_slice", "fs_nine_slice"],
+            &quad_instances::<NineSliceInstance>(&NINE_INSTANCE_ATTRIBS),
+        );
 
         let chrome_base_vbo = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("ui chrome base vbo"),
@@ -2866,19 +2730,39 @@ fn create_yuv_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
-/// A pipeline drawing icon instances (`vs_icon`) with the fragment shader
-/// `fragment`, sampling what `layouts[1]` binds.
-fn create_icon_pipeline(
+/// The vertex buffers of a pipeline drawing one `T` per copy of the shared unit
+/// quad: the quad's corners, then the instance records.
+fn quad_instances<T>(
+    attributes: &[wgpu::VertexAttribute],
+) -> [Option<wgpu::VertexBufferLayout<'_>>; 2] {
+    [
+        Some(wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<[f32; 2]>() as wgpu::BufferAddress,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &QUAD_ATTRIBS,
+        }),
+        Some(wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<T>() as wgpu::BufferAddress,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes,
+        }),
+    ]
+}
+
+/// An alpha-blended pipeline into `work_format`, running `shader`'s
+/// `[vertex, fragment]` entry points.
+fn create_pipeline(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
     work_format: wgpu::TextureFormat,
-    layouts: &[Option<&wgpu::BindGroupLayout>],
-    fragment: &str,
     label: &str,
+    bind_group_layouts: &[Option<&wgpu::BindGroupLayout>],
+    [vertex, fragment]: [&str; 2],
+    buffers: &[Option<wgpu::VertexBufferLayout>],
 ) -> wgpu::RenderPipeline {
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some(label),
-        bind_group_layouts: layouts,
+        bind_group_layouts,
         immediate_size: 0,
     });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -2886,19 +2770,8 @@ fn create_icon_pipeline(
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: Some("vs_icon"),
-            buffers: &[
-                Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<[f32; 2]>() as wgpu::BufferAddress,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &QUAD_ATTRIBS,
-                }),
-                Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<IconInstance>() as wgpu::BufferAddress,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &ICON_INSTANCE_ATTRIBS,
-                }),
-            ],
+            entry_point: Some(vertex),
+            buffers,
             compilation_options: Default::default(),
         },
         fragment: Some(wgpu::FragmentState {
