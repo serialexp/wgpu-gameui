@@ -135,9 +135,8 @@ mod typography;
 mod ui_context;
 mod widgets;
 
-/// Counts allocations, for the tests that check a path allocates nothing
-/// (the one here plans lists with text, so needs the bundled font).
-#[cfg(all(test, feature = "bundled-font"))]
+/// Counts allocations, for the tests that check a path allocates nothing.
+#[cfg(test)]
 #[path = "../tests/support/counting_alloc.rs"]
 mod counting_alloc;
 
