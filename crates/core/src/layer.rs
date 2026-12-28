@@ -105,7 +105,8 @@ pub struct LayerStack {
     /// `push_*` calls happened. Top of the stack is the layer current draw
     /// commands route to. Empty = base list is current.
     active: Vec<usize>,
-    font_system: Option<FontSystemHandle>,
+    /// Shared by the base list and every layer pushed.
+    font_system: FontSystemHandle,
     /// The text selection every list paints (see
     /// [`set_text_highlight`](Self::set_text_highlight)).
     text_highlight: Option<crate::TextHighlight>,
@@ -126,17 +127,13 @@ impl Default for LayerStack {
 }
 
 impl LayerStack {
-    /// Create an empty layer stack with a default (font-less) base list.
+    /// Create an empty layer stack with a font system of its own
+    /// ([`shared_font_system`](crate::shared_font_system)), which its base
+    /// list and every layer share. A host with a renderer passes the
+    /// renderer's to [`with_font_system`](Self::with_font_system) instead, so
+    /// text is measured with the fonts it is drawn in.
     pub fn new() -> Self {
-        Self {
-            base: DrawList::new(),
-            layers: Vec::new(),
-            active: Vec::new(),
-            font_system: None,
-            text_highlight: None,
-            press: Cell::new(None),
-            top: Cell::new(None),
-        }
+        Self::with_font_system(crate::shared_font_system())
     }
 
     /// Create an empty layer stack whose base list (and future layers) share
@@ -146,7 +143,7 @@ impl LayerStack {
             base: DrawList::with_font_system(font_system.clone()),
             layers: Vec::new(),
             active: Vec::new(),
-            font_system: Some(font_system),
+            font_system,
             text_highlight: None,
             press: Cell::new(None),
             top: Cell::new(None),
@@ -212,10 +209,7 @@ impl LayerStack {
     }
 
     fn make_list(&self) -> DrawList {
-        let mut list = match &self.font_system {
-            Some(fs) => DrawList::with_font_system(fs.clone()),
-            None => DrawList::new(),
-        };
+        let mut list = DrawList::with_font_system(self.font_system.clone());
         list.set_text_highlight(self.text_highlight);
         list
     }
@@ -388,6 +382,21 @@ mod tests {
             scroll_delta: 1.0,
             ..InputState::default()
         }
+    }
+
+    #[test]
+    fn a_new_stacks_lists_share_one_font_system() {
+        let mut s = LayerStack::new();
+        s.push_tooltip(Rect::new(0.0, 0.0, 10.0, 10.0));
+        s.pop_layer();
+        s.push_modal(Rect::new(0.0, 0.0, 10.0, 10.0));
+        s.pop_layer();
+        let base = s.base_mut().text_measurer.font_system_handle();
+        for layer in s.layers() {
+            let fonts = layer.list.text_measurer.font_system_handle();
+            assert!(std::sync::Arc::ptr_eq(&fonts, &base));
+        }
+        assert_eq!(s.layers().len(), 2);
     }
 
     #[test]

@@ -50,6 +50,13 @@ then the dated batches in the order they were written.
       search field's clear key says "Clear", and the caption keys "Minimise",
       "Maximise" / "Restore" and "Close".
 
+## One font system for a `LayerStack` (2026-12-28)
+
+- [x] **P2 — A `LayerStack::new()` scanned the system fonts for every layer it
+      pushed.** `new()` makes one font system, which its base list and every
+      layer share. Hosts with a renderer still pass the renderer's to
+      `with_font_system`.
+
 ## Widgets under other widgets (2026-12-28)
 
 - [x] **P2 — Resolve every widget through the interaction scene.** A click on
