@@ -174,10 +174,12 @@ impl<'a> FileField<'a> {
         );
 
         let inner = material::draw_row_well(ctx.draw_list, &s, well, false);
+        // A theme's keys can be taller than the well: they stay inside it.
+        let face = IconKey::header_size(&s).min(inner.height - KEY_TRAVEL);
         let key = |glyph| {
-            IconKey::glyph(glyph, IconKey::header_size(&s))
+            IconKey::glyph(glyph, face)
                 .tone(Tone::Ghost)
-                .travel(1.0)
+                .travel(KEY_TRAVEL)
         };
         let [key_w, key_h] = key("…").outer_size(&s);
         let key_y = inner.y + (inner.height - key_h) * 0.5;
@@ -271,6 +273,9 @@ impl<'a> FileField<'a> {
     }
 }
 
+/// How far the clear and browse keys drop when pressed.
+const KEY_TRAVEL: f32 = 1.0;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,6 +339,29 @@ mod tests {
         assert!(has(&list, BRICK.name));
         assert!(has(&list, BRICK.meta));
         assert!(has(&list, "×") && has(&list, "…"));
+    }
+
+    #[test]
+    fn the_keys_stay_in_the_well_whatever_the_theme() {
+        for theme in [Theme::forge(), Theme::overlay()] {
+            let mut list = DrawList::new();
+            let mut focus = FocusState::new();
+            let input = at(-5.0, -5.0);
+            let mut ctx = DrawContext::new(&mut list, &mut focus, &theme, &input, 800.0, 600.0);
+            FileField::new("Albedo")
+                .file(Some(BRICK))
+                .draw(rect(), &mut ctx);
+            let keys: Vec<Rect> = list
+                .debug_scopes()
+                .iter()
+                .filter(|scope| scope.name.starts_with("IconKey"))
+                .filter_map(|scope| scope.declared)
+                .collect();
+            assert_eq!(keys.len(), 2);
+            for key in keys {
+                assert!(key.y >= 1.0 && key.bottom() <= WELL_H - 1.0, "{key:?}");
+            }
+        }
     }
 
     #[test]

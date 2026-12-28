@@ -83,6 +83,18 @@ fn the_keys_sit_at_the_trailing_end_close_last() {
 }
 
 #[test]
+fn keys_taller_than_the_strip_shrink_to_clear_its_focus_line_and_rule() {
+    let theme = Theme::overlay();
+    let s = StyleResolver::new(&theme);
+    assert!(IconKey::status_size(&s) >= TITLE_BAR_HEIGHT);
+    for control in CaptionKeys::All.controls() {
+        let key = CaptionKeys::All.rect(*control, bar(), &s).unwrap();
+        assert!(key.y > FOCUS_LINE, "{key:?}");
+        assert!(key.bottom() < TITLE_BAR_HEIGHT - 1.0, "{key:?}");
+    }
+}
+
+#[test]
 fn a_close_only_window_has_just_the_close_key() {
     let theme = Theme::forge();
     let s = StyleResolver::new(&theme);

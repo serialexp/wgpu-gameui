@@ -111,7 +111,7 @@ impl Toggle {
 
         // Knob: a disc (height - 4: 11px in Forge's 15px track) at the active
         // end with the knob's vertical gradient and a 1px black border.
-        let knob_d = switch_h - 4.0;
+        let knob_d = (switch_rect.height - 4.0).max(0.0);
         let margin = 2.0;
         let knob_x = if on {
             switch_rect.x + switch_rect.width - knob_d - margin
@@ -221,6 +221,20 @@ mod tests {
         let (w, h, r) = trough(&Theme::overlay());
         assert_eq!((w, h), (46.0, 26.0));
         assert_eq!(r, 13.0, "fully round: clamped to half the height");
+    }
+
+    #[test]
+    fn in_a_low_row_the_knob_shrinks_with_the_trough() {
+        let theme = Theme::overlay();
+        let input = InputState::default();
+        let mut list = DrawList::new();
+        let mut focus = FocusState::new();
+        let row = Rect::new(0.0, 0.0, 60.0, 18.0);
+        Toggle::new().draw(true, row, &mut ctx(&mut list, &mut focus, &theme, &input));
+        for c in list.chrome_instances() {
+            let [_, y, _, h] = c.rect;
+            assert!(y >= row.y && y + h <= row.bottom(), "{:?}", c.rect);
+        }
     }
 
     #[test]

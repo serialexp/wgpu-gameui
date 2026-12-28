@@ -59,6 +59,8 @@ const HALF_KEY_W: f32 = 22.0;
 const CLOSE_KEY_W: f32 = 26.0;
 /// Between the split key and the close key (`--os-caption-gap`).
 const KEY_GAP: f32 = 5.0;
+/// The least room above and below a key.
+const KEY_MARGIN: f32 = 1.0;
 /// The design's `--carve` text shadow: black at 50%, 1 px up.
 const CARVE_ALPHA: u8 = 128;
 
@@ -122,7 +124,8 @@ impl CaptionKeys {
         if !self.controls().contains(&control) {
             return None;
         }
-        let height = Self::key_height(styles);
+        let face = Self::face(bar, styles);
+        let height = IconKey::glyph("x", face).outer_size(styles)[1];
         let y = bar.y + FOCUS_LINE + (bar.height - FOCUS_LINE - 1.0 - height) / 2.0;
         let close = bar.right() - PAD_TRAILING - CLOSE_KEY_W;
         let maximise = close - KEY_GAP - HALF_KEY_W;
@@ -140,9 +143,13 @@ impl CaptionKeys {
         Rect::new(bar.right() - width, bar.y, width, bar.height)
     }
 
-    /// A key's height: the status key's face and its travel.
-    fn key_height(styles: &StyleResolver) -> f32 {
-        IconKey::glyph("x", IconKey::status_size(styles)).outer_size(styles)[1]
+    /// A key's face: the status key's, or as much of it as fits in `bar`
+    /// between the focus line and the rule with a pixel to spare.
+    fn face(bar: Rect, styles: &StyleResolver) -> f32 {
+        let size = IconKey::status_size(styles);
+        let travel = IconKey::glyph("x", size).outer_size(styles)[1] - size;
+        size.min(bar.height - FOCUS_LINE - 1.0 - KEY_MARGIN * 2.0 - travel)
+            .max(0.0)
     }
 
     /// Draw the keys at the trailing end of `bar` for a window in `state`.
@@ -154,7 +161,7 @@ impl CaptionKeys {
         ctx: &mut DrawContext,
     ) -> Option<WindowControl> {
         let styles = ctx.styles();
-        let face = IconKey::status_size(&styles);
+        let face = Self::face(bar, &styles);
         let mut pressed = None;
         for &control in self.controls() {
             let Some(rect) = self.rect(control, bar, &styles) else {
