@@ -2228,7 +2228,11 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                     .map(|s| s.size)
                     .unwrap_or_else(|| theme_of(lua).font_size);
                 // Measure a representative ascender/descender sample.
-                ui_of(ctx).list().measure_text("Ag", size, None).1
+                let font = ctx.text_style.last().and_then(|s| s.font.clone());
+                ui_of(ctx)
+                    .list()
+                    .measure_text_with_font("Ag", size, None, font.as_ref())
+                    .1
             }))
         })?,
     )?;
@@ -2369,7 +2373,9 @@ pub fn register(lua: &Lua, theme: Theme) -> LuaResult<()> {
                 let max_w = max_width.max(1.0);
                 let inv = ctx.root_transform_inv;
                 let ui = ui_of(ctx);
-                let (_tw, th) = ui.list().measure_text(&text, style.size, None);
+                let (_tw, th) =
+                    ui.list()
+                        .measure_text_with_font(&text, style.size, None, style.font.as_ref());
                 let scaled = is_lua_scaled(ui, inv);
                 let block = apply_text_style(
                     TextBlock::new(text, 0.0, 0.0)

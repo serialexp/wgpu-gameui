@@ -38,6 +38,16 @@ then the dated batches in the order they were written.
       used again**, so an app that loads and unloads in turn filled its atlas
       for good. It goes by whether a sprite was removed since the last packing.
 
+## Font handles and measuring (2026-12-28)
+
+- [x] **`DrawList::measure_text` is gone.** It measured in the default font,
+      so text drawn in a theme's font got the wrong width.
+      `measure_text_with_font` asks for the font; the Lua host's `UiFontHeight`
+      and `UiTextEllipsis` were the last callers outside tests.
+- [x] **Cloning a `FontHandle` allocated**, once for every block of text. Its
+      name is an `Arc<str>` now, so building a block from shared text
+      allocates nothing.
+
 ## Full glyph atlas, stuck drags, text widths, CI (2026-12-28)
 
 - [x] **A full glyph atlas panicked.** Found in a read-through, not from the
@@ -60,8 +70,7 @@ then the dated batches in the order they were written.
       About 30 callers (tabs, table, breadcrumb, pager, popover, tooltip,
       context menu, status bar, radio, badge keycap and others) now measure
       with `measure_text_with_font` in the font they draw. Tests:
-      `widgets/theme_font_tests.rs`, with a mono theme font. `measure_text`
-      itself is still there: see "font-aware measurement" in `TODO.md`.
+      `widgets/theme_font_tests.rs`, with a mono theme font.
 - [x] **CI ran the tests only when publishing.** `.gothab/workflows/test.yml`
       runs the Rust checks and the web types and tests on every push to `main`
       and on pull requests.

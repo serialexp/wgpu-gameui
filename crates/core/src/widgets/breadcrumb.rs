@@ -333,11 +333,13 @@ mod tests {
         // Measure where "Region" actually starts using the widget's own metric.
         let w0 = {
             let mut l = DrawList::new();
-            l.measure_text(segs[0], 13.0, None).0
+            l.measure_text_with_font(segs[0], 13.0, None, theme.font.as_ref())
+                .0
         };
         let sep_w = {
             let mut l = DrawList::new();
-            l.measure_text("/", 13.0, None).0
+            l.measure_text_with_font("/", 13.0, None, theme.font.as_ref())
+                .0
         };
         let region_x = w0 + 5.0 * 2.0 + sep_w + 2.0;
 

@@ -91,7 +91,7 @@ impl<'a> RadioGroup<'a> {
     /// along the layout axis; each is the click target for its option.
     ///
     /// Returns `None` for out-of-range `i`. Horizontal cell widths are measured
-    /// from the label text (via `list.measure_text`), so this needs `&mut
+    /// from the label text in the theme's font, so this needs `&mut
     /// DrawList`.
     fn cell_rect(
         &self,

@@ -212,7 +212,7 @@ pub fn bundled_mono_font(fs: &FontSystemHandle) -> Option<FontHandle> {
             })
         };
         if registered {
-            return Some(FontHandle(BUNDLED_MONO_FAMILY.to_string()));
+            return Some(FontHandle(BUNDLED_MONO_FAMILY.into()));
         }
         load_font_family(
             fs,
@@ -388,8 +388,11 @@ fn load_font_family(
 /// [`load_font_bytes`] and pass it to [`TextBlock::with_font`] to shape a block
 /// in that font. If two faces share a family name, the most recently loaded one
 /// wins.
+///
+/// Every block of text carries one, so the name is shared: a clone allocates
+/// nothing.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct FontHandle(pub String);
+pub struct FontHandle(pub Arc<str>);
 
 impl FontHandle {
     /// The font's family name (the cosmic-text selector).
@@ -522,7 +525,7 @@ pub fn load_font_bytes(fs: &FontSystemHandle, bytes: &[u8]) -> Result<FontHandle
     db.faces()
         .nth(before)
         .and_then(|f| f.families.first().map(|(name, _)| name.clone()))
-        .map(FontHandle)
+        .map(|family| FontHandle(family.into()))
         .ok_or_else(|| "loaded font exposes no family name".to_string())
 }
 
@@ -4215,6 +4218,21 @@ mod tests {
         assert!(a.face_ranges.is_empty(), "the shared list is untouched");
     }
 
+    #[test]
+    fn a_block_in_a_font_is_built_from_shared_text_without_allocating() {
+        use crate::counting_alloc::count_allocations;
+        let theme_font = Some(FontHandle("IBM Plex Sans".into()));
+        let content = TextBlock::new("Label", 0.0, 0.0).content;
+        // The empty range lists are made at the first block.
+        let (block, allocations) = count_allocations(|| {
+            TextBlock::new(&content, 4.0, 8.0)
+                .with_size(13.0)
+                .with_font_opt(theme_font.clone())
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(block.font, theme_font);
+    }
+
     /// A grid at `scale` device pixels per logical pixel, viewing the canvas
     /// from `origin`.
     fn grid(snap: GlyphSnap, scale: f32, origin: f32) -> PixelGrid {
@@ -5182,7 +5200,7 @@ mod tests {
         assert_eq!(plain.align, TextAlign::Start);
 
         let styled = TextBlock::new("x", 0.0, 0.0)
-            .with_font(FontHandle("IBM Plex Sans".to_string()))
+            .with_font(FontHandle("IBM Plex Sans".into()))
             .with_align(TextAlign::Center);
         assert_eq!(styled.font.as_ref().unwrap().family(), "IBM Plex Sans");
         assert_eq!(styled.align, TextAlign::Center);
@@ -5502,8 +5520,8 @@ mod tests {
     fn with_font_opt_only_applies_some() {
         let none = TextBlock::new("x", 0.0, 0.0).with_font_opt(None);
         assert!(none.font.is_none());
-        let some = TextBlock::new("x", 0.0, 0.0)
-            .with_font_opt(Some(FontHandle("IBM Plex Sans".to_string())));
+        let some =
+            TextBlock::new("x", 0.0, 0.0).with_font_opt(Some(FontHandle("IBM Plex Sans".into())));
         assert_eq!(some.font.as_ref().unwrap().family(), "IBM Plex Sans");
         // Some over an existing font replaces it; None leaves it untouched.
         let kept = TextBlock::new("x", 0.0, 0.0)

@@ -390,10 +390,10 @@ impl ThemeSeeds {
         }
 
         if let Some(family) = &self.sans_font {
-            theme.font = Some(FontHandle(family.clone()));
+            theme.font = Some(FontHandle(family.as_str().into()));
         }
         if let Some(family) = &self.mono_font {
-            theme.mono_font = Some(FontHandle(family.clone()));
+            theme.mono_font = Some(FontHandle(family.as_str().into()));
         }
     }
 }

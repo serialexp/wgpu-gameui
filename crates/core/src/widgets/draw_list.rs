@@ -1204,22 +1204,13 @@ impl DrawList {
         self.next_repaint
     }
 
-    /// Measure text using glyphon's shaping/layout path.
+    /// The width and height of `text` as it is drawn in `font` (`None` for the
+    /// default sans). Give the font the text is drawn in, which for a widget is
+    /// the theme's: in another one the width is wrong.
     ///
-    /// Pass `max_width = None` for unconstrained single-line measurement, or
-    /// `Some(w)` to let glyphon wrap and report the resulting multi-line height.
-    pub fn measure_text(
-        &mut self,
-        text: &str,
-        font_size: f32,
-        max_width: Option<f32>,
-    ) -> (f32, f32) {
-        self.text_measurer.measure(text, font_size, max_width)
-    }
-
-    /// Like [`measure_text`](Self::measure_text), but in `font` (`None` for the
-    /// default sans). Mono text measured with the default font comes out too
-    /// narrow, so text drawn with a theme's `mono_font` is measured here.
+    /// Pass `max_width = None` for one unwrapped line, or `Some(w)` to wrap at
+    /// `w` and get the height of the lines. To measure a block with more to it
+    /// (a weight, a style, tracking), use [`measure_block`](Self::measure_block).
     pub fn measure_text_with_font(
         &mut self,
         text: &str,
@@ -1234,7 +1225,7 @@ impl DrawList {
     /// Measure a queued [`TextBlock`] exactly as it will be laid out — font,
     /// weight, style, wrap, and vertical stacking included. See
     /// [`TextMeasurer::measure_block`]; prefer this over
-    /// [`measure_text`](Self::measure_text), which assumes the default font at
+    /// [`measure_text_with_font`](Self::measure_text_with_font), which assumes
     /// normal weight and style.
     pub fn measure_block(&mut self, block: &TextBlock) -> (f32, f32) {
         self.text_measurer.measure_block(block)

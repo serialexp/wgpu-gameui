@@ -818,7 +818,9 @@ mod tests {
         let measured = s.role_width(&mut list, text, TextRole::Title);
         assert!((drawn - measured).abs() < 0.01, "{drawn} vs {measured}");
         // The default sans would measure it differently.
-        let sans = list.measure_text(&text.to_uppercase(), 13.0, None).0;
+        let sans = list
+            .measure_text_with_font(&text.to_uppercase(), 13.0, None, None)
+            .0;
         assert!((sans - measured).abs() > 0.5, "{sans} vs {measured}");
     }
 

@@ -678,7 +678,7 @@ impl Theme {
             chrome: ChromeTheme::forge(),
             font: None,
             #[cfg(feature = "bundled-font")]
-            mono_font: Some(FontHandle(crate::text::BUNDLED_MONO_FAMILY.to_string())),
+            mono_font: Some(FontHandle(crate::text::BUNDLED_MONO_FAMILY.into())),
             #[cfg(not(feature = "bundled-font"))]
             mono_font: None,
             display_font: None,
@@ -859,7 +859,7 @@ mod tests {
     #[test]
     fn theme_font_applies_to_text_and_title() {
         let mut theme = Theme::default();
-        theme.font = Some(FontHandle("IBM Plex Sans".to_string()));
+        theme.font = Some(FontHandle("IBM Plex Sans".into()));
         assert_eq!(
             theme.text("hi", 0.0, 0.0).font.as_ref().unwrap().family(),
             "IBM Plex Sans"

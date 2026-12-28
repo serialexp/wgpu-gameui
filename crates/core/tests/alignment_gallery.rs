@@ -167,7 +167,12 @@ fn build(list: &mut DrawList) -> (DebugReport, f32) {
         // The title sits in the header, so a group narrower than its own title
         // overflows itself — which the report duly reports, drowning the case.
         let title_w = list
-            .measure_text(case.title, style.scalar(StyleKey::FontSize), None)
+            .measure_text_with_font(
+                case.title,
+                style.scalar(StyleKey::FontSize),
+                None,
+                theme.font.as_ref(),
+            )
             .0;
         let w = cw.max(title_w) + ins_x + pad_x;
         let rect = Rect::new(MARGIN, y, w, ch + ins_y + pad_y);

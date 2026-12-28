@@ -454,10 +454,11 @@ mod tests {
 
         let body = Rect::new(0.0, 0.0, 212.0, h);
         let line_h = list
-            .measure_text(
+            .measure_text_with_font(
                 "Enter a new name for the selected entity.",
                 theme.font_size,
                 Some(196.0),
+                theme.font.as_ref(),
             )
             .1;
         const BOTTOM_INSET: f32 = 8.0;

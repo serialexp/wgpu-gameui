@@ -1312,9 +1312,7 @@ impl<'a> StyleResolver<'a> {
     }
 
     /// The single-line width of `text` as [`mono_block`](Self::mono_block)
-    /// draws it at `step`. Measuring mono text with
-    /// [`DrawList::measure_text`](crate::DrawList::measure_text) uses the
-    /// default font and comes out too narrow. No allocation.
+    /// draws it at `step`. No allocation.
     pub fn mono_width(&self, list: &mut crate::DrawList, text: &str, step: TextSize) -> f32 {
         list.measure_text_with_font(
             text,

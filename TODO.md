@@ -524,17 +524,6 @@ New benchmark scenarios proposed: see `bench/ui-compare/README.md` (scenarios se
 
 ---
 
-## Per-frame text allocations (found 2026-09-25, GroupList perf test)
-
-- [ ] **P2 — `FontHandle` allocates each time it is cloned.** Of the three
-      allocations this item was written for, the content (`TextContent`) and
-      the empty `style_ranges` are shared now; the theme's font handle is
-      still a `String`, cloned per block by `StyleResolver::{sans,mono}_block`
-      and every `.with_font_opt(theme.font.clone())`. `FontHandle(Arc<str>)`
-      would make those free, at the cost of its public `String` field.
-
----
-
 ## Hollow keys (found 2026-09-25, ghost plinth change)
 
 - [ ] **The design's NumberField steppers and Toolbar keys are default-tone
@@ -569,13 +558,12 @@ harden those foundations rather than create parallel replacements.
       nested propagation and same-frame measured scrolling. Design contract:
       `docs/design/contextual-widget-lifecycle.md`.
 
-- [ ] **P2 — Make font-aware measurement the only widget-layout path.** The
-      widgets measure text in the font they draw it in since 2026-12-28, but
-      `DrawList::measure_text` still measures in the default font, so the same
-      mistake is easy to make again. Deprecate it (or give it the font), and
-      move widgets that measure and then build a block to one measured
-      `TextBlock` (`MeasuredText` hands its block to paint without cloning), so
-      measurement, ellipsis, caret placement and render cannot disagree.
+- [ ] **P2 — Measure the block that is drawn.** Every widget measures in the
+      font it draws in, and `DrawList` has no measuring call without a font any
+      more (2026-12-28), but most still measure a string and then build a block
+      from it. Move them to one measured `TextBlock` (`MeasuredText` hands its
+      block to paint without cloning), so measurement, ellipsis, caret
+      placement and render cannot disagree.
 
 - [ ] **P1 — Harden animation IDs and lifecycle.** Replace untyped `(u64,
       AnimSlot)` usage with scoped/typed widget IDs and generations; diagnose

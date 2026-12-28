@@ -19,7 +19,7 @@ const AT: Rect = Rect {
 
 fn mono_theme() -> Theme {
     let mut theme = Theme::forge();
-    theme.font = Some(FontHandle(crate::text::BUNDLED_MONO_FAMILY.to_string()));
+    theme.font = Some(FontHandle(crate::text::BUNDLED_MONO_FAMILY.into()));
     theme
 }
 
@@ -52,7 +52,9 @@ fn span(list: &mut DrawList, content: &str) -> (f32, f32) {
         .unwrap_or_else(|| panic!("{content:?} was not drawn"))
         .clone();
     let width = list.measure_block(&block).0;
-    let sans = list.measure_text(&block.content, block.font_size, None).0;
+    let sans = list
+        .measure_text_with_font(&block.content, block.font_size, None, None)
+        .0;
     assert!((width - sans).abs() > 0.5, "the fonts must differ in width");
     (block.x, width)
 }
@@ -179,7 +181,7 @@ fn a_popover_is_tall_enough_for_the_lines_it_wraps() {
     let line = "illicit little lilting filling till";
     let mut list = DrawList::new();
     let size = s.scalar(StyleKey::FontSize);
-    let sans = list.measure_text(line, size, None).0;
+    let sans = list.measure_text_with_font(line, size, None, None).0;
     let width = sans + 4.0 + POPOVER_PAD * 2.0;
 
     let height = measure_sheet_height(width, "Title", &[line], &mut list, &s);
