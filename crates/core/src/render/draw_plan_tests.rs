@@ -295,7 +295,7 @@ mod lists {
                 )
             })
             .collect();
-        assert_eq!(batches, [("analytic", 28), ("soup", 2), ("text", 15)]);
+        assert_eq!(batches, [("analytic", 27), ("soup", 2), ("text", 15)]);
     }
 
     fn family(unit: UnitRef) -> &'static str {

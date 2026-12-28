@@ -70,6 +70,7 @@ impl<'a> AssetGrid<'a> {
         let mut out = AssetGridOutput::default();
         let list = &mut *ctx.draw_list;
 
+        let chrome = s.asset_grid();
         let radius = s.scalar(StyleKey::BorderRadius);
         let label_h = s.scalar(StyleKey::FontSize) * 0.8 + 8.0;
         let cell_h = self.thumb_h + label_h;
@@ -108,21 +109,14 @@ impl<'a> AssetGrid<'a> {
 
             // Thumbnail plate: the design's vertical gradient plate.
             let thumb = Rect::new(x, y, self.cell_w, self.thumb_h);
-            list.chrome_rect_gradient(
-                thumb,
-                radius,
-                1.0,
-                [0.1647, 0.1922, 0.2196, 1.0], // #2a3138
-                [0.0902, 0.1059, 0.1255, 1.0], // #171b20
-                [0.0, 0.0, 0.0, 0.6],
-            );
-            let hl = s.color(StyleKey::EdgeHighlight);
+            let [top, bottom] = chrome.plate;
+            list.chrome_rect_gradient(thumb, radius, 1.0, top, bottom, chrome.edge);
             list.quad(
                 thumb.x + 1.0,
                 thumb.y + 1.0,
                 (thumb.width - 2.0).max(0.0),
-                1.0,
-                [hl[0], hl[1], hl[2], 0.12],
+                chrome.highlight.thickness,
+                chrome.highlight.color,
             );
 
             // Center glyph.

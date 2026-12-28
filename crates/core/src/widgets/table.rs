@@ -264,13 +264,9 @@ impl<'a> Table<'a> {
                 }
 
                 let bg_color = if row_hovered {
-                    style.color(StyleKey::ButtonHover)
+                    style.color(StyleKey::RowHover)
                 } else if self.zebra_stripe && row_idx % 2 == 1 {
-                    let mut c = style.color(StyleKey::Panel);
-                    c[0] *= 1.1;
-                    c[1] *= 1.1;
-                    c[2] *= 1.1;
-                    c
+                    style.color(StyleKey::RowZebra)
                 } else {
                     [0.0, 0.0, 0.0, 0.0]
                 };

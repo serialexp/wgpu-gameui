@@ -7,6 +7,27 @@ then the dated batches in the order they were written.
 
 ---
 
+## Colours widgets drew on their own (2026-12-28)
+
+- [x] **P2 — The last widgets that hard-code Forge**, with the `SpanTabs`,
+      `NumberInput`, Table, Tree and docked scrollbar items. They draw with
+      the theme now: new `ChromeTheme` families `span_tabs`
+      (`SpanTabsChrome`), `asset_grid` (`AssetGridChrome`), `count_bubble`
+      (`CountBubbleChrome`) and `viewport_marks` (`ViewportMarksChrome`, for
+      `ViewGizmo`, `TransformReadout` and `MeasureLine`), each with a
+      `StyleOverlay` setter and a `StyleResolver` getter; the docked gutter in
+      `ScrollbarChrome` (`gutter`, `gutter_edges`, `channel_shadow`), with
+      Forge's `ScrollArea` values and hollow step keys;
+      `StyleKey::ChartSeries` (`ScatterPlot`'s default) and
+      `StyleKey::ActionHover` (Tree's inline actions). Table's rows use
+      `RowHover` and `RowZebra`, the number stepper's line `InputBorder`.
+      `CodeEditor::theme` is an `Option<CodeTheme>`: `None` takes the colours
+      from the app's theme (`CodeTheme::from_styles`).
+      `widgets/theme_reach_tests.rs` gives each value a marker colour and
+      looks for it in what the widget drew. Still their own: the semantic hues
+      (badge tones, `StatusDot`, `Severity::accent`, the file dialog's folder)
+      and plain black shade lines.
+
 ## Widgets under other widgets (2026-12-28)
 
 - [x] **P2 — Resolve every widget through the interaction scene.** A click on

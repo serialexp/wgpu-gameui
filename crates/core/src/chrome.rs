@@ -1,7 +1,7 @@
 //! Fixed-size values for composable surface backgrounds, borders, and edge lines.
 
 use crate::DrawList;
-use crate::color::HUE_ACCENT;
+use crate::color::{HUE_ACCENT, HUE_DANGER};
 use crate::layout::Rect;
 use crate::shadow::{BoxShadow, CornerRadii};
 
@@ -364,10 +364,92 @@ pub struct DockSectionChrome {
     pub toolbar_highlight: EdgeStyle,
 }
 
-/// Scrollbar thumb chrome (Forge `ScrollArea`): a translucent raised face in
-/// three states, shared by the docked bar and the overlay bar.
+/// Chrome of a [`SpanTabs`](crate::SpanTabs) strip: a faint lit band, the
+/// open tab lit and the others sunk into it. Corners follow
+/// [`StyleKey::BorderRadius`](crate::StyleKey::BorderRadius).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpanTabsChrome {
+    /// The strip, top to bottom.
+    pub strip: [[f32; 4]; 2],
+    /// Light line along the strip's top edge.
+    pub highlight: EdgeStyle,
+    /// Rule along the strip's bottom edge.
+    pub rule: EdgeStyle,
+    /// The open tab's face, top to bottom.
+    pub active: [[f32; 4]; 2],
+    /// Border of the open tab.
+    pub active_edge: [f32; 4],
+    /// Light line just inside the open tab's top edge.
+    pub active_highlight: EdgeStyle,
+    /// Fill of the other tabs.
+    pub idle: [f32; 4],
+    /// Fill of another tab under the pointer.
+    pub hover: [f32; 4],
+    /// Border of the other tabs.
+    pub idle_edge: [f32; 4],
+    /// The inset shadow that sinks the other tabs.
+    pub idle_recess: BoxShadow,
+}
+
+/// Chrome of an [`AssetGrid`](crate::AssetGrid)'s thumbnail plates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AssetGridChrome {
+    /// The plate, top to bottom.
+    pub plate: [[f32; 4]; 2],
+    /// Border of a plate.
+    pub edge: [f32; 4],
+    /// Light line just inside a plate's top edge.
+    pub highlight: EdgeStyle,
+}
+
+/// Chrome of a [`CountBubble`](crate::CountBubble).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CountBubbleChrome {
+    /// The bubble's face, top to bottom.
+    pub face: [[f32; 4]; 2],
+    /// Its border.
+    pub edge: [f32; 4],
+    /// The light inside its top edge.
+    pub highlight: BoxShadow,
+    /// The drop under it.
+    pub shadow: BoxShadow,
+    /// The number (`--danger-bubble-ink`).
+    pub ink: [f32; 4],
+}
+
+/// Colours of the marks drawn straight over a 3D viewport: the
+/// [`ViewGizmo`](crate::ViewGizmo)'s disc and knobs, the axis chips of a
+/// [`TransformReadout`](crate::TransformReadout) and the ends of a
+/// [`MeasureLine`](crate::MeasureLine). The axis tints themselves are
+/// [`StyleKey::AXES`](crate::StyleKey::AXES).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ViewportMarksChrome {
+    /// A letter on an axis tint.
+    pub ink: [f32; 4],
+    /// Fill of a knob on a negative axis, inside its tinted ring.
+    pub hollow: [f32; 4],
+    /// Glow around a knob under the pointer.
+    pub hover_glow: [f32; 4],
+    /// The view gizmo's disc while the pointer is on it.
+    pub disc: [f32; 4],
+    /// The disc's rim.
+    pub disc_rim: [f32; 4],
+    /// Fill of a measure line's end that snapped to nothing.
+    pub measure_end: [f32; 4],
+}
+
+/// Scrollbar chrome (Forge `ScrollArea`): a translucent raised thumb in three
+/// states, shared by the docked bar and the overlay bar, and the gutter a
+/// docked bar runs in.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollbarChrome {
+    /// Fill of a docked bar's gutter, step keys included.
+    pub gutter: [f32; 4],
+    /// Lines just inside the gutter: the dark one beside the content, the
+    /// light one on the far side.
+    pub gutter_edges: [EdgeStyle; 2],
+    /// Inset shadow of the channel between the step keys.
+    pub channel_shadow: BoxShadow,
     /// Face and border: idle, hovered, dragged.
     pub thumb: [QuadStyle; 3],
     /// Inset highlight and shade inside the border, per state.
@@ -551,7 +633,15 @@ pub struct ChromeTheme {
     pub group_list: GroupListChrome,
     /// Timeline chrome (ruler, label column, grid, key lines).
     pub timeline: TimelineChrome,
-    /// Scrollbar thumb chrome.
+    /// Span-tab strip chrome.
+    pub span_tabs: SpanTabsChrome,
+    /// Thumbnail plates of an asset grid.
+    pub asset_grid: AssetGridChrome,
+    /// Notification count chrome.
+    pub count_bubble: CountBubbleChrome,
+    /// Marks drawn over a 3D viewport.
+    pub viewport_marks: ViewportMarksChrome,
+    /// Scrollbar gutter and thumb chrome.
     pub scrollbar: ScrollbarChrome,
     /// Splitter chrome.
     pub splitter: SplitterChrome,
@@ -704,7 +794,7 @@ impl ChromeTheme {
     /// Forge's component chrome: the values [`Theme::forge`](crate::Theme::forge)
     /// carries.
     pub fn forge() -> Self {
-        use crate::color::{oklch, rgb8};
+        use crate::color::{oklch, rgb8, rgba8};
 
         let gradient = |top, bottom| Background::LinearGradient {
             start: rgb8(top),
@@ -971,6 +1061,51 @@ impl ChromeTheme {
                     key_highlight: white(0.35),
                 }
             },
+            span_tabs: {
+                let edge = |color| EdgeStyle {
+                    thickness: 1.0,
+                    color,
+                };
+                let white = |a: f32| [1.0, 1.0, 1.0, a];
+                SpanTabsChrome {
+                    strip: [white(0.055), white(0.012)],
+                    highlight: edge(white(0.1)),
+                    rule: edge([0.0, 0.0, 0.0, 0.6]),
+                    active: [white(0.13), white(0.045)],
+                    active_edge: [0.0, 0.0, 0.0, 0.55],
+                    active_highlight: edge(white(0.24)),
+                    idle: [0.0, 0.0, 0.0, 0.22],
+                    hover: white(0.07),
+                    idle_edge: [0.0, 0.0, 0.0, 0.35],
+                    idle_recess: shadow(2.0, 3.0, [0.0, 0.0, 0.0, 0.3], true),
+                }
+            },
+            asset_grid: AssetGridChrome {
+                plate: [rgb8([0x2a, 0x31, 0x38]), rgb8([0x17, 0x1b, 0x20])],
+                edge: [0.0, 0.0, 0.0, 0.6],
+                highlight: EdgeStyle {
+                    thickness: 1.0,
+                    color: [1.0, 1.0, 1.0, 0.12],
+                },
+            },
+            count_bubble: CountBubbleChrome {
+                face: [
+                    oklch(0.7, 0.19, HUE_DANGER, 1.0),
+                    oklch(0.54, 0.18, HUE_DANGER, 1.0),
+                ],
+                edge: [0.0, 0.0, 0.0, 0.6],
+                highlight: shadow(1.0, 0.0, [1.0, 1.0, 1.0, 0.45], true),
+                shadow: shadow(1.0, 2.0, [0.0, 0.0, 0.0, 0.5], false),
+                ink: rgb8([0xff, 0xf5, 0xf3]),
+            },
+            viewport_marks: ViewportMarksChrome {
+                ink: rgb8([0x0a, 0x0d, 0x0f]),
+                hollow: rgba8([0x0a, 0x0d, 0x0f], 0.75),
+                hover_glow: [1.0, 1.0, 1.0, 0.4],
+                disc: rgba8([16, 20, 24], 0.5),
+                disc_rim: [1.0, 1.0, 1.0, 0.06],
+                measure_end: rgba8([0x0a, 0x0d, 0x0f], 0.6),
+            },
             scrollbar: {
                 let face = |top: f32, bottom: f32| QuadStyle {
                     background: Background::LinearGradient {
@@ -983,7 +1118,14 @@ impl ChromeTheme {
                     corner_radii: CornerRadii::uniform(1.0),
                 };
                 let shade = shadow(-1.0, 0.0, [0.0, 0.0, 0.0, 0.3], true);
+                let edge = |color| EdgeStyle {
+                    thickness: 1.0,
+                    color,
+                };
                 ScrollbarChrome {
+                    gutter: [0.0, 0.0, 0.0, 0.46],
+                    gutter_edges: [edge([0.0, 0.0, 0.0, 0.6]), edge([1.0, 1.0, 1.0, 0.05])],
+                    channel_shadow: shadow(1.0, 3.0, [0.0, 0.0, 0.0, 0.5], true),
                     thumb: [face(0.19, 0.07), face(0.25, 0.11), face(0.1, 0.04)],
                     thumb_insets: [
                         [shadow(1.0, 0.0, [1.0, 1.0, 1.0, 0.22], true), shade],
@@ -1466,12 +1608,94 @@ impl Visit for DockSectionChrome {
     }
 }
 
+impl Visit for SpanTabsChrome {
+    fn visit(&mut self, v: &mut ChromeVisitor) {
+        let SpanTabsChrome {
+            strip,
+            highlight,
+            rule,
+            active,
+            active_edge,
+            active_highlight,
+            idle,
+            hover,
+            idle_edge,
+            idle_recess,
+        } = self;
+        strip.visit(v);
+        highlight.visit(v);
+        rule.visit(v);
+        active.visit(v);
+        active_edge.visit(v);
+        active_highlight.visit(v);
+        idle.visit(v);
+        hover.visit(v);
+        idle_edge.visit(v);
+        idle_recess.visit(v);
+    }
+}
+
+impl Visit for AssetGridChrome {
+    fn visit(&mut self, v: &mut ChromeVisitor) {
+        let AssetGridChrome {
+            plate,
+            edge,
+            highlight,
+        } = self;
+        plate.visit(v);
+        edge.visit(v);
+        highlight.visit(v);
+    }
+}
+
+impl Visit for CountBubbleChrome {
+    fn visit(&mut self, v: &mut ChromeVisitor) {
+        let CountBubbleChrome {
+            face,
+            edge,
+            highlight,
+            shadow,
+            ink,
+        } = self;
+        face.visit(v);
+        edge.visit(v);
+        highlight.visit(v);
+        shadow.visit(v);
+        ink.visit(v);
+    }
+}
+
+impl Visit for ViewportMarksChrome {
+    fn visit(&mut self, v: &mut ChromeVisitor) {
+        let ViewportMarksChrome {
+            ink,
+            hollow,
+            hover_glow,
+            disc,
+            disc_rim,
+            measure_end,
+        } = self;
+        ink.visit(v);
+        hollow.visit(v);
+        hover_glow.visit(v);
+        disc.visit(v);
+        disc_rim.visit(v);
+        measure_end.visit(v);
+    }
+}
+
 impl Visit for ScrollbarChrome {
     fn visit(&mut self, v: &mut ChromeVisitor) {
         let ScrollbarChrome {
+            gutter,
+            gutter_edges,
+            channel_shadow,
             thumb,
             thumb_insets,
         } = self;
+        gutter.visit(v);
+        gutter_edges.visit(v);
+        channel_shadow.visit(v);
         thumb.visit(v);
         thumb_insets.visit(v);
     }
@@ -1616,6 +1840,10 @@ impl Visit for ChromeTheme {
             dock_section,
             group_list,
             timeline,
+            span_tabs,
+            asset_grid,
+            count_bubble,
+            viewport_marks,
             scrollbar,
             splitter,
             status_bar,
@@ -1637,6 +1865,10 @@ impl Visit for ChromeTheme {
         dock_section.visit(v);
         group_list.visit(v);
         timeline.visit(v);
+        span_tabs.visit(v);
+        asset_grid.visit(v);
+        count_bubble.visit(v);
+        viewport_marks.visit(v);
         scrollbar.visit(v);
         splitter.visit(v);
         status_bar.visit(v);

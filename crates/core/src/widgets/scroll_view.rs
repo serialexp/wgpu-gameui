@@ -76,7 +76,8 @@
 use crate::NOMINAL_FRAME_DT;
 use crate::chrome::SurfacePainter;
 use crate::layout::Rect;
-use crate::{InputState, StyleKey, StyleResolver};
+use crate::shadow::CornerRadii;
+use crate::{Ink, InputState, StyleKey, StyleResolver};
 
 use super::DrawList;
 
@@ -768,7 +769,7 @@ impl ScrollView {
                 corner.y,
                 corner.width,
                 corner.height,
-                style.color(StyleKey::InputBackground),
+                style.scrollbar().gutter,
             );
         }
 
@@ -819,22 +820,36 @@ impl ScrollView {
                     t,
                 )
             };
-            // Sunken channel bookended by two step keys.
-            list.chrome_rect(
-                track,
-                0.0,
-                1.0,
-                style.color(StyleKey::InputBackground),
-                style.color(StyleKey::PanelBorder),
-            );
-            super::material::draw_inset_shadow(
-                list,
-                style,
-                track,
-                style.scalar(StyleKey::InnerShadowDepth),
-                1.0,
-            );
+            // The gutter, a line inside each long side, and between the two
+            // step keys the sunken channel the thumb runs in.
+            let chrome = style.scrollbar();
+            let [near, far] = chrome.gutter_edges;
             let (step, _) = self.track(if vertical { track.height } else { track.width });
+            list.quad(track.x, track.y, track.width, track.height, chrome.gutter);
+            let channel = if vertical {
+                list.quad(track.x, track.y, near.thickness, track.height, near.color);
+                list.quad(
+                    track.right() - far.thickness,
+                    track.y,
+                    far.thickness,
+                    track.height,
+                    far.color,
+                );
+                let length = (track.height - 2.0 * step).max(0.0);
+                Rect::new(track.x, track.y + step, t, length)
+            } else {
+                list.quad(track.x, track.y, track.width, near.thickness, near.color);
+                list.quad(
+                    track.x,
+                    track.bottom() - far.thickness,
+                    track.width,
+                    far.thickness,
+                    far.color,
+                );
+                let length = (track.width - 2.0 * step).max(0.0);
+                Rect::new(track.x + step, track.y, length, t)
+            };
+            list.box_shadow_inset(channel, CornerRadii::uniform(0.0), chrome.channel_shadow);
             let (back, forward) = if vertical {
                 (
                     Rect::new(track.x, track.y, t, step),
@@ -854,6 +869,8 @@ impl ScrollView {
             for ((key, caret), sign) in [back, forward].into_iter().zip(carets).zip([-1.0, 1.0]) {
                 let over = pointer(key);
                 let m = super::material::Material::new(super::material::Tone::Default)
+                    .hollow(true)
+                    .travel(1.0)
                     .hovered(over)
                     .pressed(over && input.mouse_down);
                 super::material::draw(list, style, key, &m);
@@ -919,7 +936,7 @@ fn draw_stepper_caret(
     let cx = rect.x + rect.width * 0.5;
     let cy = rect.y + rect.height * 0.5;
     let half = (rect.width.min(rect.height) * 0.23).min(3.0);
-    let color = style.color(StyleKey::TextDim);
+    let color = style.ink(Ink::Chip);
     match direction {
         StepperDirection::Up => list.triangle(
             (cx, cy - half),

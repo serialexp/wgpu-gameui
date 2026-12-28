@@ -28,19 +28,6 @@ const GLYPH_SIZE: f32 = 10.0;
 /// The unsaved dot's size.
 const DOT: f32 = 5.0;
 
-/// The strip: a faint lit gradient, a lit top line, a rule underneath.
-const STRIP_TOP: [f32; 4] = [1.0, 1.0, 1.0, 0.055];
-const STRIP_BOTTOM: [f32; 4] = [1.0, 1.0, 1.0, 0.012];
-const STRIP_HI: [f32; 4] = [1.0, 1.0, 1.0, 0.1];
-const RULE: [f32; 4] = [0.0, 0.0, 0.0, 0.6];
-const ACTIVE_TOP: [f32; 4] = [1.0, 1.0, 1.0, 0.13];
-const ACTIVE_BOTTOM: [f32; 4] = [1.0, 1.0, 1.0, 0.045];
-const ACTIVE_EDGE: [f32; 4] = [0.0, 0.0, 0.0, 0.55];
-const ACTIVE_HI: [f32; 4] = [1.0, 1.0, 1.0, 0.24];
-const IDLE: [f32; 4] = [0.0, 0.0, 0.0, 0.22];
-const IDLE_EDGE: [f32; 4] = [0.0, 0.0, 0.0, 0.35];
-const IDLE_RECESS: [f32; 4] = [0.0, 0.0, 0.0, 0.3];
-const HOVER: [f32; 4] = [1.0, 1.0, 1.0, 0.07];
 const DISABLED_ALPHA: f32 = 0.45;
 /// The carve under a label (`--carve`).
 const CARVE_ALPHA: u8 = 153;
@@ -154,9 +141,17 @@ impl<'a> SpanTabs<'a> {
         s: &StyleResolver,
         input: &InputState,
     ) -> Option<usize> {
-        list.vertical_gradient(rect, STRIP_TOP, STRIP_BOTTOM);
-        list.quad(rect.x, rect.y, rect.width, 1.0, STRIP_HI);
-        list.quad(rect.x, rect.bottom() - 1.0, rect.width, 1.0, RULE);
+        let chrome = s.span_tabs();
+        let (lit, rule) = (chrome.highlight, chrome.rule);
+        list.vertical_gradient(rect, chrome.strip[0], chrome.strip[1]);
+        list.quad(rect.x, rect.y, rect.width, lit.thickness, lit.color);
+        list.quad(
+            rect.x,
+            rect.bottom() - rule.thickness,
+            rect.width,
+            rule.thickness,
+            rule.color,
+        );
         let radius = s.scalar(StyleKey::BorderRadius);
         let mut clicked = None;
         for (i, tab) in self.tabs.iter().enumerate() {
@@ -179,26 +174,24 @@ impl<'a> SpanTabs<'a> {
                 c
             };
             if on {
-                list.chrome_rect_gradient(r, radius, 1.0, ACTIVE_TOP, ACTIVE_BOTTOM, ACTIVE_EDGE);
+                let [top, bottom] = chrome.active;
+                list.chrome_rect_gradient(r, radius, 1.0, top, bottom, chrome.active_edge);
                 list.quad(
                     r.x + 1.0,
                     r.y + 1.0,
                     (r.width - 2.0).max(0.0),
-                    1.0,
-                    ACTIVE_HI,
+                    chrome.active_highlight.thickness,
+                    chrome.active_highlight.color,
                 );
             } else {
-                let face = if hovered { HOVER } else { IDLE };
-                list.chrome_rect(r, radius, 1.0, a(face), a(IDLE_EDGE));
+                let face = if hovered { chrome.hover } else { chrome.idle };
+                list.chrome_rect(r, radius, 1.0, a(face), a(chrome.idle_edge));
                 list.box_shadow_inset(
                     r.inset(1.0),
                     CornerRadii::uniform(0.0),
                     BoxShadow {
-                        offset: [0.0, 2.0],
-                        blur: 3.0,
-                        color: a(IDLE_RECESS),
-                        inset: true,
-                        ..BoxShadow::default()
+                        color: a(chrome.idle_recess.color),
+                        ..chrome.idle_recess
                     },
                 );
             }
@@ -357,7 +350,7 @@ mod tests {
         strip.draw(rect, 0, &mut list, &s, &InputState::default());
         let active = list
             .chrome_instances()
-            .find(|c| c.bg == ACTIVE_TOP && c.bg2 == ACTIVE_BOTTOM)
+            .find(|c| [c.bg, c.bg2] == theme.chrome.span_tabs.active)
             .unwrap();
         assert_eq!(active.rect[1], STEP, "the active tab sits lower");
         for text in ["Chat", "Forum", "Files", "12", "›"] {

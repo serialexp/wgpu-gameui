@@ -376,6 +376,10 @@ pub struct Theme {
     pub danger_banner_ink: [f32; 4],
     /// A red mark: an error banner's leading rule (`--danger-rule`).
     pub danger_rule: [f32; 4],
+    /// A chart's marks where the caller gives no colour.
+    pub chart_series: [f32; 4],
+    /// The wash over a row's inline action under the pointer.
+    pub action_hover: [f32; 4],
     /// The top of the open page's row in a page list.
     pub nav_active_top: [f32; 4],
     /// The bottom of the open page's row in a page list.
@@ -664,6 +668,8 @@ impl Theme {
             danger_banner_bg: rgba8([70, 15, 15], 0.3),
             danger_banner_ink: hex(0xf0d2d2),
             danger_rule: oklch(0.62, 0.18, 25.0, 1.0),
+            chart_series: oklch(0.68, 0.1, 200.0, 1.0),
+            action_hover: [1.0, 1.0, 1.0, 0.12],
             nav_active_top: [1.0, 1.0, 1.0, 0.13],
             nav_active_bottom: [1.0, 1.0, 1.0, 0.05],
             nav_active_edge: [0.0, 0.0, 0.0, 0.5],
@@ -1034,6 +1040,8 @@ impl Theme {
             DangerBannerBg => StyleValue::Color(self.danger_banner_bg),
             DangerBannerInk => StyleValue::Color(self.danger_banner_ink),
             DangerRule => StyleValue::Color(self.danger_rule),
+            ChartSeries => StyleValue::Color(self.chart_series),
+            ActionHover => StyleValue::Color(self.action_hover),
             NavActiveTop => StyleValue::Color(self.nav_active_top),
             NavActiveBottom => StyleValue::Color(self.nav_active_bottom),
             NavActiveEdge => StyleValue::Color(self.nav_active_edge),
@@ -1212,6 +1220,8 @@ impl Theme {
             (DangerBannerBg, StyleValue::Color(c)) => self.danger_banner_bg = c,
             (DangerBannerInk, StyleValue::Color(c)) => self.danger_banner_ink = c,
             (DangerRule, StyleValue::Color(c)) => self.danger_rule = c,
+            (ChartSeries, StyleValue::Color(c)) => self.chart_series = c,
+            (ActionHover, StyleValue::Color(c)) => self.action_hover = c,
             (NavActiveTop, StyleValue::Color(c)) => self.nav_active_top = c,
             (NavActiveBottom, StyleValue::Color(c)) => self.nav_active_bottom = c,
             (NavActiveEdge, StyleValue::Color(c)) => self.nav_active_edge = c,

@@ -465,6 +465,11 @@ style_keys! {
     DangerBannerInk("danger_banner_ink", Color),
     /// A red mark: an error banner's leading rule (`--danger-rule`).
     DangerRule("danger_rule", Color),
+    /// A chart's marks where the caller gives no colour of its own (Forge
+    /// `ScatterPlot`'s default).
+    ChartSeries("chart_series", Color),
+    /// The wash over a row's inline action (an eye, a lock) under the pointer.
+    ActionHover("action_hover", Color),
     // --- Forge roles (scalars) ---
     /// Height of one list, tree or dock-section header row, in pixels
     /// (`--h-list-row`).
@@ -768,6 +773,10 @@ pub struct StyleOverlay {
     dock_section: Option<crate::DockSectionChrome>,
     group_list: Option<crate::GroupListChrome>,
     timeline: Option<crate::TimelineChrome>,
+    span_tabs: Option<crate::SpanTabsChrome>,
+    asset_grid: Option<crate::AssetGridChrome>,
+    count_bubble: Option<crate::CountBubbleChrome>,
+    viewport_marks: Option<crate::ViewportMarksChrome>,
     scrollbar: Option<crate::ScrollbarChrome>,
     splitter: Option<crate::SplitterChrome>,
     status_bar: Option<crate::StatusBarChrome>,
@@ -880,6 +889,42 @@ impl StyleOverlay {
     /// Return the timeline override.
     pub fn timeline(&self) -> Option<crate::TimelineChrome> {
         self.timeline
+    }
+    /// Override span-tab strip chrome.
+    pub fn set_span_tabs(&mut self, value: crate::SpanTabsChrome) -> &mut Self {
+        self.span_tabs = Some(value);
+        self
+    }
+    /// Return the span-tab strip override.
+    pub fn span_tabs(&self) -> Option<crate::SpanTabsChrome> {
+        self.span_tabs
+    }
+    /// Override asset-grid plate chrome.
+    pub fn set_asset_grid(&mut self, value: crate::AssetGridChrome) -> &mut Self {
+        self.asset_grid = Some(value);
+        self
+    }
+    /// Return the asset-grid plate override.
+    pub fn asset_grid(&self) -> Option<crate::AssetGridChrome> {
+        self.asset_grid
+    }
+    /// Override notification-count chrome.
+    pub fn set_count_bubble(&mut self, value: crate::CountBubbleChrome) -> &mut Self {
+        self.count_bubble = Some(value);
+        self
+    }
+    /// Return the notification-count override.
+    pub fn count_bubble(&self) -> Option<crate::CountBubbleChrome> {
+        self.count_bubble
+    }
+    /// Override viewport-mark chrome.
+    pub fn set_viewport_marks(&mut self, value: crate::ViewportMarksChrome) -> &mut Self {
+        self.viewport_marks = Some(value);
+        self
+    }
+    /// Return the viewport-mark override.
+    pub fn viewport_marks(&self) -> Option<crate::ViewportMarksChrome> {
+        self.viewport_marks
     }
     /// Override scrollbar chrome.
     pub fn set_scrollbar(&mut self, value: crate::ScrollbarChrome) -> &mut Self {
@@ -1010,6 +1055,10 @@ impl StyleOverlay {
             && self.dock_section.is_none()
             && self.group_list.is_none()
             && self.timeline.is_none()
+            && self.span_tabs.is_none()
+            && self.asset_grid.is_none()
+            && self.count_bubble.is_none()
+            && self.viewport_marks.is_none()
             && self.scrollbar.is_none()
             && self.splitter.is_none()
             && self.status_bar.is_none()
@@ -1037,6 +1086,10 @@ impl StyleOverlay {
         self.dock_section = None;
         self.group_list = None;
         self.timeline = None;
+        self.span_tabs = None;
+        self.asset_grid = None;
+        self.count_bubble = None;
+        self.viewport_marks = None;
         self.scrollbar = None;
         self.splitter = None;
         self.status_bar = None;
@@ -1177,6 +1230,30 @@ impl<'a> StyleResolver<'a> {
         self.overlay
             .and_then(StyleOverlay::timeline)
             .unwrap_or(self.theme.chrome.timeline)
+    }
+    /// Resolve span-tab strip chrome in O(1).
+    pub fn span_tabs(&self) -> crate::SpanTabsChrome {
+        self.overlay
+            .and_then(StyleOverlay::span_tabs)
+            .unwrap_or(self.theme.chrome.span_tabs)
+    }
+    /// Resolve asset-grid plate chrome in O(1).
+    pub fn asset_grid(&self) -> crate::AssetGridChrome {
+        self.overlay
+            .and_then(StyleOverlay::asset_grid)
+            .unwrap_or(self.theme.chrome.asset_grid)
+    }
+    /// Resolve notification-count chrome in O(1).
+    pub fn count_bubble(&self) -> crate::CountBubbleChrome {
+        self.overlay
+            .and_then(StyleOverlay::count_bubble)
+            .unwrap_or(self.theme.chrome.count_bubble)
+    }
+    /// Resolve viewport-mark chrome in O(1).
+    pub fn viewport_marks(&self) -> crate::ViewportMarksChrome {
+        self.overlay
+            .and_then(StyleOverlay::viewport_marks)
+            .unwrap_or(self.theme.chrome.viewport_marks)
     }
     /// Resolve scrollbar chrome in O(1).
     pub fn scrollbar(&self) -> crate::ScrollbarChrome {

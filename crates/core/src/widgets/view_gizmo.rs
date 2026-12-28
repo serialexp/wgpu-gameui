@@ -210,17 +210,8 @@ const STEM_BACK_ALPHA: f32 = 0.55;
 /// The knob letters: mono 9 bold on a positive knob, 8 on a hovered negative.
 const LETTER_POS: f32 = 9.0;
 const LETTER_NEG: f32 = 8.0;
-/// Ink of a positive knob's letter (`#0a0d0f`).
-const KNOB_INK: [f32; 4] = [0.039, 0.051, 0.059, 1.0];
-/// A negative knob's fill (`rgba(10,13,15,.75)`) and ring width.
-const NEG_FILL: [f32; 4] = [0.039, 0.051, 0.059, 0.75];
+/// A negative knob's ring width.
 const NEG_RING: f32 = 1.5;
-/// The hover ring is `Ink::Max` (`0 0 0 2px #f1f5f9`); its glow is
-/// `0 0 8px` white .4.
-const HOVER_GLOW: [f32; 4] = [1.0, 1.0, 1.0, 0.4];
-/// The disc under the pointer (`rgba(16,20,24,.5)`, a white .06 rim).
-const DISC_FILL: [f32; 4] = [0.063, 0.078, 0.094, 0.5];
-const DISC_RIM: [f32; 4] = [1.0, 1.0, 1.0, 0.06];
 /// Pointer travel, in px (|dx| + |dy|), before a press becomes an orbit.
 const ORBIT_SLOP: f32 = 3.0;
 /// Degrees of orbit per px of drag.
@@ -487,7 +478,8 @@ impl<'a> ViewGizmo<'a> {
         ctx.push_debug_scope_rect("ViewGizmo", rect);
         let list = &mut *ctx.draw_list;
         if active {
-            list.chrome_rect(disc, self.size * 0.5, 1.0, DISC_FILL, DISC_RIM);
+            let marks = s.viewport_marks();
+            list.chrome_rect(disc, self.size * 0.5, 1.0, marks.disc, marks.disc_rim);
         }
         for knob in &knobs {
             draw_knob(list, &s, knob, centre, lit == Some(knob.dir));
@@ -528,6 +520,7 @@ fn faded(mut color: [f32; 4], alpha: f32) -> [f32; 4] {
 
 /// Draw one knob, with a positive knob's stem from the centre.
 fn draw_knob(list: &mut DrawList, s: &StyleResolver, knob: &Knob, centre: [f32; 2], hot: bool) {
+    let marks = s.viewport_marks();
     let tint = s.color(StyleKey::AXES[knob.dir.axis()]);
     let back = knob.depth < BACK_DEPTH;
     let alpha = if back && !hot { BACK_ALPHA } else { 1.0 };
@@ -562,7 +555,7 @@ fn draw_knob(list: &mut DrawList, s: &StyleResolver, knob: &Knob, centre: [f32; 
             BoxShadow {
                 blur: 8.0,
                 spread: 2.0,
-                color: HOVER_GLOW,
+                color: marks.hover_glow,
                 ..BoxShadow::default()
             },
         );
@@ -594,13 +587,13 @@ fn draw_knob(list: &mut DrawList, s: &StyleResolver, knob: &Knob, centre: [f32; 
             bounds,
             r,
             NEG_RING,
-            faded(NEG_FILL, alpha),
+            faded(marks.hollow, alpha),
             faded(tint, alpha),
         );
     }
 
     let (label, size, color) = if positive {
-        (knob.dir.letter(), LETTER_POS, faded(KNOB_INK, alpha))
+        (knob.dir.letter(), LETTER_POS, faded(marks.ink, alpha))
     } else if hot {
         (
             match knob.dir.axis() {

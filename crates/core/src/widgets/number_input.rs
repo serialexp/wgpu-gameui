@@ -378,14 +378,9 @@ impl NumberInput {
             }
             // Border-left separator between the value field and stepper column.
             {
-                let list = &mut *ctx.draw_list;
-                list.quad(
-                    rect.x + field_w,
-                    rect.y,
-                    1.0,
-                    rect.height,
-                    [0.0, 0.0, 0.0, 0.6],
-                );
+                let line = ctx.styles().color(crate::StyleKey::InputBorder);
+                ctx.draw_list
+                    .quad(rect.x + field_w, rect.y, 1.0, rect.height, line);
             }
         }
 

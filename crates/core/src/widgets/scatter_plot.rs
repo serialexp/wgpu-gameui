@@ -17,7 +17,6 @@
 //! the tooltip last ([`ScatterPlot::draw_tooltip`]).
 
 use crate::InputState;
-use crate::color::oklch;
 use crate::layout::Rect;
 use crate::shadow::{BoxShadow, CornerRadii};
 use crate::style::{Ink, StyleKey, StyleResolver, TextSize};
@@ -147,7 +146,7 @@ impl Layout {
 pub struct ScatterPlot<'a> {
     points: &'a [ScatterPoint<'a>],
     format: &'a dyn Fn(f64) -> String,
-    color: [f32; 4],
+    color: Option<[f32; 4]>,
     height: f32,
     reference: Option<f64>,
     reference_label: &'a str,
@@ -166,7 +165,7 @@ impl<'a> ScatterPlot<'a> {
         Self {
             points,
             format,
-            color: oklch(0.68, 0.1, 200.0, 1.0),
+            color: None,
             height: SCATTER_HEIGHT,
             reference: None,
             reference_label: "median",
@@ -179,9 +178,10 @@ impl<'a> ScatterPlot<'a> {
         }
     }
 
-    /// The readings' colour; flagged ones are amber whatever it is.
+    /// The readings' colour, in place of the theme's
+    /// [`StyleKey::ChartSeries`]; flagged ones are amber whatever it is.
     pub fn color(mut self, color: [f32; 4]) -> Self {
-        self.color = color;
+        self.color = Some(color);
         self
     }
 
@@ -384,7 +384,7 @@ impl<'a> ScatterPlot<'a> {
         if point.flagged {
             s.color(StyleKey::WarnMeta)
         } else {
-            self.color
+            (self.color).unwrap_or_else(|| s.color(StyleKey::ChartSeries))
         }
     }
 

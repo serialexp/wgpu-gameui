@@ -5,12 +5,11 @@
 
 use std::ops::Range;
 
-use wgpu_gameui::color::{hex, oklch};
 use wgpu_gameui::layout::Rect;
 use wgpu_gameui::{
     ClipboardGet, ClipboardSet, CursorIcon, DrawContext, DrawList, FocusId, FontHandle, Icon, Ink,
     InputState, Key, LayerStack, PhosphorIcon, ScrollState, ScrollView, Stroke, StyleKey,
-    StyleResolver, SyntaxTheme, TextAlign, TextBlock, TextSize, TextStyleRange, Underline,
+    StyleResolver, SyntaxTheme, TextAlign, TextBlock, TextSize, TextStyleRange, Theme, Underline,
     WrapMode,
 };
 
@@ -65,8 +64,9 @@ const COUNT_GAP: f32 = 4.0;
 /// The longest an accept waits for its item to be resolved, in seconds.
 pub(crate) const RESOLVE_WAIT: f32 = 1.0;
 
-/// The editor's own colours, beside the syntax inks: Forge's `--code-*`
-/// tokens.
+/// The editor's own colours, beside the syntax inks (Forge's `--code-*`
+/// tokens). [`from_styles`](Self::from_styles) reads them from the app's
+/// theme.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CodeTheme {
     pub syntax: SyntaxTheme,
@@ -90,7 +90,39 @@ pub struct CodeTheme {
     pub warning_row: [f32; 4],
 }
 
+/// How strongly the caret line's band, the selection, and the washes of an
+/// error's and a warning's line are laid over the code.
+const LINE_ALPHA: f32 = 0.035;
+const SELECTION_ALPHA: f32 = 0.3;
+const ERROR_ROW_ALPHA: f32 = 0.09;
+const WARNING_ROW_ALPHA: f32 = 0.055;
+/// How much darker than the app's background the well is.
+const WELL_SHADE: f32 = 0.2;
+
 impl CodeTheme {
+    /// The colours that go with the app's theme, as `s` resolves it. The
+    /// syntax inks are [`SyntaxTheme::default`].
+    pub fn from_styles(s: &StyleResolver) -> Self {
+        let over = |[r, g, b, _]: [f32; 4], alpha| [r, g, b, alpha];
+        let syntax = SyntaxTheme::default();
+        let [r, g, b, _] = s.color(StyleKey::Background);
+        let lit = 1.0 - WELL_SHADE;
+        Self {
+            syntax,
+            background: [r * lit, g * lit, b * lit, 1.0],
+            number: s.ink(Ink::DisabledGlyph),
+            number_current: s.ink(Ink::Second),
+            line_current: over(s.ink(Ink::White), LINE_ALPHA),
+            caret: s.color(StyleKey::AccentTick),
+            selection: over(s.color(StyleKey::Accent), SELECTION_ALPHA),
+            error: s.color(StyleKey::DangerText),
+            warning: s.color(StyleKey::WarnMeta),
+            info: syntax.function,
+            error_row: over(s.color(StyleKey::DangerRule), ERROR_ROW_ALPHA),
+            warning_row: over(s.color(StyleKey::WarnRule), WARNING_ROW_ALPHA),
+        }
+    }
+
     /// The ink of `severity`.
     pub fn ink(&self, severity: Severity) -> [f32; 4] {
         match severity {
@@ -106,29 +138,6 @@ impl CodeTheme {
             Severity::Error => Some(self.error_row),
             Severity::Warning => Some(self.warning_row),
             Severity::Info => None,
-        }
-    }
-}
-
-impl Default for CodeTheme {
-    fn default() -> Self {
-        // Forge's accent hue.
-        let accent = 200.0;
-        let (danger, warn) = (25.0, 75.0);
-        let syntax = SyntaxTheme::default();
-        Self {
-            syntax,
-            background: hex(0x080a0c),
-            number: hex(0x4f575e),
-            number_current: hex(0xbdc5cc),
-            line_current: [1.0, 1.0, 1.0, 0.035],
-            caret: oklch(0.8, 0.1, accent, 1.0),
-            selection: oklch(0.74, 0.11, accent, 0.3),
-            error: oklch(0.72, 0.15, danger, 1.0),
-            warning: oklch(0.82, 0.13, warn, 1.0),
-            info: syntax.function,
-            error_row: oklch(0.62, 0.18, danger, 0.09),
-            warning_row: oklch(0.78, 0.14, warn, 0.055),
         }
     }
 }
@@ -260,7 +269,11 @@ pub struct CodeEditor {
     document: Document,
     syntax: Syntax,
     rules: Rules,
-    pub theme: CodeTheme,
+    /// The colours to draw in; `None`, the default, takes them from the
+    /// app's theme ([`CodeTheme::from_styles`]).
+    pub theme: Option<CodeTheme>,
+    /// The colours of the frame being drawn.
+    look: CodeTheme,
     read_only: bool,
     status: bool,
     frame: bool,
@@ -329,7 +342,8 @@ impl CodeEditor {
             document,
             syntax,
             rules: language.rules(4),
-            theme: CodeTheme::default(),
+            theme: None,
+            look: CodeTheme::from_styles(&StyleResolver::new(&Theme::default())),
             read_only: false,
             status: true,
             frame: true,
@@ -543,10 +557,10 @@ impl CodeEditor {
     /// kept inside.
     pub fn draw_layers(&self, layers: &mut LayerStack, styles: &StyleResolver, viewport: Rect) {
         if let (Some(open), Some(popup)) = (&self.completing, &self.popup) {
-            popup::paint(layers, styles, &self.theme.syntax, open, popup, viewport);
+            popup::paint(layers, styles, &self.look.syntax, open, popup, viewport);
         }
         if let Some(hover) = &self.hover {
-            let ink = self.theme.ink(hover.diagnostic.severity);
+            let ink = self.look.ink(hover.diagnostic.severity);
             marks::draw_message(
                 layers,
                 styles,
@@ -804,6 +818,9 @@ impl CodeEditor {
     fn draw_in_area(&mut self, id: FocusId, rect: Rect, cx: &mut DrawContext) -> CodeEditorOutput {
         cx.push_debug_scope_rect("CodeEditor", rect);
         cx.register_focus(id);
+        self.look = self
+            .theme
+            .unwrap_or_else(|| CodeTheme::from_styles(&cx.styles()));
         let version = self.document.version();
         self.asked = None;
         let font = cx.theme.mono_font.clone();
@@ -1151,14 +1168,14 @@ impl CodeEditor {
                 rect.y,
                 rect.width,
                 rect.height,
-                self.theme.background,
+                self.look.background,
             );
             return;
         }
         let s = cx.styles();
         let radius = s.scalar(StyleKey::BorderRadius);
         cx.draw_list
-            .rounded_rect(rect, radius, self.theme.background);
+            .rounded_rect(rect, radius, self.look.background);
         let border = if focused {
             s.color(StyleKey::InputFocusBorder)
         } else {
@@ -1293,7 +1310,7 @@ impl CodeEditor {
                 self.diagnostics.worst_on(range)
             })
             .collect();
-        let wash = |line: usize| worst[line - first].and_then(|severity| self.theme.row(severity));
+        let wash = |line: usize| worst[line - first].and_then(|severity| self.look.row(severity));
         // The pointer, in the content's own place, while it rests over the
         // view: what shows a problem's message.
         let resting = inner.contains(input.mouse_x, input.mouse_y)
@@ -1376,7 +1393,7 @@ impl CodeEditor {
                 band.y,
                 band.width,
                 band.height,
-                self.theme.line_current,
+                self.look.line_current,
             );
             #[cfg(test)]
             {
@@ -1403,13 +1420,8 @@ impl CodeEditor {
                 }
                 if x1 > x0 {
                     let rect = Rect::new(x0, y, x1 - x0, metrics.line_height);
-                    cx.draw_list.quad(
-                        rect.x,
-                        rect.y,
-                        rect.width,
-                        rect.height,
-                        self.theme.selection,
-                    );
+                    cx.draw_list
+                        .quad(rect.x, rect.y, rect.width, rect.height, self.look.selection);
                     #[cfg(test)]
                     self.drawn.selection.push(rect);
                 }
@@ -1473,7 +1485,7 @@ impl CodeEditor {
                     continue;
                 }
                 let (from, to) = (x0.max(shown.start), x1.min(shown.end));
-                let ink = self.theme.ink(diagnostic.severity);
+                let ink = self.look.ink(diagnostic.severity);
                 let points = marks::wave(from, to, text_x, y + metrics.line_height - WAVE_RISE);
                 if points.len() > 1 {
                     cx.draw_list.stroke_polyline(&points, &stroke, ink);
@@ -1501,7 +1513,7 @@ impl CodeEditor {
             let x = column_x(&row, column_in(&row, selection.head - start_of(row.line)));
             let y = row_top(index);
             cx.draw_list
-                .quad(x, y, CARET_WIDTH, metrics.line_height, self.theme.caret);
+                .quad(x, y, CARET_WIDTH, metrics.line_height, self.look.caret);
             if !self.read_only {
                 // Where it is on the screen, through any transform the host
                 // draws the editor under as well as the scroll.
@@ -1531,7 +1543,7 @@ impl CodeEditor {
             gutter_top,
             metrics.gutter,
             inner.height,
-            self.theme.background,
+            self.look.background,
         );
         for (index, row) in &rows {
             let line = row.line;
@@ -1547,14 +1559,14 @@ impl CodeEditor {
                     y,
                     metrics.gutter,
                     metrics.line_height,
-                    self.theme.line_current,
+                    self.look.line_current,
                 );
             }
             if row.index != 0 {
                 continue;
             }
             if let Some(severity) = marked {
-                let ink = self.theme.ink(severity);
+                let ink = self.look.ink(severity);
                 let centre = (left + DOT_X, y + metrics.line_height / 2.0);
                 let [r, g, b, a] = ink;
                 cx.draw_list
@@ -1578,9 +1590,9 @@ impl CodeEditor {
                 }
             }
             let ink = match marked {
-                Some(severity) => self.theme.ink(severity),
-                None if current => self.theme.number_current,
-                None => self.theme.number,
+                Some(severity) => self.look.ink(severity),
+                None if current => self.look.number_current,
+                None => self.look.number,
             };
             cx.draw_list.text(
                 TextBlock::new((line + 1).to_string(), left + GUTTER_PAD, y)
@@ -1633,7 +1645,7 @@ impl CodeEditor {
                 .with_size(metrics.size)
                 .with_line_height(metrics.line_height)
                 .with_font_opt(font.clone())
-                .with_color_f32(self.theme.syntax.variable)
+                .with_color_f32(self.look.syntax.variable)
                 .with_style_ranges(ranges)
                 .with_wrap(WrapMode::None),
         );
@@ -1648,18 +1660,18 @@ impl CodeEditor {
             Some(colours)
                 if colours.version == version
                     && colours.range == range
-                    && colours.theme == self.theme.syntax =>
+                    && colours.theme == self.look.syntax =>
             {
                 colours.spans.clone()
             }
             _ => {
                 let spans = self
                     .syntax
-                    .spans(&self.document, range.clone(), &self.theme.syntax);
+                    .spans(&self.document, range.clone(), &self.look.syntax);
                 self.colours = Some(Colours {
                     version,
                     range,
-                    theme: self.theme.syntax,
+                    theme: self.look.syntax,
                     spans: spans.clone(),
                 });
                 spans
@@ -1894,7 +1906,7 @@ impl CodeEditor {
         );
         for (severity, rect, count) in self.count_rects(strip, &s, cx.draw_list) {
             let ink = if self.diagnostics.count(severity) > 0 {
-                self.theme.ink(severity)
+                self.look.ink(severity)
             } else {
                 s.ink(Ink::Muted)
             };

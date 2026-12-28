@@ -143,10 +143,11 @@ mod counting_alloc;
 pub use affine::Affine2;
 pub use animation::{AnimId, AnimSlot, AnimationState, Easing, ease, lerp, lerp_color};
 pub use chrome::{
-    Background, ChromeTheme, DockChrome, DockSectionChrome, Edge, EdgeStyle, EdgeWidths,
-    FloatingSurfaceChrome, GradientAxis, GroupListChrome, InspectorChrome, MenuBarChrome,
-    MenuSheetChrome, QuadStyle, ScrollbarChrome, SheetChrome, SplitterChrome, StatusBarChrome,
-    StructuralLine, SurfacePainter, TimelineChrome, TitleBarChrome, ToolbarChrome, WindowChrome,
+    AssetGridChrome, Background, ChromeTheme, CountBubbleChrome, DockChrome, DockSectionChrome,
+    Edge, EdgeStyle, EdgeWidths, FloatingSurfaceChrome, GradientAxis, GroupListChrome,
+    InspectorChrome, MenuBarChrome, MenuSheetChrome, QuadStyle, ScrollbarChrome, SheetChrome,
+    SpanTabsChrome, SplitterChrome, StatusBarChrome, StructuralLine, SurfacePainter,
+    TimelineChrome, TitleBarChrome, ToolbarChrome, ViewportMarksChrome, WindowChrome,
 };
 pub use click_tracker::{
     CLICK_SLOP, ClickTracker, DEFAULT_DOUBLE_CLICK_THRESHOLD, DEFAULT_HOLD_THRESHOLD,

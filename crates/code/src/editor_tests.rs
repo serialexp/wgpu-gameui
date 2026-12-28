@@ -628,9 +628,9 @@ fn the_caret_line_is_banded_while_focused() {
     assert_eq!(band.y, caret.y);
     assert_eq!(
         rig.block("1").color,
-        inked(rig.editor.theme.number_current).color
+        inked(rig.editor.look.number_current).color
     );
-    assert_eq!(rig.block("2").color, inked(rig.editor.theme.number).color);
+    assert_eq!(rig.block("2").color, inked(rig.editor.look.number).color);
     // A selection, no band.
     rig.frame(&InputState {
         key_select_all: true,
@@ -700,11 +700,44 @@ fn cut_keeps_the_text_when_there_is_no_clipboard_to_take_it() {
 }
 
 #[test]
+fn the_colours_are_the_apps_themes_until_given() {
+    use wgpu_gameui::StyleResolver;
+    use wgpu_gameui::color::{hex, oklch};
+    // Under Forge they are its `--code-*` tokens.
+    let forge = CodeTheme::from_styles(&StyleResolver::new(&Theme::forge()));
+    let near = |a: [f32; 4], b: [f32; 4]| {
+        assert!((0..4).all(|i| (a[i] - b[i]).abs() < 0.003), "{a:?} {b:?}");
+    };
+    near(forge.background, hex(0x080a0c));
+    near(forge.number, hex(0x4f575e));
+    near(forge.number_current, hex(0xbdc5cc));
+    near(forge.line_current, [1.0, 1.0, 1.0, 0.035]);
+    near(forge.caret, oklch(0.8, 0.1, 200.0, 1.0));
+    near(forge.selection, oklch(0.74, 0.11, 200.0, 0.3));
+    near(forge.error, oklch(0.72, 0.15, 25.0, 1.0));
+    near(forge.warning, oklch(0.82, 0.13, 75.0, 1.0));
+    near(forge.error_row, oklch(0.62, 0.18, 25.0, 0.09));
+    near(forge.warning_row, oklch(0.78, 0.14, 75.0, 0.055));
+
+    let mut rig = Rig::new("a", Language::Plain);
+    rig.theme = Theme::overlay_with_accent(hex(0xb8a2ff));
+    rig.idle();
+    let mine = CodeTheme::from_styles(&StyleResolver::new(&rig.theme));
+    assert_ne!(mine.selection, forge.selection);
+    assert_eq!(rig.editor.look, mine);
+    rig.editor.theme = Some(forge);
+    rig.idle();
+    assert_eq!(rig.editor.look, forge);
+}
+
+#[test]
 fn colours_follow_a_new_theme() {
     let mut rig = Rig::new("fn main() {}", Language::Rust);
     rig.idle();
     let keyword = [1.0, 0.0, 0.0, 1.0];
-    rig.editor.theme.syntax.keyword = keyword;
+    let mut look = rig.editor.look;
+    look.syntax.keyword = keyword;
+    rig.editor.theme = Some(look);
     rig.idle();
     let block = rig.block("fn main() {}");
     let fn_range = block

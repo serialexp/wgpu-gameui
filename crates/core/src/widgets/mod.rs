@@ -100,6 +100,8 @@ mod text_history;
 mod text_input;
 #[cfg(all(test, feature = "bundled-font"))]
 mod theme_font_tests;
+#[cfg(test)]
+mod theme_reach_tests;
 #[cfg(feature = "phosphor-icons")]
 mod thumb;
 #[cfg(feature = "phosphor-icons")]

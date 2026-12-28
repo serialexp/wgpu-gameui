@@ -199,16 +199,9 @@ Found running `cargo test --workspace -- --include-ignored` on macOS (Metal).
       `SettingSection` wraps it greedily. Needs a wrap mode in the shaper
       (`WrapMode`) before the section can ask for it.
 
-- [ ] **`SpanTabs` hard-codes its colours** (`widgets/span_tabs.rs`, the
-      `STRIP_*`, `RULE`, `ACTIVE_*`, `IDLE*` and `HOVER` constants), so a
-      theme can't restyle the strip the settings view draws its tabs with.
-      Move them onto `StyleKey`s.
 - [ ] **`SpanTabs` takes no focus.** Its tabs can be clicked but not reached
       with Tab or a gamepad; the settings view gets by with L1/R1
       (Ctrl+Tab), but a strip used on its own can't be driven from a pad.
-- [ ] **`NumberInput`'s stepper separator is a hard-coded black**
-      (`widgets/number_input.rs`, `[0.0, 0.0, 0.0, 0.6]`). Read it from the
-      theme.
 - [ ] **The settings search placeholder clips in Overlay.** The page list is
       158 px wide (agent-ui's design); Overlay's larger text cuts "Search
       settings" to "Search setting" with no ellipsis. Either size the column
@@ -227,16 +220,6 @@ Found running `cargo test --workspace -- --include-ignored` on macOS (Metal).
 
 ## Overlay, the default theme (2026-11-20)
 
-- [ ] **P2 — The last widgets that hard-code Forge.** What is left after
-  the sweep (see `TODO_DONE.md`) draws Forge greys or its teal on purpose
-  for now, and should still move into `Theme`/`ChromeTheme`:
-  the `AssetGrid` plate (`#2a3138` / `#171b20`), `CountBubble`'s ink and
-  danger, the `ViewGizmo` disc, knob and chip inks (`DISC_FILL`, `KNOB_INK`,
-  `CHIP_INK`), `ScatterPlot`'s default series (`oklch(.68, .1, 200)`), and
-  the code crate's `CodeTheme::default` (Forge's accent hue and greys). The
-  semantic hues (badge ok/warn/danger, `StatusDot`, the dialogs' danger and
-  warn hints, `Severity::accent`) and the file dialog's folder hue are
-  identity colours, not Forge's; they stay unless a theme needs them.
 - [ ] **P2 — Backdrop blur behind Overlay glass.** The design blurs what is
   behind its glass (16px); the theme only sets the translucent fill.
 - [ ] **P2 — Carved and lifted text.** The design's `--carve` and `--lift`
@@ -689,9 +672,6 @@ harden those foundations rather than create parallel replacements.
 - [ ] **P3 — No Plex Medium.** Only Regular/Bold/Italic are bundled, and
   cosmic-text falls back to another family for weight 500, so the design's
   medium-weight labels are drawn Regular. Bundle Medium if it is wanted.
-- [ ] **P3 — Table row colours.** Table's zebra (`Panel` × 1.1) and hover
-  (`ButtonHover`) predate the row tokens; move them to `RowZebra` /
-  `RowHover` with a gallery review.
 - [x] **P2 — Ellipsis shapes the full text twice.** Done 2026-10-22 (Phase 3
   of `docs/design/shared-text-layout.md`): the cut is read from the cached
   unwrapped layout the measure uses, and a right-to-left label is cut to its
@@ -750,14 +730,9 @@ harden those foundations rather than create parallel replacements.
   `(font id, glyph id)` and rasterises from the font file, so a variable font
   draws every weight at its default instance. Carry the weight into the
   atlas key and apply the variation when one is needed.
-- [ ] **P3 — Docked scrollbar gutter colours.** The docked gutter and step
-  keys still use the older scrollbar keys, not the Forge `ScrollArea`
-  values; move them into `ScrollbarChrome` with a gallery review.
 - [ ] **P3 — Key tooltips.** The design's `IconKey`s carry a tooltip (title
   plus shortcut); gameui's keys take none, so DockStack actions and the
   search clear key show nothing on hover.
-- [ ] **P3 — Tree action hover literal.** `Tree::draw_action`'s hover
-  overlay is a hard-coded `[1, 1, 1, 0.12]`; it should be a token.
 - [ ] **P3 — Tree disabled reason.** Like ListView, a disabled node has no
   tooltip saying why.
 - [ ] **P3 — Keyboard expand of a disabled branch.** A disabled branch

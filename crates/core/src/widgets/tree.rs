@@ -652,6 +652,7 @@ impl<'a> TreeNode<'a> {
         ctx.push_debug_scope_rect(crate::widgets::scope_name("TreeNode", self.label), rect);
         let s = ctx.styles();
         let theme = ctx.theme;
+        let action_hover = s.color(StyleKey::ActionHover);
         let input = ctx.input;
         let off = self.disabled;
 
@@ -764,7 +765,7 @@ impl<'a> TreeNode<'a> {
         for (i, a) in self.leading.iter().enumerate() {
             let s = leading_slot(i);
             let hov = mouse_in && s.contains(mx, my);
-            draw_action(list, s, &a.icon, a.tint, hov);
+            draw_action(list, s, &a.icon, a.tint, hov.then_some(action_hover));
             if hov && mouse_clicked && !mouse_right_clicked && action.is_none() {
                 action = Some(a.id);
             }
@@ -772,7 +773,7 @@ impl<'a> TreeNode<'a> {
         for (i, a) in self.trailing.iter().enumerate() {
             let s = trailing_slot(i);
             let hov = mouse_in && s.contains(mx, my);
-            draw_action(list, s, &a.icon, a.tint, hov);
+            draw_action(list, s, &a.icon, a.tint, hov.then_some(action_hover));
             if hov && mouse_clicked && !mouse_right_clicked && action.is_none() {
                 action = Some(a.id);
             }
@@ -900,10 +901,16 @@ pub(crate) fn draw_disclosure(
     }
 }
 
-/// Draw one action icon into its `slot`, inset slightly, with a translucent
-/// hover overlay. Alloc-free — calls the draw list's sprite/key/icon paths
+/// Draw one action icon into its `slot`, inset slightly, with the `hover`
+/// wash over it while the pointer is on it. Alloc-free — calls the draw list's sprite/key/icon paths
 /// directly rather than constructing an [`crate::Image`].
-fn draw_action(list: &mut DrawList, slot: Rect, icon: &TreeIcon, tint: [f32; 4], hovered: bool) {
+fn draw_action(
+    list: &mut DrawList,
+    slot: Rect,
+    icon: &TreeIcon,
+    tint: [f32; 4],
+    hover: Option<[f32; 4]>,
+) {
     let inset = (slot.height * 0.18).min(4.0);
     let r = Rect::new(
         slot.x + inset,
@@ -912,14 +919,8 @@ fn draw_action(list: &mut DrawList, slot: Rect, icon: &TreeIcon, tint: [f32; 4],
         (slot.height - inset * 2.0).max(1.0),
     );
     icon.draw(list, r, tint);
-    if hovered {
-        list.quad(
-            slot.x,
-            slot.y,
-            slot.width,
-            slot.height,
-            [1.0, 1.0, 1.0, 0.12],
-        );
+    if let Some(wash) = hover {
+        list.quad(slot.x, slot.y, slot.width, slot.height, wash);
     }
 }
 

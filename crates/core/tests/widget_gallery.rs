@@ -5727,6 +5727,20 @@ fn render_gallery(
             &StyleResolver::new(&theme),
             &mut input,
         );
+        let r = flow.cell(list, "Striped · first row hovered", 270.0, 92.0);
+        let mut over = InputState {
+            mouse_x: r.x + 60.0,
+            mouse_y: r.y + 34.0,
+            ..InputState::default()
+        };
+        Table::new(columns).with_zebra_stripe(true).draw(
+            r,
+            &rows,
+            &mut ScrollState::default(),
+            list,
+            &StyleResolver::new(&theme),
+            &mut over,
+        );
 
         // A query result: columns the caller keeps however it likes, only
         // the cells in view drawn. Numbers right, flags centred, NULL chips,

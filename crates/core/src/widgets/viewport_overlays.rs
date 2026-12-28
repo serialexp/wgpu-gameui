@@ -11,8 +11,6 @@ use super::hud::hud_glass;
 use super::transform_gizmo::{GizmoHandle, GizmoMode, GizmoValue, TransformEvent};
 use super::{DrawList, Stroke};
 
-/// Ink on an axis-tinted chip (`#0a0d0f`).
-const CHIP_INK: [f32; 4] = [0.039, 0.051, 0.059, 1.0];
 /// The text-shadow `--carve` (`0 -1px 0 rgba(0,0,0,.5)`).
 const CARVE_ALPHA: u8 = 128;
 
@@ -306,7 +304,7 @@ impl<'a> TransformReadout<'a> {
                                 TextBlock::new(letter, x + READOUT_CHIP_PAD, small_top)
                                     .with_size(READOUT_SMALL)
                                     .with_weight(crate::Weight::BOLD)
-                                    .with_color_f32(CHIP_INK)
+                                    .with_color_f32(s.viewport_marks().ink)
                                     .with_font_opt(mono.clone()),
                             );
                         }
@@ -710,7 +708,6 @@ const MEASURE_HALO: [f32; 4] = [0.0, 0.0, 0.0, 0.45];
 /// The end marks: an 8 px dot, or a diamond where the end snapped.
 const END_SIZE: f32 = 8.0;
 const END_EDGE: f32 = 1.5;
-const END_FILL: [f32; 4] = [0.039, 0.051, 0.059, 0.6];
 const END_RING: [f32; 4] = [0.0, 0.0, 0.0, 0.6];
 /// The label pill: mono 10, padded `1px 6px`.
 const MEASURE_LABEL: f32 = 10.0;
@@ -813,7 +810,8 @@ fn draw_end(list: &mut DrawList, s: &StyleResolver, p: [f32; 2], snapped: bool) 
     } else {
         let r = Rect::new(p[0] - half, p[1] - half, END_SIZE, END_SIZE);
         list.chrome_rect(r.inset(-1.0), half + 1.0, 1.0, [0.0; 4], END_RING);
-        list.chrome_rect(r, half, END_EDGE, END_FILL, s.ink(Ink::Max));
+        let fill = s.viewport_marks().measure_end;
+        list.chrome_rect(r, half, END_EDGE, fill, s.ink(Ink::Max));
     }
 }
 
