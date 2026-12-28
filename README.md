@@ -298,8 +298,9 @@ says so. The frame's `UiFrameResult::fullscreen` asks the app to change the
 window, the way it applies the cursor: `Some(true)` to enter, `Some(false)` to
 leave. Escape reaching the owner ends it (a dropdown, menu or modal open over
 it takes the key first), as does `exit_fullscreen()` or the owner not being
-drawn. Report the window's full-screen state when it changes, done or by other
-means, with `UiState::fullscreen.set_window_fullscreen(on)`; leaving ends the
+drawn. Report the window's full-screen state every frame with
+`UiState::fullscreen.set_window_fullscreen(on)` (on a resize alone isn't enough:
+a window already the screen's size changes without one); leaving ends the
 widget's full screen. A window that was already full screen stays so.
 
 ### Caller-owned state

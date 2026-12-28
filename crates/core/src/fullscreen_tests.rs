@@ -146,3 +146,26 @@ fn a_late_full_screen_report_after_leaving_does_not_block_the_next_request() {
     state.request(PLAYER);
     assert_eq!(state.end_frame(), Some(true));
 }
+
+/// A window already the screen's size goes full screen without a resize; the
+/// report every frame says so all the same.
+#[test]
+fn a_window_reported_every_frame_is_seen_to_change_without_a_resize() {
+    let mut state = FullscreenState::default();
+    let frame = |state: &mut FullscreenState, window: bool| {
+        state.set_window_fullscreen(window);
+        frame_drawing(state, &[PLAYER])
+    };
+    assert_eq!(frame(&mut state, false), None);
+    state.request(PLAYER);
+    // The window takes a frame to change once asked.
+    assert_eq!(frame(&mut state, false), Some(true));
+    assert_eq!(frame(&mut state, false), None);
+    assert_eq!(state.owner(), Some(PLAYER));
+    assert_eq!(frame(&mut state, true), None);
+    assert_eq!(frame(&mut state, true), None);
+    assert_eq!(state.owner(), Some(PLAYER));
+    // The OS's own key takes it out.
+    assert_eq!(frame(&mut state, false), None);
+    assert_eq!(state.owner(), None);
+}

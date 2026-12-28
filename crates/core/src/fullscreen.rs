@@ -13,7 +13,7 @@
 //! The app applies the window change that
 //! [`UiFrameResult::fullscreen`](crate::UiFrameResult::fullscreen) carries,
 //! the way it applies the cursor, and reports the window's full-screen state
-//! when it changes with
+//! every frame with
 //! [`set_window_fullscreen`](FullscreenState::set_window_fullscreen).
 //!
 //! Full screen ends on Escape (the `cancel` intent, so a gamepad's B button
@@ -92,11 +92,17 @@ impl FullscreenState {
         self.owner
     }
 
-    /// Tell gameui the window's full-screen state, when it changes: done
-    /// applying a change the frame result asked for, or changed by other
-    /// means (the OS's own key or button, the app's own menu). Leaving ends
-    /// any widget's full screen. A report contradicting a change still in
-    /// progress is taken as stale and ignored.
+    /// Tell gameui the window's full-screen state (with winit,
+    /// `window.fullscreen().is_some()`), at the start of every frame. It may
+    /// have changed as the frame result asked, or by other means (the OS's
+    /// own key or button, the app's own menu); leaving ends any widget's full
+    /// screen.
+    ///
+    /// Until the window has made a change it was asked for, a report of the
+    /// other state is from before it, and ignored. So don't report only when
+    /// the window is resized: a window already the screen's size changes
+    /// without that, the change is then never seen as made, and the window
+    /// leaving full screen later is ignored too.
     pub fn set_window_fullscreen(&mut self, fullscreen: bool) {
         match self.request.or(self.awaiting) {
             Some(expected) if expected != fullscreen => return,
