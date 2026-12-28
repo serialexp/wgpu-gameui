@@ -2,7 +2,9 @@
 
 use crate::layout::Rect;
 use crate::text::TextBlock;
-use crate::{AnimSlot, AnimationState, Easing, InputState, StyleKey, StyleResolver};
+use crate::{
+    AnimId, AnimSlot, AnimationState, Easing, InputState, StyleKey, StyleResolver, WidgetId,
+};
 
 use super::{DrawList, material};
 
@@ -32,11 +34,10 @@ pub struct TabsOutput {
 pub struct Tabs<'a> {
     labels: &'a [&'a str],
     tab_height: f32,
-    /// Base id for per-tab animation. When set (and an
+    /// The strip's id for per-tab animation. When set (and an
     /// [`AnimationState`] is passed to [`draw`](Self::draw)), each tab's
-    /// background and label color ease between active/hover/inactive states under
-    /// the sub-key `base_id.wrapping_add(tab_index)`.
-    anim_id: Option<u64>,
+    /// background and label color ease between active/hover/inactive states.
+    anim_id: Option<WidgetId>,
 }
 
 impl<'a> Tabs<'a> {
@@ -55,12 +56,12 @@ impl<'a> Tabs<'a> {
         self
     }
 
-    /// Smooth each tab's background + label color transitions, keyed off `base_id`
-    /// (per-tab sub-key `base_id.wrapping_add(i)`). Requires an
-    /// [`AnimationState`] passed to [`draw`](Self::draw); a no-op (byte-identical)
-    /// otherwise. `base_id` must be stable across frames.
-    pub fn animated(mut self, base_id: u64) -> Self {
-        self.anim_id = Some(base_id);
+    /// Smooth each tab's background + label color transitions, under the strip's
+    /// `id`. Requires an [`AnimationState`] passed to [`draw`](Self::draw); a
+    /// no-op (byte-identical) otherwise. `id` must be stable across frames.
+    /// A tab that changes its label or place starts at rest.
+    pub fn animated(mut self, id: impl Into<WidgetId>) -> Self {
+        self.anim_id = Some(id.into());
         self
     }
 
@@ -136,14 +137,17 @@ impl<'a> Tabs<'a> {
             } else {
                 style.color(StyleKey::TabInactive)
             };
-            let bg_color = match (self.anim_id, anim.as_deref_mut()) {
-                (Some(base), Some(a)) => a.animate_color(
-                    base.wrapping_add(i as u64),
-                    AnimSlot::Bg,
-                    target_bg,
-                    duration,
-                    Easing::EaseOut,
-                ),
+            // The label is in the id so that a tab opened or closed before it
+            // doesn't hand it another tab's colors, and the place so that two
+            // tabs with one label are two.
+            let anim_id = match (self.anim_id, &anim) {
+                (Some(strip), Some(_)) => Some(AnimId::new("Tabs", strip.child(&(i, label)))),
+                _ => None,
+            };
+            let bg_color = match (anim_id, anim.as_deref_mut()) {
+                (Some(id), Some(a)) => {
+                    a.animate_color(id, AnimSlot::Bg, target_bg, duration, Easing::EaseOut)
+                }
                 _ => target_bg,
             };
             // Active tabs drop flush (inset 0 at the bottom edge = held key);
@@ -176,14 +180,10 @@ impl<'a> Tabs<'a> {
             } else {
                 style.color(StyleKey::TextDim)
             };
-            let text_color = match (self.anim_id, anim.as_deref_mut()) {
-                (Some(base), Some(a)) => a.animate_color(
-                    base.wrapping_add(i as u64),
-                    AnimSlot::Text,
-                    target_text,
-                    duration,
-                    Easing::EaseOut,
-                ),
+            let text_color = match (anim_id, anim.as_deref_mut()) {
+                (Some(id), Some(a)) => {
+                    a.animate_color(id, AnimSlot::Text, target_text, duration, Easing::EaseOut)
+                }
                 _ => target_text,
             };
             let font_size = style.scalar(StyleKey::FontSize) * 0.8;
@@ -326,6 +326,42 @@ mod tests {
             bg[0],
             lo,
             hi
+        );
+    }
+
+    #[test]
+    fn a_tab_opened_before_the_active_one_does_not_take_its_colors() {
+        let mut theme = Theme::default();
+        theme.animation_duration = 0.12;
+        let s = StyleResolver::new(&theme);
+        let mut state = AnimationState::new();
+        let mut draw = |labels: &[&str], active| {
+            state.tick(0.04);
+            let mut list = DrawList::new();
+            Tabs::new(labels).animated(100).draw(
+                rect(),
+                active,
+                &mut list,
+                &s,
+                &idle(),
+                Some(&mut state),
+            );
+            // Two tabs may have one label: they are still two.
+            assert_eq!(state.duplicates().count(), 0);
+            let width = (W - 4.0 - (labels.len() - 1) as f32 * 3.0) / labels.len() as f32;
+            (0..labels.len())
+                .map(|i| tab_bg(&list, i, width))
+                .collect::<Vec<_>>()
+        };
+        draw(&["A", "B", "B"], 0);
+        assert_eq!(
+            draw(&["New", "A", "B", "B"], 1),
+            [
+                theme.tab_inactive,
+                theme.tab_active,
+                theme.tab_inactive,
+                theme.tab_inactive
+            ]
         );
     }
 

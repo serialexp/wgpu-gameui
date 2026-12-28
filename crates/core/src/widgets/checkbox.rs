@@ -4,7 +4,7 @@
 use crate::PhosphorIcon;
 use crate::layout::Rect;
 use crate::text::TextBlock;
-use crate::{AnimSlot, SpriteId, StyleKey, StyleResolver};
+use crate::{AnimId, AnimSlot, SpriteId, StyleKey, StyleResolver};
 
 #[cfg(not(feature = "phosphor-icons"))]
 use super::Stroke;
@@ -64,7 +64,7 @@ pub struct Checkbox {
     /// When set (and an [`AnimationState`](crate::AnimationState) is attached to
     /// the context), the box fill and hover highlight ease between states instead
     /// of switching instantly.
-    anim_id: Option<u64>,
+    anim_id: Option<AnimId>,
 }
 
 impl Default for Checkbox {
@@ -104,8 +104,8 @@ impl Checkbox {
     /// the context's [`AnimationState`](crate::AnimationState), keyed by `id`. A
     /// no-op when no animation state is attached (byte-identical to the instant
     /// path). `id` must be stable across frames for the same checkbox.
-    pub fn animated(mut self, id: u64) -> Self {
-        self.anim_id = Some(id);
+    pub fn animated(mut self, id: impl Into<crate::WidgetId>) -> Self {
+        self.anim_id = Some(AnimId::new("Checkbox", id));
         self
     }
 

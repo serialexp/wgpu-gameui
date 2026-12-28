@@ -214,8 +214,12 @@ pub struct UiState {
     /// `theme.spacing` each frame by [`UiState::begin_frame`].
     pub item_gap: f32,
     /// Per-frame counter for auto-assigned focus ids (text_button/checkbox).
-    /// Reset by [`begin_frame`](Self::begin_frame).
+    /// Reset by [`begin_frame`](Self::begin_frame), and counted from zero
+    /// inside each [`UiContext::keyed`] block.
     next_auto_id: u64,
+    /// The [`UiContext::keyed`] block being built, which auto-assigned ids are
+    /// made from.
+    auto_id_scope: Option<crate::WidgetId>,
     /// Whether the tree's single Tab stop has been registered this frame (so it
     /// joins the Tab ring exactly once even across many tree rows).
     tree_focus_registered: bool,
@@ -372,6 +376,7 @@ impl UiState {
         self.drag.begin_frame(input);
         self.item_gap = theme.spacing;
         self.next_auto_id = 0;
+        self.auto_id_scope = None;
         self.tree_focus_registered = false;
         self.app_deadlines.clear();
         // One sanitized clock for every timed source this frame: the animation
@@ -546,11 +551,15 @@ impl UiState {
     }
 
     /// Next auto-assigned focus id for an id-less interactive verb. Stable across
-    /// frames only while the call order is stable (the immediate-mode contract).
+    /// frames only while the call order is stable (the immediate-mode contract),
+    /// in the [`UiContext::keyed`] block it is called in or outside them all.
     fn auto_id(&mut self) -> FocusId {
-        let id = AUTO_ID_BASE + self.next_auto_id;
+        let count = self.next_auto_id;
         self.next_auto_id += 1;
-        id
+        match self.auto_id_scope {
+            Some(scope) => scope.child(&count).0,
+            None => AUTO_ID_BASE + count,
+        }
     }
 }
 
@@ -1104,6 +1113,47 @@ impl<'a> UiContext<'a> {
         f(self);
         self.input_disabled = prev;
         self.pop();
+    }
+
+    /// Run `f`, giving its widgets ids of `key`'s own: use it for each row of a
+    /// list that can change.
+    ///
+    /// Verbs that take no id ([`text_button`](Self::text_button),
+    /// [`checkbox`](Self::checkbox), …) get one from the order they are called
+    /// in. When a row is put in, taken out or moved, every later widget would
+    /// get its neighbour's id, and with it the neighbour's keyboard focus and
+    /// hover fade. Inside a keyed block they are counted from the key, so they
+    /// stay with the row, and the block doesn't shift the ids after it either.
+    ///
+    /// `key` has to be the row's own and not its index: a record's id, a file's
+    /// path. Two blocks with the same key inside the same parent share ids;
+    /// [`InteractionScene::duplicate_ids`](crate::InteractionScene::duplicate_ids)
+    /// and [`AnimationState::duplicates`] report them. Blocks nest.
+    ///
+    /// ```ignore
+    /// for file in &files {
+    ///     ui.keyed(&file.path, |ui| {
+    ///         if ui.text_button("Delete", None, None) { delete(file); }
+    ///     });
+    /// }
+    /// ```
+    pub fn keyed<R>(
+        &mut self,
+        key: impl std::hash::Hash,
+        f: impl FnOnce(&mut UiContext<'a>) -> R,
+    ) -> R {
+        let outer = self.state.as_deref_mut().map(|state| {
+            let outer = (state.auto_id_scope, state.next_auto_id);
+            let parent = outer.0.unwrap_or(crate::WidgetId(AUTO_ID_BASE));
+            state.auto_id_scope = Some(parent.child(&key));
+            state.next_auto_id = 0;
+            outer
+        });
+        let result = f(self);
+        if let (Some(state), Some(outer)) = (self.state.as_deref_mut(), outer) {
+            (state.auto_id_scope, state.next_auto_id) = outer;
+        }
+        result
     }
 
     /// Equivalent to [`enabled_scope(false, …)`](Self::enabled_scope): gray-tint
@@ -5855,6 +5905,103 @@ mod tests {
             label.iter().all(|c| (c[0] - idle_text[0]).abs() < 0.6),
             "eased label near the text hue"
         );
+    }
+
+    /// Draw a checkbox per row of `rows` and one after them for a frame of `dt`,
+    /// with the pointer at `pointer`, and return the focused id and how lit
+    /// each checkbox's hover highlight is.
+    fn keyed_rows(
+        state: &mut UiState,
+        theme: &Theme,
+        rows: &[&str],
+        pointer: [f32; 2],
+        dt: f32,
+        clicked: bool,
+    ) -> (Option<FocusId>, Vec<f32>) {
+        let mut input = InputState {
+            mouse_x: pointer[0],
+            mouse_y: pointer[1],
+            mouse_clicked: clicked,
+            ..Default::default()
+        };
+        state.begin_frame(&mut input, theme, dt, &crate::KeyboardNav);
+        state.item_gap = 0.0;
+        let mut list = DrawList::new();
+        let mut ui = UiContext::interactive(&mut list, &input, state, theme);
+        for row in rows {
+            ui.keyed(row, |ui| ui.checkbox("Done", false));
+        }
+        ui.checkbox("After", false);
+        drop(ui);
+        state.end_frame(&[]);
+        assert_eq!(state.anim.duplicates().count(), 0);
+        assert_eq!(state.interactions.duplicate_ids().count(), 0);
+        // The highlight is a faint white square quad over the box, which is as
+        // tall as its row, drawn only while lit.
+        let mut lit = vec![0.0; rows.len() + 1];
+        for quad in list.chrome_instances() {
+            let [_, y, width, height] = quad.rect;
+            let faint_white = quad.bg[..3] == [1.0; 3] && quad.bg[3] < 0.1;
+            if faint_white && width == height && quad.radii == [0.0; 4] {
+                let row = (quad.translation[1] + y) / height;
+                lit[row.round() as usize] = quad.bg[3];
+            }
+        }
+        (state.focus.focused(), lit)
+    }
+
+    #[test]
+    fn a_keyed_row_keeps_its_focus_and_fade_when_a_row_is_put_in_above() {
+        let mut theme = Theme::default();
+        theme.animation_duration = 0.1;
+        let mut state = UiState::new();
+        let away = [-100.0, -100.0];
+        let on_first = [10.0, 10.0];
+        let mut frame = |rows: &[&str], pointer, dt, clicked| {
+            keyed_rows(&mut state, &theme, rows, pointer, dt, clicked)
+        };
+        frame(&["a", "b"], away, 0.0, false);
+        frame(&["a", "b"], on_first, 0.0, false);
+        let (focused, hovered) = frame(&["a", "b"], on_first, 0.2, true);
+        let focused = focused.expect("a click focuses the checkbox");
+        assert!(hovered[0] > 0.0, "the first row is lit");
+        assert_eq!(hovered[1..], [0.0, 0.0]);
+
+        // A row above it, and the pointer gone: the old first row fades from
+        // where it was, and the new one, drawn in its place, is at rest.
+        frame(&["new", "a", "b"], away, 0.0, false);
+        let (now, lit) = frame(&["new", "a", "b"], away, 0.05, false);
+        assert_eq!(now, Some(focused), "the focus stays with its row");
+        assert!(0.0 < lit[1] && lit[1] < hovered[0], "still fading: {lit:?}");
+        assert_eq!([lit[0], lit[2], lit[3]], [0.0; 3]);
+        // Reordered, it takes its fade with it.
+        let (now, moved) = frame(&["b", "new", "a"], away, 0.0, false);
+        assert_eq!(now, Some(focused));
+        assert_eq!(moved, [0.0, 0.0, lit[1], 0.0]);
+    }
+
+    #[test]
+    fn keyed_blocks_count_their_own_ids_and_nest() {
+        let mut state = UiState::new();
+        let theme = Theme::default();
+        let mut list = DrawList::new();
+        let input = InputState::default();
+        let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
+        fn id(ui: &mut UiContext) -> FocusId {
+            ui.state.as_mut().unwrap().auto_id()
+        }
+        let first = id(&mut ui);
+        let (a, inner, a_after) = ui.keyed("a", |ui| (id(ui), ui.keyed("b", id), id(ui)));
+        let b = ui.keyed("b", id);
+        assert_eq!([first, id(&mut ui)], [AUTO_ID_BASE, AUTO_ID_BASE + 1]);
+        let mut ids = vec![first, a, inner, a_after, b];
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), 5, "no two share an id");
+        assert_eq!(ui.keyed("a", id), a, "the same key, the same id");
+        drop(ui);
+        // Without state there are no ids to count, and the block still runs.
+        assert_eq!(UiContext::new(&mut list).keyed("a", |_| 7), 7);
     }
 
     #[test]

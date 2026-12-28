@@ -393,6 +393,11 @@ subtree can be restyled without cloning the theme. `UiContext::set_style_color`
 transitions via `AnimationState` (eased, with a `0.0`-duration fast path that
 is byte-identical to the instant path).
 
+Verbs that take no id get one from the order they are called in. Draw the rows
+of a list that can change inside `ui.keyed(&row.id, |ui| …)`, so that each row
+keeps its own keyboard focus and hover fade when another is put in, removed or
+moved.
+
 With the default `bundled-font` feature, unstyled text resolves to IBM Plex Sans
 (regardless of host fonts). `bundled_mono_font(&font_system)` returns the already
 registered IBM Plex Mono handle for technical UI such as coordinates, shortcuts,

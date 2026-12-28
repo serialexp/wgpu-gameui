@@ -323,16 +323,24 @@ mod tests {
         // Frame 1: first sight of an animated color settles immediately —
         // nothing keeps the loop awake.
         state.begin_frame(&mut input, &theme, 0.016, &KeyboardNav);
-        state
-            .anim
-            .animate_color(7, crate::AnimSlot::Bg, red, 0.05, crate::Easing::Linear);
+        state.anim.animate_color(
+            crate::AnimId::new("test", 7),
+            crate::AnimSlot::Bg,
+            red,
+            0.05,
+            crate::Easing::Linear,
+        );
         let frame = state.end_frame(&[]);
         assert_eq!(frame, crate::UiFrameResult::IDLE);
         // Frame 2: retarget mid-flight — now in flight for the duration.
         state.begin_frame(&mut input, &theme, 0.016, &KeyboardNav);
-        state
-            .anim
-            .animate_color(7, crate::AnimSlot::Bg, blue, 0.05, crate::Easing::Linear);
+        state.anim.animate_color(
+            crate::AnimId::new("test", 7),
+            crate::AnimSlot::Bg,
+            blue,
+            0.05,
+            crate::Easing::Linear,
+        );
         let frame = state.end_frame(&[]);
         assert!(
             frame.needs_repaint,
@@ -346,9 +354,13 @@ mod tests {
         // Fast-forward past the deadline: the settled transition releases the
         // frame loop again.
         state.begin_frame(&mut input, &theme, 0.06, &KeyboardNav);
-        state
-            .anim
-            .animate_color(7, crate::AnimSlot::Bg, blue, 0.05, crate::Easing::Linear);
+        state.anim.animate_color(
+            crate::AnimId::new("test", 7),
+            crate::AnimSlot::Bg,
+            blue,
+            0.05,
+            crate::Easing::Linear,
+        );
         let frame = state.end_frame(&[]);
         assert!(
             !frame.needs_repaint && frame.next_deadline.is_none(),

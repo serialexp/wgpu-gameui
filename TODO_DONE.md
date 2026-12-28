@@ -21,6 +21,20 @@ then the dated batches in the order they were written.
       element. A line past `LONG_LINE` (10 000 characters) is plain text in
       pieces of that length now, and takes 55 ms.
 
+## Animation IDs and lifecycle (2026-12-28)
+
+- [x] **P1 — Harden animation IDs and lifecycle.** A transition belongs to an
+      `AnimId { kind, widget }`, so an id drawn as another kind of widget
+      starts at rest. `UiContext::keyed(key, |ui| …)` counts a list row's ids
+      from its key: focus, hover and fades stay with the row when others are
+      inserted, removed or reordered; `WidgetId::child` makes such an id by
+      hand, and `Tabs` gives each tab one. Two widgets that animate as one id
+      in a frame are in `AnimationState::duplicates()` and warned about once.
+      `cancel(widget)` and `cancel_all()` drop transitions. No generations: a
+      transition not drawn for one frame is dropped, which covers what they
+      were for. The `animation` benchmark takes 28 % (100 widgets) to 47 %
+      (10 000) less time than before.
+
 ## Sprite atlas uploads and `frame_render` (2026-12-28)
 
 - [x] **`frame_render` measured again**: the September slowdown (1000 buttons

@@ -19,7 +19,8 @@
 use crate::layout::Rect;
 use crate::text::{TextAlign, TextBlock};
 use crate::{
-    AnimSlot, MeasureConstraints, MeasureContext, Measurement, StyleKey, StyleResolver, WrapMode,
+    AnimId, AnimSlot, MeasureConstraints, MeasureContext, Measurement, StyleKey, StyleResolver,
+    WrapMode,
 };
 
 use super::material::Tone;
@@ -109,7 +110,7 @@ pub struct Button {
     /// When set (and the [`DrawContext`] carries an `AnimationState`), the
     /// button's chrome fill + border ease between states under this id instead
     /// of switching instantly.
-    anim_id: Option<u64>,
+    anim_id: Option<AnimId>,
     /// Override the theme's `Travel` for this button only. Used by the numeric
     /// input's step buttons which press 1px rather than the standard 2px.
     travel: Option<f32>,
@@ -231,8 +232,8 @@ impl Button {
     /// Only takes effect when the [`DrawContext`] has an
     /// [`AnimationState`](crate::AnimationState) attached; otherwise the button
     /// switches instantly as before. `id` must be stable across frames.
-    pub fn animated(mut self, id: u64) -> Self {
-        self.anim_id = Some(id);
+    pub fn animated(mut self, id: impl Into<crate::WidgetId>) -> Self {
+        self.anim_id = Some(AnimId::new("Button", id));
         self
     }
 

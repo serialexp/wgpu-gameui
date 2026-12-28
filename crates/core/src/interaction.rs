@@ -24,6 +24,13 @@ impl WidgetId {
         key.hash(&mut hasher);
         Self(hasher.finish())
     }
+
+    /// The id of the part of this widget named by `key` (a tab, a row's
+    /// button): the same for the same widget and key from frame to frame, and
+    /// no other widget's.
+    pub fn child(self, key: &impl Hash) -> Self {
+        Self::hashed(&(self.0, key))
+    }
 }
 
 impl From<u64> for WidgetId {

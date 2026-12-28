@@ -329,7 +329,8 @@ pub use window::{
 };
 
 use crate::{
-    AnimSlot, AnimationState, Easing, InputState, StyleKey, StyleOverlay, StyleResolver, Theme,
+    AnimId, AnimSlot, AnimationState, Easing, InputState, StyleKey, StyleOverlay, StyleResolver,
+    Theme,
 };
 
 /// Context for drawing UI elements.
@@ -607,7 +608,7 @@ impl<'a> DrawContext<'a> {
     /// Borrow note: this takes `&mut self`, so call it (and store the returned
     /// value) **before** taking `let list = &mut *ctx.draw_list` — never
     /// interleave it with a live mutable borrow of `draw_list`.
-    pub fn animate_color(&mut self, id: u64, slot: AnimSlot, target: [f32; 4]) -> [f32; 4] {
+    pub fn animate_color(&mut self, id: AnimId, slot: AnimSlot, target: [f32; 4]) -> [f32; 4] {
         let duration = self.scalar(StyleKey::AnimationDuration);
         match self.animations.as_deref_mut() {
             Some(anim) => anim.animate_color(id, slot, target, duration, Easing::EaseOut),
@@ -617,7 +618,7 @@ impl<'a> DrawContext<'a> {
 
     /// Scalar counterpart of [`animate_color`](Self::animate_color) (e.g. a hover
     /// overlay's alpha). Same borrow note applies.
-    pub fn animate_scalar(&mut self, id: u64, slot: AnimSlot, target: f32) -> f32 {
+    pub fn animate_scalar(&mut self, id: AnimId, slot: AnimSlot, target: f32) -> f32 {
         let duration = self.scalar(StyleKey::AnimationDuration);
         match self.animations.as_deref_mut() {
             Some(anim) => anim.animate_scalar(id, slot, target, duration, Easing::EaseOut),

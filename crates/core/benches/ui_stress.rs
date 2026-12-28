@@ -54,8 +54,8 @@ use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_m
 
 use wgpu_gameui::layout::{Anchor, LayoutResult, Positioned, Rect, Size, VStack};
 use wgpu_gameui::{
-    AnimSlot, AnimationState, BoxShadow, Button, Checkbox, ColumnWidth, CornerRadii, DragCapture,
-    DrawContext, DrawList, Easing, FocusState, FontSystemHandle, Frame, InputState,
+    AnimId, AnimSlot, AnimationState, BoxShadow, Button, Checkbox, ColumnWidth, CornerRadii,
+    DragCapture, DrawContext, DrawList, Easing, FocusState, FontSystemHandle, Frame, InputState,
     InteractionScene, KeyboardNav, LayerStack, List, ListItem, ListState, MAX_MENU_DEPTH,
     MeasureBuffer, MeasuredChild, Measurement, Menu, MenuBar, MenuBarState, MenuDrawEnv, MenuItem,
     NumberInput, ScrollState, ScrollView, Slider, StyleResolver, Table, TableCell, TableColumn,
@@ -1647,7 +1647,7 @@ fn bench_animation(c: &mut Criterion) {
             anim.tick(0.016);
             for i in 0..count {
                 anim.animate_color(
-                    i as u64,
+                    AnimId::new("Button", i as u64),
                     AnimSlot::Bg,
                     [0.3, 0.5, 0.8, 1.0],
                     0.12,
@@ -1665,7 +1665,7 @@ fn bench_animation(c: &mut Criterion) {
                         [0.8, 0.5, 0.3, 1.0]
                     };
                     std::hint::black_box(anim.animate_color(
-                        i as u64,
+                        AnimId::new("Button", i as u64),
                         AnimSlot::Bg,
                         target,
                         0.12,

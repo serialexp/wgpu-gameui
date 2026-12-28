@@ -553,12 +553,6 @@ harden those foundations rather than create parallel replacements.
       block to paint without cloning), so measurement, ellipsis, caret
       placement and render cannot disagree.
 
-- [ ] **P1 — Harden animation IDs and lifecycle.** Replace untyped `(u64,
-      AnimSlot)` usage with scoped/typed widget IDs and generations; diagnose
-      duplicate IDs and reuse by another widget kind, and support explicit
-      cancellation/removal. Dynamic lists must not transfer animation state when
-      items are inserted, removed, or reordered.
-
 - [ ] **P1 — Add stable, reusable keyed layers and atomic compositing groups.**
       Avoid allocating a transient `DrawList` for every pushed layer each frame.
       Retain layer storage by `LayerId`, clear/reorder it at frame start, and keep

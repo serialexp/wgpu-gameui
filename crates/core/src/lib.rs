@@ -142,7 +142,7 @@ mod widgets;
 mod counting_alloc;
 
 pub use affine::Affine2;
-pub use animation::{AnimSlot, AnimationState, Easing, ease, lerp, lerp_color};
+pub use animation::{AnimId, AnimSlot, AnimationState, Easing, ease, lerp, lerp_color};
 pub use chrome::{
     Background, ChromeTheme, DockChrome, DockSectionChrome, Edge, EdgeStyle, EdgeWidths,
     FloatingSurfaceChrome, GradientAxis, GroupListChrome, InspectorChrome, MenuBarChrome,
