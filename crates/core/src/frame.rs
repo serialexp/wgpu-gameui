@@ -381,9 +381,9 @@ mod tests {
         let mut list = DrawList::new();
         input.mouse_x = 20.0;
         input.mouse_y = 20.0;
-        input.scroll_delta = -3.0; // one wheel notch over the viewport
 
         let run_frame = |state: &mut UiState, input: &mut InputState, list: &mut DrawList| {
+            list.clear();
             let (_, frame) = Frame::new(state, input, &theme, &KeyboardNav)
                 .dt(1.0 / 60.0)
                 .run(list, |ui| {
@@ -396,6 +396,9 @@ mod tests {
             frame
         };
 
+        // Shown once, the view takes the pointer.
+        run_frame(&mut state, &mut input, &mut list);
+        input.scroll_delta = -3.0; // one wheel notch over the viewport
         let frame = run_frame(&mut state, &mut input, &mut list);
         assert!(state.scroll.is_gliding(), "the notch aims a target");
         assert!(

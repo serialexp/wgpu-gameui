@@ -134,6 +134,16 @@ impl DragHandle {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> DragHandleOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(id, capture, rect, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        id: DragId,
+        capture: &mut DragCapture,
+        rect: Rect,
+        ctx: &mut DrawContext,
+    ) -> DragHandleOutput {
         ctx.push_debug_scope_rect(
             crate::widgets::scope_name("DragHandle", self.label.as_deref().unwrap_or_default()),
             rect,

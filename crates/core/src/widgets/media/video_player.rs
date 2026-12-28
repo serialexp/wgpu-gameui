@@ -233,6 +233,16 @@ impl<'a> VideoPlayer<'a> {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> VideoPlayerOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(source, state, rect, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        source: &mut dyn MediaSource,
+        state: &mut VideoPlayerState,
+        rect: Rect,
+        ctx: &mut DrawContext,
+    ) -> VideoPlayerOutput {
         let mut output = VideoPlayerOutput::default();
         ctx.push_debug_scope_rect("VideoPlayer", rect);
         let s = ctx.styles();

@@ -173,10 +173,12 @@ impl<'v, 'a> SettingsWindow<'v, 'a> {
                 focus,
                 drag,
                 cursor,
+                interactions,
                 ..
             } = &mut *ui_state;
             let mut cx = DrawContext::new(list, focus, theme, input, size[0], size[1])
                 .with_active_layer(layer)
+                .with_interactions(interactions)
                 .with_cursor(cursor);
             Window::new(self.id, self.title)
                 .bounds(screen)

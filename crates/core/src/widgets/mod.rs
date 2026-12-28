@@ -20,6 +20,8 @@ mod combo_box;
 mod confirm_dialog;
 mod context_menu;
 mod count_bubble;
+#[cfg(test)]
+mod covered_tests;
 mod curve_editor;
 mod data_grid;
 mod doc_tabs;
@@ -558,8 +560,21 @@ impl<'a> DrawContext<'a> {
     }
 
     /// [`sense_enabled`](Self::sense_enabled), for widgets that may have no
-    /// stable id: those always test the pointer directly.
+    /// stable id: those test the pointer themselves, in an
+    /// [`area`](Self::area) of their own.
     pub(crate) fn sense_as(
+        &mut self,
+        id: Option<crate::WidgetId>,
+        rect: crate::layout::Rect,
+        enabled: bool,
+    ) -> crate::Response {
+        if id.is_none() && self.interactions.is_some() {
+            return self.area(rect, |ctx| ctx.resolve_sense(None, rect, enabled));
+        }
+        self.resolve_sense(id, rect, enabled)
+    }
+
+    fn resolve_sense(
         &mut self,
         id: Option<crate::WidgetId>,
         rect: crate::layout::Rect,
@@ -583,6 +598,62 @@ impl<'a> DrawContext<'a> {
             rect,
             enabled && self.enabled,
         )
+    }
+
+    /// Draw a widget that tests the pointer itself, in `rect`: `draw` gets
+    /// this context, with the pointer taken
+    /// ([`InputState::mouse_consumed`]) while something drawn over the widget
+    /// has it, so a click reaches only what is on top. The keyboard is left
+    /// alone, and a press that began in the widget stays its own until let go.
+    ///
+    /// The other way round, the widget keeps the pointer from what was drawn
+    /// under it. Everything `draw` senses or draws in an area of its own is
+    /// part of the widget and never counts as covering it.
+    ///
+    /// Every widget of this crate that takes a context does this for itself;
+    /// it is for ones an application writes, where [`sense`](Self::sense)
+    /// doesn't fit. As with `sense`, the answer is from the frame before, so
+    /// a widget takes no pointer input in the first frame it is drawn, and
+    /// without a scene nothing is hidden from it.
+    pub fn area<R>(
+        &mut self,
+        rect: crate::layout::Rect,
+        draw: impl FnOnce(&mut DrawContext<'_>) -> R,
+    ) -> R {
+        self.area_as(
+            crate::HitShape::Rect(rect),
+            crate::PointerPolicy::Target,
+            draw,
+        )
+    }
+
+    /// [`area`](Self::area) in any shape. With
+    /// [`PointerPolicy::PassThrough`](crate::PointerPolicy::PassThrough) what
+    /// is drawn under it keeps the pointer.
+    pub(crate) fn area_as<R>(
+        &mut self,
+        shape: crate::HitShape,
+        policy: crate::PointerPolicy,
+        draw: impl FnOnce(&mut DrawContext<'_>) -> R,
+    ) -> R {
+        let transform = self.draw_list.current_transform();
+        let clip = self.draw_list.current_clip();
+        let layer = crate::sense::scene_layer(self.active_layer);
+        let pointer = transform.transform_point([self.input.mouse_x, self.input.mouse_y]);
+        let Some(scene) = self.interactions.as_deref_mut() else {
+            return draw(self);
+        };
+        let covered = scene.begin_area(shape, transform, clip, layer, policy, pointer);
+        let out = if covered && !self.input.mouse_consumed {
+            let input = self.input.without_pointer();
+            draw(&mut self.reborrow_with_input(&input))
+        } else {
+            draw(self)
+        };
+        if let Some(scene) = self.interactions.as_deref_mut() {
+            scene.end_area();
+        }
+        out
     }
 
     /// Whether this context has retained interaction dispatch attached.
@@ -708,6 +779,12 @@ pub(crate) fn scope_name(kind: &str, label: &str) -> String {
     if label.is_empty() {
         kind.to_string()
     } else {
-        format!("{kind} {label:?}")
+        use std::fmt::Write;
+        // Room for the space and quotes, so it is one allocation: a list
+        // names every row it draws.
+        let mut name = String::with_capacity(kind.len() + label.len() + 3);
+        name.push_str(kind);
+        let _ = write!(name, " {label:?}");
+        name
     }
 }

@@ -639,6 +639,16 @@ impl<'a> TreeNode<'a> {
         state: &mut TreeState,
         ctx: &mut DrawContext,
     ) -> TreeNodeOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(id, rect, state, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        id: TreeId,
+        rect: Rect,
+        state: &mut TreeState,
+        ctx: &mut DrawContext,
+    ) -> TreeNodeOutput {
         ctx.push_debug_scope_rect(crate::widgets::scope_name("TreeNode", self.label), rect);
         let s = ctx.styles();
         let theme = ctx.theme;

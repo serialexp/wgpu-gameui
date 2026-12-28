@@ -565,6 +565,16 @@ impl<'a> Dropdown<'a> {
         state: &mut DropdownState,
         ctx: &mut DrawContext,
     ) -> DropdownOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(id, rect, state, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        id: DropdownId,
+        rect: Rect,
+        state: &mut DropdownState,
+        ctx: &mut DrawContext,
+    ) -> DropdownOutput {
         // Register as focusable for Tab nav (scoped to active layer).
         ctx.register_focus(id);
 

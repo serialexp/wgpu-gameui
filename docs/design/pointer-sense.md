@@ -19,7 +19,7 @@ Tracking the gap between this design and what's on the main branch.
 - [ ] The menu bar's labels register on its viewport layer while a menu is open, so it needs no opt-out and no bar-shaped blocker (phase 2; done, not committed)
 - [ ] agent-ui transcript (`transcript_pane.rs`) senses its toggle strips, timestamps and buttons, with a test that a popup over a row leaves it unhovered (phase 3; done, not committed: `Sensor` passed into `TranscriptPane::draw`, every part acts on `released && hovered`, tests for a popup, a later widget on top, a press that closes a popup, and a press and release on different rows)
 - [ ] agent-ui: the remaining hand-written hover checks move to `sense` (phase 3, list under "Where agent-ui tests the pointer by hand"; done, not committed. See the 2026-10-22 note under that list for what moved and what stays)
-- [ ] gameui's own immediate-mode widgets move to `sense`, one at a time (phase 4, once phases 1–3 work)
+- [x] gameui's own widgets take the pointer only while nothing is drawn over them (phase 4, 2026-12-28; as areas, not one `sense` per part: see the note under it)
 
 ## Why this exists
 
@@ -338,6 +338,19 @@ means the check becomes a `sense` call; "keep" means it legitimately reads the r
 
 4. **gameui: its own widgets.** Once 1–3 work, lists, sliders, text inputs, toolbars and the
    rest move onto `sense` one at a time, each with tests for its own press and drag rules.
+
+   > **2026-12-28 update:** done, another way. Instead of an id per part, a widget draws in an
+   > **area** (`DrawContext::area(rect, |ctx| …)`, `Sensor::area` for code that takes a `DrawList`
+   > and an input): a region without an id that spans everything registered until it closes. While
+   > something drawn after it has the pointer, the widget gets its input with `mouse_consumed` set,
+   > so its own press and drag code didn't change; its keys and rows are inside the span and never
+   > count as covering it. The rules are `sense`'s: last frame's geometry, idle in the first frame,
+   > a press that began inside stays its own until let go. An area is matched to last frame's by
+   > its place, then by its turn, as it has no id. The keyboard is left alone. `UiContext`'s tabs,
+   > lists, tables, scrolls and hit zones do the same (a hit zone lets the pointer through to what
+   > is under it). What takes a bare `DrawList` and `InputState` (`List`, `GroupList`, `Table`,
+   > `Tabs`, `DataGrid`, the charts, `ScrollView`) has no scene to ask: wrap it in `Sensor::area`.
+   > `widgets/covered_tests.rs` clicks every widget alone and under a key.
 
 Phases 1 and 2 are independent; 3 needs 1, and its `block_under_layer` cleanup needs 2; 4 comes
 after all three.

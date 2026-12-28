@@ -1132,6 +1132,12 @@ impl TextInput {
     /// [`set_clipboard_get`](Self::set_clipboard_get) /
     /// [`set_clipboard_set`](Self::set_clipboard_set) before drawing.
     pub fn draw(&mut self, id: FocusId, ctx: &mut DrawContext) -> bool {
+        ctx.area(Rect::new(self.x, self.y, self.width, self.height), |ctx| {
+            self.draw_in_area(id, ctx)
+        })
+    }
+
+    fn draw_in_area(&mut self, id: FocusId, ctx: &mut DrawContext) -> bool {
         // I-beam cursor while hovering the field (before borrowing ctx fields).
         if ctx
             .input

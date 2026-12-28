@@ -232,6 +232,17 @@ impl<'a> DragList<'a> {
         capture: &mut DragCapture,
         ctx: &mut DrawContext,
     ) -> DragListOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(id, rect, state, capture, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        id: DragId,
+        rect: Rect,
+        state: &mut DragListState,
+        capture: &mut DragCapture,
+        ctx: &mut DrawContext,
+    ) -> DragListOutput {
         ctx.push_debug_scope_rect("DragList", material::deep_well_ink(rect));
         let s = ctx.styles();
         let input = ctx.input;

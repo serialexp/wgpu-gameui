@@ -7,6 +7,19 @@ then the dated batches in the order they were written.
 
 ---
 
+## Widgets under other widgets (2026-12-28)
+
+- [x] **P2 — Resolve every widget through the interaction scene.** A click on
+      something drawn over a widget, on the same layer, no longer reaches the
+      widget too. Each widget that takes a `DrawContext` draws in an area:
+      `DrawContext::area(rect, |ctx| …)`, public for an application's own
+      widgets, with `Sensor::area` for code that takes a `DrawList` and an
+      `InputState`. `UiContext`'s tabs, lists, tables, scrolls and hit zones,
+      the settings view and `CodeEditor` do the same. With a scene attached, a
+      widget takes no pointer input in the first frame it is drawn, and
+      `UiContext::hit_zone_at` takes `&mut self`. Phase 4 of
+      `docs/design/pointer-sense.md`.
+
 ## Forge web: CodeEditor and very large texts (2026-12-28)
 
 - [x] **CodeEditor asks before it opens a text past 5 000 000 characters or

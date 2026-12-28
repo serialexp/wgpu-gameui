@@ -96,6 +96,17 @@ impl Slider {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> SliderOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(value, id, capture, rect, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        value: f32,
+        id: DragId,
+        capture: &mut DragCapture,
+        rect: Rect,
+        ctx: &mut DrawContext,
+    ) -> SliderOutput {
         ctx.push_debug_scope_rect("Slider", rect);
         // Snapshot the input fields up front so we can mutate `ctx` (focus
         // registration) later without holding a borrow on `ctx.input`.

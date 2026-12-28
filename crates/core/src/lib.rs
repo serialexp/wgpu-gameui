@@ -544,6 +544,16 @@ impl InputState {
             && self.mouse_y < y + height
     }
 
+    /// A clone with only the pointer taken (`mouse_consumed`), for a widget
+    /// that something on the same layer covers: unlike under a modal, the
+    /// keyboard is still its own.
+    pub(crate) fn without_pointer(&self) -> Self {
+        Self {
+            mouse_consumed: true,
+            ..self.clone()
+        }
+    }
+
     /// Return a clone of this input that lower layers should see when a
     /// higher layer has captured input. Sets `mouse_consumed = true` and
     /// also zeroes scroll/click state so widgets that don't check the

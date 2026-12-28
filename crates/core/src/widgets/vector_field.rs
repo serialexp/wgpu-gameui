@@ -72,6 +72,17 @@ impl<'a> VectorField<'a> {
         id: DragId,
         ctx: &mut DrawContext,
     ) -> VectorFieldOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(rect, scrub, capture, id, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        rect: Rect,
+        scrub: &mut Option<VectorScrub>,
+        capture: &mut DragCapture,
+        id: DragId,
+        ctx: &mut DrawContext,
+    ) -> VectorFieldOutput {
         ctx.push_debug_scope_rect("VectorField", rect);
         let input = ctx.input;
         let s = ctx.styles();

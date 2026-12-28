@@ -385,3 +385,194 @@ fn a_disabled_draw_context_gives_idle_answers_that_still_cover() {
     assert!(!back.hovered && !back.clicked, "{back:?}");
     assert!(!front.hovered && !front.clicked, "{front:?}");
 }
+
+/// Whether each area drawn in a frame could read the pointer.
+type Free = Vec<bool>;
+
+/// One frame drawing each of `rects` as an area of its own, in order.
+fn areas(rig: &mut Rig, input: &InputState, rects: &[Rect]) -> Free {
+    rig.frame(input, None, |sensor, list| {
+        rects
+            .iter()
+            .map(|&rect| sensor.area(list, rect, |own, _| !own.input().mouse_consumed))
+            .collect()
+    })
+}
+
+#[test]
+fn of_two_overlapping_areas_the_later_one_takes_the_pointer() {
+    let mut rig = Rig::default();
+    let input = at(20.0, 20.0);
+    let both = [area(), area()];
+    // Neither was there for the user to point at before the first frame.
+    assert_eq!(areas(&mut rig, &input, &both), [false, false]);
+    assert_eq!(areas(&mut rig, &press(20.0, 20.0), &both), [false, true]);
+    assert_eq!(areas(&mut rig, &release(20.0, 20.0), &both), [false, true]);
+}
+
+#[test]
+fn an_area_the_pointer_is_not_over_is_left_alone() {
+    let mut rig = Rig::default();
+    let left = Rect::new(0.0, 0.0, 20.0, 20.0);
+    let right = Rect::new(30.0, 0.0, 20.0, 20.0);
+    for _ in 0..2 {
+        assert!(areas(&mut rig, &at(35.0, 5.0), &[left, right])[0]);
+    }
+    assert_eq!(
+        areas(&mut rig, &at(35.0, 5.0), &[left, right]),
+        [true, true]
+    );
+}
+
+#[test]
+fn an_area_and_an_element_cover_each_other_by_drawing_order() {
+    let mut rig = Rig::default();
+    let mut draw = |input: &InputState| {
+        rig.frame(input, None, |sensor, list| {
+            let under = sensor.sense(list, BACK, area(), true);
+            let free = sensor.area(list, area(), |own, _| !own.input().mouse_consumed);
+            (under.clicked, free)
+        })
+    };
+    draw(&at(20.0, 20.0));
+    assert_eq!(draw(&press(20.0, 20.0)), (false, true));
+
+    let mut rig = Rig::default();
+    let mut draw = |input: &InputState| {
+        rig.frame(input, None, |sensor, list| {
+            let free = sensor.area(list, area(), |own, _| !own.input().mouse_consumed);
+            (free, sensor.sense(list, FRONT, area(), true).clicked)
+        })
+    };
+    draw(&at(20.0, 20.0));
+    assert_eq!(draw(&press(20.0, 20.0)), (false, true));
+}
+
+#[test]
+fn what_an_area_draws_is_part_of_it() {
+    let mut rig = Rig::default();
+    let mut draw = |input: &InputState| {
+        rig.frame(input, None, |sensor, list| {
+            sensor.area(list, area(), |own, list| {
+                let key = own.sense(list, FRONT, area(), true);
+                let inner = own.area(list, area(), |own, _| !own.input().mouse_consumed);
+                (!own.input().mouse_consumed, key.clicked, inner)
+            })
+        })
+    };
+    draw(&at(20.0, 20.0));
+    // The inner area is drawn over the key; both are the outer area's own.
+    assert_eq!(draw(&press(20.0, 20.0)), (true, false, true));
+}
+
+#[test]
+fn a_press_that_began_in_an_area_stays_its_own_until_let_go() {
+    let mut rig = Rig::default();
+    areas(&mut rig, &at(20.0, 20.0), &[area()]);
+    assert_eq!(areas(&mut rig, &press(20.0, 20.0), &[area()]), [true]);
+    // Something appears over it while the button is held.
+    let both = [area(), area()];
+    areas(&mut rig, &hold(20.0, 20.0), &both);
+    assert!(areas(&mut rig, &hold(20.0, 20.0), &both)[0]);
+    assert!(areas(&mut rig, &release(20.0, 20.0), &both)[0]);
+    assert_eq!(areas(&mut rig, &at(20.0, 20.0), &both), [false, true]);
+}
+
+#[test]
+fn an_area_that_stays_put_keeps_the_pointer_when_others_come_before_it() {
+    let mut rig = Rig::default();
+    let input = at(20.0, 20.0);
+    let elsewhere = Rect::new(300.0, 300.0, 10.0, 10.0);
+    areas(&mut rig, &input, &[area()]);
+    assert_eq!(
+        areas(&mut rig, &press(20.0, 20.0), &[elsewhere, area()]),
+        [true, true]
+    );
+    assert_eq!(areas(&mut rig, &hold(20.0, 20.0), &[area()]), [true]);
+}
+
+#[test]
+fn an_area_leaves_the_pointer_alone_where_it_is_clipped_away() {
+    let mut rig = Rig::default();
+    let shown = Rect::new(10.0, 10.0, 100.0, 10.0);
+    let mut draw = |input: &InputState| {
+        rig.frame(input, None, |sensor, list| {
+            list.push_clip(shown);
+            let free = sensor.area(list, area(), |own, _| !own.input().mouse_consumed);
+            list.pop_clip();
+            free
+        })
+    };
+    draw(&at(20.0, 40.0));
+    assert!(!draw(&press(20.0, 40.0)));
+    draw(&at(20.0, 15.0));
+    assert!(draw(&press(20.0, 15.0)));
+}
+
+#[test]
+fn an_area_under_a_popup_leaves_the_pointer_to_it() {
+    let mut rig = Rig::default();
+    areas(&mut rig, &at(20.0, 20.0), &[area()]);
+    let free = rig.frame(&at(20.0, 20.0), Some(area()), |sensor, list| {
+        sensor.area(list, area(), |own, _| !own.input().mouse_consumed)
+    });
+    assert!(!free);
+    // The frame after it closes, the press is still the popup's to have had.
+    assert_eq!(areas(&mut rig, &press(20.0, 20.0), &[area()]), [false]);
+    assert_eq!(areas(&mut rig, &release(20.0, 20.0), &[area()]), [true]);
+}
+
+#[test]
+fn an_area_that_lets_the_pointer_through_covers_nothing_and_is_covered() {
+    let theme = Theme::default();
+    let mut scene = InteractionScene::new();
+    let mut frame = |input: &InputState, over: bool| {
+        scene.begin_frame(input);
+        let mut list = DrawList::new();
+        let mut focus = FocusState::new();
+        let mut cx = DrawContext::new(&mut list, &mut focus, &theme, input, 400.0, 300.0)
+            .with_interactions(&mut scene);
+        let under = cx.area(area(), |cx| !cx.input.mouse_consumed);
+        let zone = cx.area_as(HitShape::Rect(area()), PointerPolicy::PassThrough, |cx| {
+            !cx.input.mouse_consumed
+        });
+        if over {
+            cx.area(area(), |_| ());
+        }
+        scene.end_frame(&[]);
+        (under, zone)
+    };
+    frame(&at(20.0, 20.0), false);
+    assert_eq!(frame(&press(20.0, 20.0), false), (true, true));
+    frame(&at(20.0, 20.0), true);
+    assert_eq!(frame(&press(20.0, 20.0), true), (false, false));
+}
+
+#[test]
+fn a_covered_area_keeps_the_keyboard() {
+    let mut rig = Rig::default();
+    let input = InputState {
+        key_escape: true,
+        ..at(20.0, 20.0)
+    };
+    let mut keys = || {
+        rig.frame(&input, None, |sensor, list| {
+            let key = sensor.area(list, area(), |own, _| {
+                (own.input().mouse_consumed, own.input().key_escape)
+            });
+            sensor.area(list, area(), |_, _| ());
+            key
+        })
+    };
+    keys();
+    assert_eq!(keys(), (true, true));
+}
+
+#[test]
+fn without_a_scene_an_area_hides_nothing() {
+    let mut list = DrawList::new();
+    let input = press(20.0, 20.0);
+    let free = Sensor::new(None, &input, None)
+        .area(&mut list, area(), |own, _| !own.input().mouse_consumed);
+    assert!(free);
+}

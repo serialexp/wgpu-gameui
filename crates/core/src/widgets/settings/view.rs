@@ -1375,6 +1375,49 @@ impl<'v, 'a> SettingsView<'v, 'a> {
         state: &mut SettingsState,
         frame: SettingsFrame,
     ) -> SettingsOutput<'a> {
+        let SettingsFrame {
+            list,
+            input,
+            ui_state,
+            theme,
+            layer,
+            pad,
+        } = frame;
+        // One area for all of it: the tab strip, the page list and the page
+        // each read the pointer their own way, and never overlap.
+        let covered = crate::sense::begin_area(
+            Some(&mut ui_state.interactions),
+            list,
+            rect,
+            crate::PointerPolicy::Target,
+            layer,
+            input,
+        );
+        let hidden = (covered && !input.mouse_consumed).then(|| input.without_pointer());
+        let out = self.draw_in_area(
+            rect,
+            values,
+            state,
+            SettingsFrame {
+                list,
+                input: hidden.as_ref().unwrap_or(input),
+                ui_state: &mut *ui_state,
+                theme,
+                layer,
+                pad,
+            },
+        );
+        ui_state.interactions.end_area();
+        out
+    }
+
+    fn draw_in_area(
+        &mut self,
+        rect: Rect,
+        values: &mut SettingsValues,
+        state: &mut SettingsState,
+        frame: SettingsFrame,
+    ) -> SettingsOutput<'a> {
         let schema = self.schema;
         let mut none = NoHooks;
         let hooks: &mut dyn SettingsHooks = match self.hooks.as_deref_mut() {

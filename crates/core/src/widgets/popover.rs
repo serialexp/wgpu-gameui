@@ -362,6 +362,17 @@ impl Popover {
         lines: &[&str],
         ctx: &mut DrawContext,
     ) -> PopoverOutput {
+        ctx.area(body, |ctx| self.draw_in_area(body, side, title, lines, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        body: Rect,
+        side: PopoverSide,
+        title: &str,
+        lines: &[&str],
+        ctx: &mut DrawContext,
+    ) -> PopoverOutput {
         let s = ctx.styles();
         let close = {
             let list = &mut *ctx.draw_list;

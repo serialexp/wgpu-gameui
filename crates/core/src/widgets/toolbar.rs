@@ -351,6 +351,20 @@ impl<'a> Toolbar<'a> {
         grip_drag_id: DragId,
         ctx: &mut DrawContext,
     ) -> ToolbarOutput {
+        ctx.area(rect, |ctx| {
+            self.draw_with_id_in_area(id, rect, state, drag_capture, grip_drag_id, ctx)
+        })
+    }
+
+    fn draw_with_id_in_area(
+        &self,
+        id: ToolbarId,
+        rect: Rect,
+        state: &mut ToolbarState,
+        drag_capture: &mut DragCapture,
+        grip_drag_id: DragId,
+        ctx: &mut DrawContext,
+    ) -> ToolbarOutput {
         let s = ctx.styles();
         let toolbar_chrome = s.toolbar();
         let button_size = s.scalar(StyleKey::ToolbarButtonSize);

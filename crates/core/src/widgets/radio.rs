@@ -181,6 +181,10 @@ impl<'a> RadioGroup<'a> {
     /// selection changed to option `i` this frame (click or keyboard), else
     /// `None`.
     pub fn draw(&self, selected: usize, rect: Rect, ctx: &mut DrawContext) -> Option<usize> {
+        ctx.area(rect, |ctx| self.draw_in_area(selected, rect, ctx))
+    }
+
+    fn draw_in_area(&self, selected: usize, rect: Rect, ctx: &mut DrawContext) -> Option<usize> {
         ctx.push_debug_scope_rect("RadioGroup", rect);
         let input = ctx.input;
         let s = ctx.styles();

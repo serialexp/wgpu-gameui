@@ -348,6 +348,16 @@ impl<'a> Inspector<'a> {
         ctx: &mut DrawContext,
         body: impl FnOnce(&mut PropertyStack, &mut DrawContext),
     ) -> InspectorOutput {
+        ctx.area(rect, |ctx| self.draw_with_in_area(rect, state, ctx, body))
+    }
+
+    fn draw_with_in_area(
+        &self,
+        rect: Rect,
+        state: &mut InspectorState,
+        ctx: &mut DrawContext,
+        body: impl FnOnce(&mut PropertyStack, &mut DrawContext),
+    ) -> InspectorOutput {
         let s = ctx.styles();
         let chrome = s.inspector();
         let painted = chrome

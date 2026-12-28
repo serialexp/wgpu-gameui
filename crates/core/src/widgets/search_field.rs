@@ -103,6 +103,16 @@ impl SearchField {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> bool {
+        ctx.area(rect, |ctx| self.draw_in_area(input, id, rect, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        input: &mut TextInput,
+        id: FocusId,
+        rect: Rect,
+        ctx: &mut DrawContext,
+    ) -> bool {
         ctx.push_debug_scope_rect("SearchField", rect);
         let s = ctx.styles();
         let parts = Self::parts(rect, s.scalar(StyleKey::BorderWidth));

@@ -703,6 +703,19 @@ impl<'a> FileDialog<'a> {
         source: &mut dyn FileSource,
         ctx: &mut DrawContext,
     ) -> FileDialogOutput {
+        ctx.area(bounds, |ctx| {
+            self.draw_in_area(id, bounds, state, source, ctx)
+        })
+    }
+
+    fn draw_in_area(
+        &self,
+        id: FocusId,
+        bounds: Rect,
+        state: &mut FileDialogState,
+        source: &mut dyn FileSource,
+        ctx: &mut DrawContext,
+    ) -> FileDialogOutput {
         Frame::new(self, Ids::new(id), bounds, state, ctx).run(source)
     }
 }

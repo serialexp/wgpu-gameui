@@ -35,6 +35,10 @@ impl<'a> Breadcrumb<'a> {
     /// Draw the trail; returns the index of a *non-final* segment clicked this
     /// frame, else `None` (the final segment is the current location).
     pub fn draw(&self, rect: Rect, ctx: &mut DrawContext) -> Option<usize> {
+        ctx.area(rect, |ctx| self.draw_in_area(rect, ctx))
+    }
+
+    fn draw_in_area(&self, rect: Rect, ctx: &mut DrawContext) -> Option<usize> {
         ctx.push_debug_scope_rect("Breadcrumb", rect);
         let input = ctx.input;
         let s = ctx.styles();
@@ -160,6 +164,16 @@ impl Pager {
 
     /// Draw the pager over `page` of `total`; arrows clamp at the ends.
     pub fn draw(
+        &self,
+        page: usize,
+        total: usize,
+        rect: Rect,
+        ctx: &mut DrawContext,
+    ) -> PagerOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(page, total, rect, ctx))
+    }
+
+    fn draw_in_area(
         &self,
         page: usize,
         total: usize,

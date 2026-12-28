@@ -38,9 +38,27 @@ fn to_plot(plot: Rect, px: f32, py: f32) -> [f32; 2] {
     ]
 }
 
+/// How far from a key's centre, along either axis, the pointer takes it.
+const KEY_HIT_RADIUS: f32 = 7.0;
+
 /// Draw the curve editor. `keys` are the caller's points (sorted by x);
 /// `selected` is the caller-owned selected index. Returns [`CurveOutput`].
 pub fn draw(
+    plot: Rect,
+    keys: &[[f32; 2]],
+    selected: usize,
+    drag: &mut Option<usize>,
+    capture: &mut DragCapture,
+    id: DragId,
+    ctx: &mut DrawContext,
+) -> CurveOutput {
+    // The keys at the plot's edge reach past it.
+    ctx.area(plot.inset(-KEY_HIT_RADIUS), |ctx| {
+        draw_in_area(plot, keys, selected, drag, capture, id, ctx)
+    })
+}
+
+fn draw_in_area(
     plot: Rect,
     keys: &[[f32; 2]],
     selected: usize,
@@ -127,7 +145,7 @@ pub fn draw(
         *drag = None;
     }
 
-    let key_hit_r = 7.0;
+    let key_hit_r = KEY_HIT_RADIUS;
     let mut hit: Option<usize> = None;
     for (i, k) in keys.iter().enumerate() {
         let sp = to_screen(plot, k[0], k[1]);

@@ -8,6 +8,10 @@
 //! what else on the same layer covers it; the layer stack's verdict arrives as
 //! [`InputState::mouse_consumed`], which the answer honours too.
 //!
+//! A widget that does test the pointer itself is drawn in an area
+//! ([`Sensor::area`], [`DrawContext::area`](crate::DrawContext::area)), which
+//! takes the pointer from it while something drawn over it has it.
+//!
 //! See `docs/design/pointer-sense.md`.
 
 use crate::{
@@ -82,6 +86,66 @@ impl<'a> Sensor<'a> {
             enabled,
         )
     }
+
+    /// Draw a widget that takes a [`DrawList`] and an [`InputState`] and
+    /// tests the pointer itself (a [`List`](crate::List), a
+    /// [`ScrollView`](crate::ScrollView) and its content), in `rect` of
+    /// `list`'s current local space: `draw` gets a sensor whose
+    /// [`input`](Self::input) has the pointer taken while something drawn
+    /// over the widget has it. What `draw` senses is part of the widget. The
+    /// counterpart of [`DrawContext::area`](crate::DrawContext::area), which
+    /// says when that is.
+    pub fn area<R>(
+        &mut self,
+        list: &mut DrawList,
+        rect: Rect,
+        draw: impl FnOnce(&mut Sensor<'_>, &mut DrawList) -> R,
+    ) -> R {
+        let covered = begin_area(
+            self.scene.as_deref_mut(),
+            list,
+            rect,
+            PointerPolicy::Target,
+            self.layer,
+            self.input,
+        );
+        let hidden = (covered && !self.input.mouse_consumed).then(|| self.input.without_pointer());
+        let out = draw(
+            &mut Sensor {
+                scene: self.scene.as_deref_mut(),
+                input: hidden.as_ref().unwrap_or(self.input),
+                layer: self.layer,
+            },
+            list,
+        );
+        if let Some(scene) = self.scene.as_deref_mut() {
+            scene.end_area();
+        }
+        out
+    }
+}
+
+/// Open an area in `scene` for a widget drawn in `rect` of `list`'s current
+/// local space, and answer whether the pointer in `input` (screen space) is
+/// hidden from it. The caller closes it with `InteractionScene::end_area`.
+pub(crate) fn begin_area(
+    scene: Option<&mut InteractionScene>,
+    list: &DrawList,
+    rect: Rect,
+    policy: PointerPolicy,
+    layer: Option<usize>,
+    input: &InputState,
+) -> bool {
+    scene.is_some_and(|scene| {
+        scene.begin_area(
+            HitShape::Rect(rect),
+            list.current_transform(),
+            list.current_clip(),
+            scene_layer(layer),
+            policy,
+            [input.mouse_x, input.mouse_y],
+        )
+    })
 }
 
 /// The scene's layer for [`LayerStack`](crate::LayerStack) layer `layer`:

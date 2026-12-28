@@ -213,11 +213,54 @@ fn blocker_id(layer: u32) -> WidgetId {
     WidgetId(0xB10C_0000_0000_0000 | u64::from(layer))
 }
 
+/// The id of the `ordinal`th area opened in a frame, in a range of its own like
+/// [`blocker_id`]'s. Only [`InteractionScene::winner`] and
+/// [`InteractionScene::candidates`] show it.
+fn area_id(ordinal: usize) -> WidgetId {
+    WidgetId(0xA2EA_0000_0000_0000 | ordinal as u64)
+}
+
+/// What a widget covers while it is drawn: its own region, and everything
+/// registered until it closed (its keys, its rows, the widgets inside it).
+#[derive(Clone, Copy, Debug)]
+struct Area {
+    region: HitRegion,
+    /// The last sequence registered before the area closed.
+    last: u64,
+}
+
+impl Area {
+    /// Whether something registered at `order` is part of this area.
+    fn holds(&self, order: OrderKey) -> bool {
+        let first = self.region.order;
+        order.layer == first.layer && (first.sequence..=self.last).contains(&order.sequence)
+    }
+
+    /// Whether `region` is drawn exactly where this area was.
+    fn same_place(&self, region: &HitRegion) -> bool {
+        self.region.shape == region.shape
+            && self.region.transform == region.transform
+            && self.region.order.layer == region.order.layer
+    }
+}
+
 /// Previous/current retained interaction geometry for one UI surface.
 #[derive(Debug, Default)]
 pub struct InteractionScene {
     previous: Vec<HitRegion>,
     current: Vec<HitRegion>,
+    /// The areas of the previous frame and of this one, in opening order.
+    previous_areas: Vec<Area>,
+    current_areas: Vec<Area>,
+    /// The areas of `current_areas` still being drawn, innermost last.
+    open_areas: Vec<usize>,
+    /// The areas of `previous_areas` under the pointer.
+    areas_under_pointer: Vec<usize>,
+    /// Where the topmost target under the pointer is, disabled or not.
+    top: Option<OrderKey>,
+    /// Where the region that took the press being held (or let go of this
+    /// frame) is.
+    pressed: Option<OrderKey>,
     /// The ids in `current`, so registering doesn't scan it.
     registered: HashSet<WidgetId>,
     responses: HashMap<WidgetId, Response>,
@@ -244,12 +287,27 @@ impl InteractionScene {
         self.candidates.clear();
         self.duplicate_ids.clear();
         self.next_sequence = 0;
+        self.current_areas.clear();
+        self.open_areas.clear();
+        self.areas_under_pointer.clear();
 
         let world = [input.mouse_x, input.mouse_y];
+        self.areas_under_pointer.extend(
+            self.previous_areas
+                .iter()
+                .enumerate()
+                .filter(|(_, area)| area.region.local_point(world).is_some())
+                .map(|(index, _)| index),
+        );
         let mut hits: Vec<(OrderKey, usize, HitRegion, [f32; 2])> = self
             .previous
             .iter()
             .copied()
+            .chain(
+                self.areas_under_pointer
+                    .iter()
+                    .map(|&index| self.previous_areas[index].region),
+            )
             .enumerate()
             .filter_map(|(index, region)| {
                 region
@@ -264,15 +322,23 @@ impl InteractionScene {
 
         // The topmost target takes the pointer; a disabled one takes it from
         // everything below and keeps it.
-        self.winner = hits
+        let top = hits
             .iter()
-            .find(|(_, _, region, _)| region.pointer_policy == PointerPolicy::Target)
-            .filter(|(_, _, region, _)| region.enabled)
-            .map(|(_, _, region, _)| region.id);
+            .map(|(_, _, region, _)| region)
+            .find(|region| region.pointer_policy == PointerPolicy::Target);
+        self.top = top.map(|region| region.order);
+        self.winner = top.filter(|region| region.enabled).map(|region| region.id);
 
         if input.mouse_clicked {
             self.capture = self.winner;
         }
+        self.pressed = self.capture.and_then(|id| {
+            self.previous
+                .iter()
+                .chain(self.previous_areas.iter().map(|area| &area.region))
+                .find(|region| region.id == id)
+                .map(|region| region.order)
+        });
         let owner = self.capture.or(self.winner);
 
         for region in &self.previous {
@@ -357,6 +423,100 @@ impl InteractionScene {
         response
     }
 
+    /// Open the area a widget is about to be drawn in, and answer whether the
+    /// widget must leave the pointer alone (`pointer`, on screen). For a
+    /// widget that tests the pointer itself, inside `shape`: everything
+    /// registered until [`end_area`](Self::end_area) is part of it, so its
+    /// own keys and rows never count as covering it.
+    ///
+    /// It must when the pointer is over `shape` and, in the previous frame,
+    /// something drawn after the area had the pointer, or the area wasn't
+    /// under the pointer at all (new, moved there, or clipped away): like any
+    /// element, it takes no input before the user has seen it. A press that
+    /// began in the area stays its own until let go.
+    ///
+    /// As a [`PointerPolicy::Target`] the area keeps the pointer from what
+    /// was drawn before it; [`PointerPolicy::PassThrough`] doesn't.
+    pub(crate) fn begin_area(
+        &mut self,
+        shape: HitShape,
+        transform: Affine2,
+        clip: Option<Rect>,
+        layer: u32,
+        pointer_policy: PointerPolicy,
+        pointer: [f32; 2],
+    ) -> bool {
+        let ordinal = self.current_areas.len();
+        self.next_sequence += 1;
+        let region = HitRegion {
+            id: area_id(ordinal),
+            shape,
+            transform,
+            clip,
+            order: OrderKey {
+                layer,
+                sequence: self.next_sequence,
+            },
+            enabled: true,
+            pointer_policy,
+        };
+        self.current_areas.push(Area {
+            region,
+            last: self.next_sequence,
+        });
+        self.open_areas.push(ordinal);
+        self.is_covered(ordinal, &region, pointer)
+    }
+
+    /// Close the innermost open area.
+    pub(crate) fn end_area(&mut self) {
+        if let Some(index) = self.open_areas.pop() {
+            self.current_areas[index].last = self.next_sequence;
+        }
+    }
+
+    /// Whether the area opened `ordinal`th, now at `region`, must leave the
+    /// pointer alone (see [`begin_area`](Self::begin_area)).
+    fn is_covered(&self, ordinal: usize, region: &HitRegion, pointer: [f32; 2]) -> bool {
+        // The clip is left out on purpose: the widget doesn't know it, and
+        // must not take the pointer where it is clipped away.
+        let over = region
+            .transform
+            .try_inverse()
+            .is_some_and(|inverse| region.shape.contains(inverse.transform_point(pointer)));
+        if !over {
+            return false;
+        }
+        // The same area last frame. Areas have no ids: one that stayed put is
+        // found by its place, also when others came or went before it; one
+        // that moved, by its turn.
+        let by_turn = self.previous_areas.get(ordinal);
+        let was = by_turn
+            .filter(|area| area.same_place(region))
+            .or_else(|| {
+                self.areas_under_pointer
+                    .iter()
+                    .filter(|&&index| self.previous_areas[index].same_place(region))
+                    .min_by_key(|&&index| index.abs_diff(ordinal))
+                    .map(|&index| &self.previous_areas[index])
+            })
+            .or(by_turn);
+        let Some(was) = was else {
+            return true;
+        };
+        if self.pressed.is_some_and(|order| was.holds(order)) {
+            return false;
+        }
+        if was.region.local_point(pointer).is_none() {
+            return true;
+        }
+        let end = OrderKey {
+            layer: was.region.order.layer,
+            sequence: was.last,
+        };
+        self.top.is_some_and(|top| top > end)
+    }
+
     /// Keep the pointer on `layer` from every layer below it: over `area`,
     /// or everywhere for `None` (a modal). The blocker is a disabled region
     /// under everything drawn on `layer` itself, whenever that is drawn, so
@@ -398,7 +558,10 @@ impl InteractionScene {
             }
         }
         std::mem::swap(&mut self.previous, &mut self.current);
+        std::mem::swap(&mut self.previous_areas, &mut self.current_areas);
         self.current.clear();
+        self.current_areas.clear();
+        self.open_areas.clear();
         self.registered.clear();
     }
 
@@ -407,7 +570,10 @@ impl InteractionScene {
         self.registered.contains(&id)
     }
 
-    /// IDs under the pointer, topmost first, including pass-through regions.
+    /// IDs under the pointer, topmost first, including pass-through regions
+    /// and the areas of widgets that test the pointer themselves (see
+    /// [`DrawContext::area`](crate::DrawContext::area)), whose ids are the
+    /// scene's own.
     pub fn candidates(&self) -> &[WidgetId] {
         &self.candidates
     }

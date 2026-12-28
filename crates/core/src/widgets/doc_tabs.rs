@@ -38,6 +38,15 @@ pub fn draw(
     active: usize,
     ctx: &mut DrawContext,
 ) -> DocTabsOutput {
+    ctx.area(rect, |ctx| draw_in_area(rect, tabs, active, ctx))
+}
+
+fn draw_in_area(
+    rect: Rect,
+    tabs: &[DocTab<'_>],
+    active: usize,
+    ctx: &mut DrawContext,
+) -> DocTabsOutput {
     ctx.push_debug_scope_rect("DocTabs", rect);
     let input = ctx.input;
     let s = ctx.styles();

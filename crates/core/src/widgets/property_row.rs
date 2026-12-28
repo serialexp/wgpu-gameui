@@ -202,6 +202,20 @@ impl<'a> PropertyRow<'a> {
         capture: &mut DragCapture,
         ctx: &mut DrawContext,
     ) -> PropertyRowOutput {
+        ctx.area(rect, |ctx| {
+            self.draw_in_area(id, rect, value, scrub, capture, ctx)
+        })
+    }
+
+    fn draw_in_area(
+        &self,
+        id: DragId,
+        rect: Rect,
+        value: f64,
+        scrub: &mut PropertyScrub,
+        capture: &mut DragCapture,
+        ctx: &mut DrawContext,
+    ) -> PropertyRowOutput {
         let s = ctx.styles();
         let input = ctx.input;
         let (label, column) = self.columns(rect, &s);

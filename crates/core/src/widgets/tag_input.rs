@@ -154,6 +154,16 @@ impl<'a> TagInput<'a> {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> TagOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(typing, id, rect, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        typing: &mut TextInput,
+        id: FocusId,
+        rect: Rect,
+        ctx: &mut DrawContext,
+    ) -> TagOutput {
         ctx.push_debug_scope_rect("TagInput", rect);
         let s = ctx.styles();
         let input = ctx.input;

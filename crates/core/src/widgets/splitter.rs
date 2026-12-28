@@ -64,6 +64,16 @@ impl Splitter {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> SplitterOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(id, capture, rect, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        id: DragId,
+        capture: &mut DragCapture,
+        rect: Rect,
+        ctx: &mut DrawContext,
+    ) -> SplitterOutput {
         ctx.push_debug_scope_rect("Splitter", rect);
         let input = ctx.input;
 

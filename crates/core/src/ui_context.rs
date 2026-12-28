@@ -677,6 +677,8 @@ pub struct UiContext<'a> {
     /// [`scroll_end`](Self::scroll_end) to advance the layout cursor once the
     /// scroll transform has been popped.
     pending_scroll_height: Option<f32>,
+    /// Whether `scroll_begin` left the pointer alone, for `scroll_end`'s bars.
+    pending_scroll_covered: bool,
     /// Inverse of the transform in force at the matching `scroll_begin`.
     /// `scroll_end` draws the scrollbars *after* `ScrollView::end` pops the
     /// clip/transform that `begin` pushed, so it must map the pointer with the
@@ -718,6 +720,7 @@ impl<'a> UiContext<'a> {
             input_disabled: false,
             pending_scroll_viewport: None,
             pending_scroll_height: None,
+            pending_scroll_covered: false,
             pending_scroll_inv: None,
             pending_scroll_begin: None,
         }
@@ -748,6 +751,7 @@ impl<'a> UiContext<'a> {
             input_disabled: false,
             pending_scroll_viewport: None,
             pending_scroll_height: None,
+            pending_scroll_covered: false,
             pending_scroll_inv: None,
             pending_scroll_begin: None,
         }
@@ -1849,6 +1853,36 @@ impl<'a> UiContext<'a> {
         Some(out)
     }
 
+    /// Open the area of a verb's widget that takes a [`DrawList`] and an
+    /// input instead of a [`DrawContext`], in `rect` of the current local
+    /// frame: takes the pointer from `local_input` while something drawn over
+    /// the widget has it (see [`DrawContext::area`]). Close it with
+    /// [`end_area`](Self::end_area).
+    pub(crate) fn begin_area(
+        &mut self,
+        rect: Rect,
+        policy: crate::PointerPolicy,
+        screen_input: &InputState,
+        local_input: &mut InputState,
+    ) {
+        let covered = crate::sense::begin_area(
+            self.state.as_deref_mut().map(|s| &mut s.interactions),
+            self.backend.list_mut(),
+            rect,
+            policy,
+            self.drawing_layers.last().copied(),
+            screen_input,
+        );
+        local_input.mouse_consumed |= covered;
+    }
+
+    /// Close the area opened last.
+    pub(crate) fn end_area(&mut self) {
+        if let Some(state) = self.state.as_deref_mut() {
+            state.interactions.end_area();
+        }
+    }
+
     /// The one place a verb's [`DrawContext`] is made, so every widget gets
     /// all of this context's state: focus, layer, style scope, enabled scope,
     /// cursor shape, animations and the interaction scene, with the pointer
@@ -2107,7 +2141,20 @@ impl<'a> UiContext<'a> {
         // and HitZone never re-applies a draw transform, so we test the world
         // rect against the raw screen-space pointer directly (no `localize`).
         let world = self.place_rect(width, h);
-        let local_input = self.effective_input(input);
+        let mut local_input = self.effective_input(input);
+        let local = {
+            let inv = self.backend.list_mut().current_transform().inverse();
+            inv.transform_rect_aabb(world)
+        };
+        // The zone senses over a widget drawn before it, which keeps its own
+        // input; what is drawn after the zone covers it.
+        self.begin_area(
+            local,
+            crate::PointerPolicy::PassThrough,
+            input,
+            &mut local_input,
+        );
+        self.end_area();
         let out = HitZone::new().test(world, &local_input);
         self.advance(h);
         out
@@ -2133,10 +2180,21 @@ impl<'a> UiContext<'a> {
     /// e.g. a region returned by [`world_to_screen`](crate::projection::world_to_screen)
     /// sitting over a 3D object. Honors layer capture via
     /// [`InputState::mouse_consumed`].
-    pub fn hit_zone_at(&self, rect: Rect) -> HitZoneOutput {
+    pub fn hit_zone_at(&mut self, rect: Rect) -> HitZoneOutput {
         match self.input {
             Some(input) => {
-                let local_input = self.effective_input(input);
+                let mut local_input = self.effective_input(input);
+                if let Some(state) = self.state.as_deref_mut() {
+                    local_input.mouse_consumed |= state.interactions.begin_area(
+                        crate::HitShape::Rect(rect),
+                        Affine2::IDENTITY,
+                        None,
+                        crate::sense::scene_layer(self.drawing_layers.last().copied()),
+                        crate::PointerPolicy::PassThrough,
+                        [input.mouse_x, input.mouse_y],
+                    );
+                    state.interactions.end_area();
+                }
                 HitZone::new().test(rect, &local_input)
             }
             None => {
@@ -2626,7 +2684,8 @@ impl<'a> UiContext<'a> {
         let tab_height = theme.font_size + theme.padding * 2.0;
         let world = self.place_rect(width, tab_height);
         let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
+        let (local, mut local_input) = self.localize(inv, world, input);
+        self.begin_area(local, crate::PointerPolicy::Target, input, &mut local_input);
         let clicked = {
             let list = self.backend.list_mut();
             let style = StyleResolver::with_overlay_opt(theme, self.style_stack.last());
@@ -2636,6 +2695,7 @@ impl<'a> UiContext<'a> {
                 .draw(local, active, list, &style, &local_input, anim)
                 .clicked
         };
+        self.end_area();
         self.advance(tab_height);
         clicked
     }
@@ -2751,6 +2811,14 @@ impl<'a> UiContext<'a> {
         let world = self.place_rect(width, h);
         let inv = self.backend.list_mut().current_transform().inverse();
         let (viewport, mut local_input) = self.localize(inv, world, input);
+        // Open until `scroll_end`, so the content is part of the viewport.
+        self.begin_area(
+            viewport,
+            crate::PointerPolicy::Target,
+            input,
+            &mut local_input,
+        );
+        self.pending_scroll_covered = local_input.mouse_consumed;
         let style = StyleResolver::with_overlay_opt(theme, self.style_stack.last());
         let sv = ScrollView::new(viewport).themed(&style);
         let begun = {
@@ -2812,12 +2880,14 @@ impl<'a> UiContext<'a> {
         let [mx, my] = inv.transform_point([local_input.mouse_x, local_input.mouse_y]);
         local_input.mouse_x = mx;
         local_input.mouse_y = my;
+        local_input.mouse_consumed |= std::mem::take(&mut self.pending_scroll_covered);
         let list = self.backend.list_mut();
         let state = match self.state.as_mut() {
             Some(s) => s,
             None => return,
         };
         sv.end(&mut state.scroll, list, &style, &local_input, begun);
+        self.end_area();
         // Now that `end` has popped the scroll transform, move the layout cursor
         // past the whole viewport so the next verb does not draw over it.
         if let Some(h) = self.pending_scroll_height.take() {
@@ -2958,11 +3028,13 @@ impl<'a> UiContext<'a> {
         let world = self.place_rect(width, h);
         let inv = self.backend.list_mut().current_transform().inverse();
         let (local, mut local_input) = self.localize(inv, world, input);
+        self.begin_area(local, crate::PointerPolicy::Target, input, &mut local_input);
         let out = {
             let list = self.backend.list_mut();
             let style = StyleResolver::with_overlay_opt(theme, self.style_stack.last());
             list_widget.draw(local, count, state, list, &style, &mut local_input, item)
         };
+        self.end_area();
         self.report_scroll_glide(state.scroll_state());
         self.advance(h);
         out
@@ -2994,6 +3066,7 @@ impl<'a> UiContext<'a> {
         let world = self.place_rect(width, h);
         let inv = self.backend.list_mut().current_transform().inverse();
         let (local, mut local_input) = self.localize(inv, world, input);
+        self.begin_area(local, crate::PointerPolicy::Target, input, &mut local_input);
         let out = {
             let list = self.backend.list_mut();
             let Some(ui_state) = self.state.as_mut() else {
@@ -3024,6 +3097,7 @@ impl<'a> UiContext<'a> {
                 row,
             )
         };
+        self.end_area();
         self.report_scroll_glide(state.scroll_state());
         self.advance(h);
         out
@@ -3053,11 +3127,13 @@ impl<'a> UiContext<'a> {
         let world = self.place_rect(width, h);
         let inv = self.backend.list_mut().current_transform().inverse();
         let (local, mut local_input) = self.localize(inv, world, input);
+        self.begin_area(local, crate::PointerPolicy::Target, input, &mut local_input);
         let out = {
             let list = self.backend.list_mut();
             let style = StyleResolver::with_overlay_opt(theme, self.style_stack.last());
             table_widget.draw(local, rows, scroll, list, &style, &mut local_input)
         };
+        self.end_area();
         self.report_scroll_glide(scroll);
         self.advance(h);
         out
@@ -4240,18 +4316,100 @@ mod tests {
             mouse_clicked: true,
             ..Default::default()
         };
-        let mut state = UiState::new();
-        let mut list = DrawList::new();
-        let out = {
-            let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
-            ui.hit_zone(Some(100.0), 40.0)
-        };
+        let (out, list) = after_a_frame(&theme, input, |ui| ui.hit_zone(Some(100.0), 40.0));
         assert!(out.hovered, "pointer is over the placed zone");
         assert!(out.clicked, "primary click is reported");
         assert!(
             list.vertices.is_empty() && list.chrome_instance_count() == 0,
             "a hit zone must draw nothing"
         );
+    }
+
+    /// Every verb that tests the pointer itself, clicked alone and under a key
+    /// drawn over it: under the key, only the key has the click.
+    #[test]
+    fn a_click_on_a_key_over_a_verb_reaches_only_the_key() {
+        type Verb = fn(&mut UiContext) -> bool;
+        let verbs: &[(&str, Verb)] = &[
+            ("tabs", |ui| ui.tabs(&["One", "Two"], 1).is_some()),
+            ("virtual_list", |ui| {
+                let mut state = ListState::new();
+                let out = ui.virtual_list(
+                    List::new().with_item_height(20.0),
+                    9,
+                    &mut state,
+                    90.0,
+                    |_, _, _| {},
+                );
+                out.clicked.is_some()
+            }),
+            #[cfg(feature = "phosphor-icons")]
+            ("list_view", |ui| {
+                let mut state = ListState::new();
+                ui.list_view(crate::ListView::new(), 9, 9, None, &mut state, 90.0, |_| {
+                    crate::ListRow::new("row")
+                })
+                .select
+                .is_some()
+            }),
+            ("toggle", |ui| ui.toggle("", false)),
+            ("hit_zone", |ui| ui.hit_zone(Some(100.0), 40.0).clicked),
+            ("hit_zone_at", |ui| {
+                ui.hit_zone_at(Rect::new(0.0, 0.0, 100.0, 40.0)).clicked
+            }),
+        ];
+        let theme = Theme::default();
+        let click = || click_at(12.0, 11.0);
+        for (name, verb) in verbs {
+            assert!(after_a_frame(&theme, click(), verb).0, "{name}, alone");
+            let (reached, _) = after_a_frame(&theme, click(), |ui| {
+                ui.push();
+                let reached = verb(ui);
+                ui.pop();
+                let key = ui.sense(crate::WidgetId(77), Rect::new(0.0, 0.0, 60.0, 30.0));
+                (reached, key.clicked)
+            });
+            assert_eq!(reached, (false, true), "{name}, under a key");
+        }
+    }
+
+    #[test]
+    fn a_hit_zone_leaves_what_is_under_it_the_pointer() {
+        let theme = Theme::default();
+        let area = Rect::new(0.0, 0.0, 100.0, 40.0);
+        let ((key, zone), _) = after_a_frame(&theme, click_at(12.0, 11.0), |ui| {
+            let key = ui.sense(crate::WidgetId(77), area).clicked;
+            (key, ui.hit_zone_at(area).clicked)
+        });
+        assert!(key && zone);
+    }
+
+    #[test]
+    fn the_wheel_over_a_key_on_a_scroll_does_not_scroll_it() {
+        let theme = Theme::default();
+        let mut state = UiState::new();
+        state.scroll.content_size = [200.0, 1000.0];
+        let draw = |ui: &mut UiContext| {
+            ui.push();
+            ui.scroll_begin(Some(200.0), 200.0);
+            ui.scroll_end();
+            ui.pop();
+            ui.sense(crate::WidgetId(77), Rect::new(0.0, 0.0, 60.0, 30.0));
+        };
+        for (x, scrolls) in [(12.0, false), (150.0, true)] {
+            rest_at(&mut state, &theme, x, 11.0, draw);
+            let mut wheel = InputState {
+                scroll_delta: -3.0,
+                ..resting_at(x, 11.0)
+            };
+            state.begin_frame(&mut wheel, &theme, 1.0 / 60.0, &crate::KeyboardNav);
+            let mut list = DrawList::new();
+            draw(&mut UiContext::interactive(
+                &mut list, &wheel, &mut state, &theme,
+            ));
+            state.end_frame(&[]);
+            assert_eq!(state.scroll.is_gliding(), scrolls, "at x {x}");
+        }
     }
 
     #[test]
@@ -4263,10 +4421,9 @@ mod tests {
             mouse_right_clicked: true,
             ..Default::default()
         };
-        let mut state = UiState::new();
-        let mut list = DrawList::new();
-        let ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
-        let out = ui.hit_zone_at(Rect::new(200.0, 200.0, 100.0, 100.0));
+        let (out, _) = after_a_frame(&theme, input, |ui| {
+            ui.hit_zone_at(Rect::new(200.0, 200.0, 100.0, 100.0))
+        });
         assert!(out.hovered);
         assert!(out.right_clicked);
     }
@@ -4940,6 +5097,37 @@ mod tests {
     /// it, so the interaction scene has seen the widgets (one seen for the
     /// first time doesn't take the pointer), then for a frame with `input`.
     /// Returns what the second draw returned, and its draw list.
+    /// The pointer resting at (`x`, `y`), no button down.
+    fn resting_at(x: f32, y: f32) -> InputState {
+        InputState {
+            mouse_x: x,
+            mouse_y: y,
+            ..InputState::default()
+        }
+    }
+
+    /// Show `draw` for one frame with the pointer resting at (`x`, `y`): what
+    /// it draws takes the pointer from the next frame on.
+    fn rest_at(
+        state: &mut UiState,
+        theme: &Theme,
+        x: f32,
+        y: f32,
+        draw: impl FnOnce(&mut UiContext),
+    ) {
+        let mut resting = InputState {
+            mouse_x: x,
+            mouse_y: y,
+            ..InputState::default()
+        };
+        state.begin_frame(&mut resting, theme, 0.0, &crate::KeyboardNav);
+        let mut list = DrawList::new();
+        draw(&mut UiContext::interactive(
+            &mut list, &resting, state, theme,
+        ));
+        state.end_frame(&[]);
+    }
+
     fn after_a_frame<R>(
         theme: &Theme,
         input: InputState,
@@ -5147,15 +5335,20 @@ mod tests {
     #[test]
     fn a_translated_dropdown_opens_its_list_under_its_button() {
         let theme = Theme::default();
-        let input = click_at(210.0, 110.0);
+        let mut input = click_at(210.0, 110.0);
         let mut state = UiState::new();
+        let draw = |ui: &mut UiContext| {
+            ui.push();
+            ui.translate(200.0, 100.0);
+            ui.dropdown(1, &["Red", "Green"], 0, Some(120.0));
+            ui.pop();
+        };
+        rest_at(&mut state, &theme, 210.0, 110.0, draw);
+        state.begin_frame(&mut input, &theme, 0.0, &crate::KeyboardNav);
         let mut list = DrawList::new();
-        let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
-        ui.push();
-        ui.translate(200.0, 100.0);
-        ui.dropdown(1, &["Red", "Green"], 0, Some(120.0));
-        ui.pop();
-        drop(ui);
+        draw(&mut UiContext::interactive(
+            &mut list, &input, &mut state, &theme,
+        ));
         assert!(state.dropdowns.is_open(1), "the click opened it");
 
         // Next frame the list floats on an untransformed popup layer.
@@ -5176,16 +5369,21 @@ mod tests {
     #[test]
     fn a_dropdown_near_the_bottom_of_the_screen_opens_upward() {
         let theme = Theme::default();
-        let input = click_at(210.0, 570.0);
+        let mut input = click_at(210.0, 570.0);
         let mut state = UiState::new();
         state.set_screen(800.0, 600.0);
+        let draw = |ui: &mut UiContext| {
+            ui.push();
+            ui.translate(200.0, 560.0);
+            ui.dropdown(1, &["Red", "Green"], 0, Some(120.0));
+            ui.pop();
+        };
+        rest_at(&mut state, &theme, 210.0, 570.0, draw);
+        state.begin_frame(&mut input, &theme, 0.0, &crate::KeyboardNav);
         let mut list = DrawList::new();
-        let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
-        ui.push();
-        ui.translate(200.0, 560.0);
-        ui.dropdown(1, &["Red", "Green"], 0, Some(120.0));
-        ui.pop();
-        drop(ui);
+        draw(&mut UiContext::interactive(
+            &mut list, &input, &mut state, &theme,
+        ));
         assert!(state.dropdowns.is_open(1), "the click opened it");
 
         state.dropdowns.begin_frame(&mut InputState::default());
@@ -5498,6 +5696,10 @@ mod tests {
         input.mouse_down = true;
         input.mouse_clicked = true;
         let mut state = UiState::new();
+        rest_at(&mut state, &theme, 95.0, input.mouse_y, |ui| {
+            ui.slider(7, 0.0, 0.0, 1.0, Some(100.0));
+        });
+        state.begin_frame(&mut input, &theme, 0.0, &crate::KeyboardNav);
         let v = {
             let mut list = DrawList::new();
             let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
@@ -5570,6 +5772,9 @@ mod tests {
         let mut state = UiState::new();
         let mut buffer = String::from("ab");
         // Frame 1: click inside to take focus.
+        rest_at(&mut state, &theme, 5.0, 5.0, |ui| {
+            ui.text_input(1, &mut buffer, "", Some(150.0));
+        });
         let mut input1 = click_at(5.0, 5.0);
         state.begin_frame(&mut input1, &theme, 0.0, &crate::KeyboardNav);
         {
@@ -5610,6 +5815,7 @@ mod tests {
             }
             state.end_frame(&[]);
         };
+        frame(&mut state, &mut buffer, resting_at(5.0, 5.0));
         frame(&mut state, &mut buffer, click_at(5.0, 5.0));
         for typed in ["!", "!"] {
             let input = InputState {
@@ -5653,6 +5859,7 @@ mod tests {
             (changed, list)
         };
         // A click on the text focuses the field; typing then edits the buffer.
+        frame(&mut resting_at(60.0, 14.0), &mut state, &mut buffer);
         let (changed, list) = frame(&mut click_at(60.0, 14.0), &mut state, &mut buffer);
         assert!(!changed);
         assert_eq!(list.icons_msdf.len(), 2, "magnifier and clear key");
@@ -5688,6 +5895,7 @@ mod tests {
             out
         };
         // A click at the right end of the well, past the tag, focuses it.
+        frame(&mut resting_at(150.0, 10.0), &mut state, &mut draft);
         assert_eq!(
             frame(&mut click_at(150.0, 10.0), &mut state, &mut draft),
             TagOutput::default()
@@ -5868,6 +6076,9 @@ mod tests {
         let mut state = UiState::new();
         let mut buffer = String::from("pw");
         // Frame 1: click inside to take focus.
+        rest_at(&mut state, &theme, 5.0, 5.0, |ui| {
+            ui.password_input(1, &mut buffer, "", Some(150.0));
+        });
         let mut input1 = click_at(5.0, 5.0);
         state.begin_frame(&mut input1, &theme, 0.0, &crate::KeyboardNav);
         {
@@ -6192,6 +6403,7 @@ mod tests {
             (out, state.focus.is_focused(9))
         };
         // A click on the first row selects it and focuses the list.
+        frame(&mut resting_at(20.0, 11.0), &mut selected);
         let (out, focused) = frame(&mut click_at(20.0, 11.0), &mut selected);
         assert_eq!(out.select, Some(0));
         assert!(focused);
@@ -6222,6 +6434,9 @@ mod tests {
             ..InputState::default()
         };
 
+        rest_at(&mut state, &theme, 20.0, 20.0, |ui| {
+            ui.virtual_list(List::new(), 200, &mut list_state, 120.0, |_, _, _| {});
+        });
         state.begin_frame(&mut input, &theme, 1.0 / 60.0, &crate::KeyboardNav);
         {
             let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);

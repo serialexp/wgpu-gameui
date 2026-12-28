@@ -182,6 +182,15 @@ impl<'a> MenuList<'a> {
         selected: &mut usize,
         ctx: &mut crate::DrawContext,
     ) -> MenuListOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(rect, selected, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        rect: Rect,
+        selected: &mut usize,
+        ctx: &mut crate::DrawContext,
+    ) -> MenuListOutput {
         let mut out = MenuListOutput::default();
         let n = self.items.len();
         if n == 0 || rect.width <= 0.0 {
@@ -295,7 +304,7 @@ impl<'a> MenuList<'a> {
         // Confirm activates the (possibly just-moved) selection — but not on
         // the same frame the selection moved (the press that confirms must
         // not also be the press that moves).
-        if confirm && !had_nav && activated_here.is_none() && !ctx.input.mouse_consumed {
+        if confirm && !had_nav && activated_here.is_none() {
             if self.row_enabled(*selected) {
                 out.activated = Some(*selected);
             }

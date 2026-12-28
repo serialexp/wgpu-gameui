@@ -355,6 +355,12 @@ impl<'a> HudBar<'a> {
         let s = ctx.styles();
         let [width, height] = self.size(ctx.draw_list, &s);
         let rect = Rect::new(origin[0], origin[1], width, height);
+        ctx.area(rect, |ctx| self.draw_in_area(rect, hud, ctx))
+    }
+
+    fn draw_in_area(&self, rect: Rect, hud: &mut HudState, ctx: &mut DrawContext) -> HudBarOutput {
+        let s = ctx.styles();
+        let (width, height) = (rect.width, rect.height);
         ctx.push_debug_scope_rect("HudBar", rect);
         hud_glass(ctx.draw_list, &s, rect);
 

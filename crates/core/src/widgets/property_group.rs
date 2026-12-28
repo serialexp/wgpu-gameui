@@ -127,6 +127,10 @@ impl<'a> PropertyGroup<'a> {
     /// Draw the header in `header` and flip `open` when it is clicked.
     /// Returns whether it was clicked this frame.
     pub fn draw(&self, header: Rect, open: &mut bool, ctx: &mut DrawContext) -> bool {
+        ctx.area(header, |ctx| self.draw_in_area(header, open, ctx))
+    }
+
+    fn draw_in_area(&self, header: Rect, open: &mut bool, ctx: &mut DrawContext) -> bool {
         let s = ctx.styles();
         let input = ctx.input;
         let hovered = !input.mouse_consumed && header.contains(input.mouse_x, input.mouse_y);

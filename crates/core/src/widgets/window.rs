@@ -257,6 +257,15 @@ impl<'a> Window<'a> {
         capture: &mut DragCapture,
         ctx: &mut DrawContext,
     ) -> WindowOutput {
+        ctx.area(state.rect, |ctx| self.draw_in_area(state, capture, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        state: &mut WindowState,
+        capture: &mut DragCapture,
+        ctx: &mut DrawContext,
+    ) -> WindowOutput {
         let s = ctx.styles();
         let chrome = s.window();
         let input = ctx.input;

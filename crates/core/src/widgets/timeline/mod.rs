@@ -506,6 +506,20 @@ impl Timeline {
         drag: &mut DragCapture,
         ctx: &mut DrawContext,
     ) -> TimelineOutput {
+        ctx.area(rect, |ctx| {
+            self.draw_in_area(rect, tracks, markers, state, drag, ctx)
+        })
+    }
+
+    fn draw_in_area(
+        &self,
+        rect: Rect,
+        tracks: &mut [Track],
+        markers: &mut Vec<Marker>,
+        state: &mut TimelineState,
+        drag: &mut DragCapture,
+        ctx: &mut DrawContext,
+    ) -> TimelineOutput {
         ctx.push_debug_scope_rect("Timeline", rect);
         let mut out = TimelineOutput::default();
         let start_frame = state.frame;

@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use wgpu_gameui::{CursorState, FocusState, Theme};
+use wgpu_gameui::{CursorState, FocusState, InteractionScene, Theme, WidgetId};
 
 use super::*;
 use crate::{CompletionEdit, CompletionKind, CompletionList, CompletionTrigger};
@@ -2202,4 +2202,44 @@ fn a_new_list_resolves_its_item_though_the_key_and_text_are_the_same() {
     );
     let resolve = rig.idle().resolve.expect("asked for the new list");
     assert_eq!((resolve.id, resolve.key), (second.id, 7));
+}
+
+/// Something drawn over the editor (a find bar, a floating key) has its
+/// clicks to itself: neither focus nor the caret follows them.
+#[test]
+fn a_click_on_what_covers_the_code_does_not_reach_it() {
+    let click = |covered: bool| {
+        let mut rig = Rig::new("one two three\nfour", Language::Rust);
+        rig.idle();
+        let (x, y) = rig.at(1, 2.0);
+        let resting = InputState {
+            mouse_x: x,
+            mouse_y: y,
+            ..InputState::default()
+        };
+        let press = InputState {
+            mouse_down: true,
+            mouse_clicked: true,
+            mouse_click_count: 1,
+            ..resting.clone()
+        };
+        let mut scene = InteractionScene::new();
+        for input in [resting, press] {
+            scene.begin_frame(&input);
+            rig.focus.begin_frame(&input);
+            let mut list = DrawList::new();
+            let mut cx =
+                DrawContext::new(&mut list, &mut rig.focus, &rig.theme, &input, 800.0, 600.0)
+                    .with_interactions(&mut scene);
+            rig.editor.draw(ID, RECT, &mut cx);
+            if covered {
+                cx.sense(WidgetId(77), RECT);
+            }
+            rig.focus.end_frame(None);
+            scene.end_frame(&[]);
+        }
+        rig.focus.is_focused(ID)
+    };
+    assert!(click(false));
+    assert!(!click(true));
 }

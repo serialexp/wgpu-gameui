@@ -362,6 +362,17 @@ impl<'a> DockStack<'a> {
         capture: &mut DragCapture,
         ctx: &mut DrawContext,
     ) -> DockStackOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(id, rect, state, capture, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        id: DragId,
+        rect: Rect,
+        state: &mut DockStackState,
+        capture: &mut DragCapture,
+        ctx: &mut DrawContext,
+    ) -> DockStackOutput {
         ctx.push_debug_scope_rect("DockStack", rect);
         state.sync(self.sections);
         let s = ctx.styles();

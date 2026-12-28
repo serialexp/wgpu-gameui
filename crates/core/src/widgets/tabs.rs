@@ -119,7 +119,8 @@ impl<'a> Tabs<'a> {
             let tab_rect = Rect::new(tab_x, inner.y, tab_width, tab_height);
 
             let is_active = i == active;
-            let is_hovered = tab_rect.contains(input.mouse_x, input.mouse_y);
+            let is_hovered =
+                !input.mouse_consumed && tab_rect.contains(input.mouse_x, input.mouse_y);
             let is_clicked = is_hovered && input.mouse_clicked;
 
             if is_clicked {

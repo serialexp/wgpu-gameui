@@ -177,6 +177,15 @@ impl<'a> DockPanel<'a> {
         state: &mut DockPanelState,
         ctx: &mut DrawContext,
     ) -> DockPanelOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(rect, state, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        rect: Rect,
+        state: &mut DockPanelState,
+        ctx: &mut DrawContext,
+    ) -> DockPanelOutput {
         let s = ctx.styles();
         let input = ctx.input;
         let tab_h = s.scalar(StyleKey::DockTabHeight);

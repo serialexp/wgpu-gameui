@@ -174,6 +174,17 @@ impl<'a> Scrubber<'a> {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> ScrubberOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(value, id, capture, rect, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        value: f32,
+        id: DragId,
+        capture: &mut DragCapture,
+        rect: Rect,
+        ctx: &mut DrawContext,
+    ) -> ScrubberOutput {
         ctx.push_debug_scope_rect(self.name, rect);
         let input = ctx.input;
         let at = |x: f32| {

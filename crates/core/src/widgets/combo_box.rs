@@ -38,6 +38,18 @@ pub fn draw_trigger(
     focused: bool,
     ctx: &mut DrawContext,
 ) -> ComboOutput {
+    ctx.area(rect, |ctx| {
+        draw_trigger_in_area(rect, label, open, focused, ctx)
+    })
+}
+
+fn draw_trigger_in_area(
+    rect: Rect,
+    label: &str,
+    open: bool,
+    focused: bool,
+    ctx: &mut DrawContext,
+) -> ComboOutput {
     ctx.push_debug_scope_rect("ComboBox", rect);
     let input = ctx.input;
     let s = ctx.styles();
@@ -164,6 +176,19 @@ fn focused_prev(_ctx: &DrawContext<'_>) -> bool {
 /// (case-insensitive substring) render their match run in the accent color.
 /// Returns the index of the option clicked, if any.
 pub fn draw_list(
+    list_rect: Rect,
+    options: &[&str],
+    selected: Option<usize>,
+    query: &str,
+    scroll: f32,
+    ctx: &mut DrawContext,
+) -> Option<usize> {
+    ctx.area(list_rect, |ctx| {
+        draw_list_in_area(list_rect, options, selected, query, scroll, ctx)
+    })
+}
+
+fn draw_list_in_area(
     list_rect: Rect,
     options: &[&str],
     selected: Option<usize>,

@@ -68,6 +68,10 @@ impl Toggle {
 
     /// Draw the switch; returns the new state.
     pub fn draw(&self, on: bool, rect: Rect, ctx: &mut DrawContext) -> bool {
+        ctx.area(rect, |ctx| self.draw_in_area(on, rect, ctx))
+    }
+
+    fn draw_in_area(&self, on: bool, rect: Rect, ctx: &mut DrawContext) -> bool {
         ctx.push_debug_scope_rect(
             crate::widgets::scope_name("Toggle", self.label.as_deref().unwrap_or("")),
             rect,

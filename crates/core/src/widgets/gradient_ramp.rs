@@ -86,6 +86,22 @@ pub fn draw(
     id: DragId,
     ctx: &mut DrawContext,
 ) -> RampOutput {
+    // The handles of stops at the ends reach past the bar.
+    ctx.area(
+        Rect::new(rect.x - 6.0, rect.y, rect.width + 12.0, rect.height),
+        |ctx| draw_in_area(rect, stops, selected, drag, capture, id, ctx),
+    )
+}
+
+fn draw_in_area(
+    rect: Rect,
+    stops: &[GradientStop],
+    selected: usize,
+    drag: &mut Option<usize>,
+    capture: &mut DragCapture,
+    id: DragId,
+    ctx: &mut DrawContext,
+) -> RampOutput {
     // Declared scope includes the handle band: 64-sample geometry overruns the
     // last segment by ceil() rounding and handles have their own zone, so the
     // scope is the rect the caller reserved *including* handle headroom.

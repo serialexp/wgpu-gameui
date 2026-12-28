@@ -144,6 +144,17 @@ impl ColorPicker {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> ColorPickerOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(hsva, id, capture, rect, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        hsva: Hsva,
+        id: DragId,
+        capture: &mut DragCapture,
+        rect: Rect,
+        ctx: &mut DrawContext,
+    ) -> ColorPickerOutput {
         ctx.push_debug_scope_rect("ColorPicker", rect);
         // Snapshot input up front so we can borrow the draw list mutably later.
         let input = ctx.input;

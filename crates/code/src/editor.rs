@@ -742,7 +742,8 @@ impl CodeEditor {
     /// chooses it, a press accepts it. True when the press was the list's.
     /// `bounds` is the code's rect on the screen this frame: a list laid out
     /// inside another (the editor moved or resized) is not where it will be
-    /// drawn, so the pointer is left to what is there now.
+    /// drawn, so the pointer is left to what is there now. A covered editor's
+    /// list still answers: it is drawn above whatever covers the code.
     fn popup_pointer(&mut self, input: &InputState, bounds: Rect) -> bool {
         let (Some(popup), Some(open)) = (&self.popup, &mut self.completing) else {
             return false;
@@ -797,6 +798,10 @@ impl CodeEditor {
 
     /// Draw it in `rect`, taking the keys while `id` has focus.
     pub fn draw(&mut self, id: FocusId, rect: Rect, cx: &mut DrawContext) -> CodeEditorOutput {
+        cx.area(rect, |cx| self.draw_in_area(id, rect, cx))
+    }
+
+    fn draw_in_area(&mut self, id: FocusId, rect: Rect, cx: &mut DrawContext) -> CodeEditorOutput {
         cx.push_debug_scope_rect("CodeEditor", rect);
         cx.register_focus(id);
         let version = self.document.version();

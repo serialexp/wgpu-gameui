@@ -262,6 +262,17 @@ impl NumberInput {
         rect: Rect,
         ctx: &mut DrawContext,
     ) -> NumberOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(value, id, ti, rect, ctx))
+    }
+
+    fn draw_in_area(
+        &self,
+        value: f64,
+        id: FocusId,
+        ti: &mut TextInput,
+        rect: Rect,
+        ctx: &mut DrawContext,
+    ) -> NumberOutput {
         ctx.push_debug_scope_rect("NumberInput", rect);
         let original = value;
         let mut value = self.clamp(value);
@@ -297,6 +308,7 @@ impl NumberInput {
         if self.wheel_step
             && was_focused
             && !scroll_consumed
+            && !mouse_consumed
             && scroll_delta != 0.0
             && field_rect.contains(mouse_x, mouse_y)
         {

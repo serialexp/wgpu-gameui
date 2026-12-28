@@ -270,6 +270,18 @@ impl<'a> Modal<'a> {
         ctx: &mut DrawContext,
         fill: impl FnMut(SheetSlot, Rect, &mut DrawContext),
     ) -> ModalOutput {
+        ctx.area(bounds, |ctx| {
+            self.draw_with_in_area(bounds, state, ctx, fill)
+        })
+    }
+
+    fn draw_with_in_area(
+        &self,
+        bounds: Rect,
+        state: &mut ModalState,
+        ctx: &mut DrawContext,
+        fill: impl FnMut(SheetSlot, Rect, &mut DrawContext),
+    ) -> ModalOutput {
         let target = self
             .autofocus
             .unwrap_or_else(|| self.sheet.action_focus_id(0));

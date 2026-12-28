@@ -60,6 +60,10 @@ impl<'a> AssetGrid<'a> {
     /// Draw the grid into `rect`; returns clicks. `selected` is the
     /// caller-owned selected index (`usize::MAX` / a value ≥ len = none).
     pub fn draw(&self, rect: Rect, selected: usize, ctx: &mut DrawContext) -> AssetGridOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(rect, selected, ctx))
+    }
+
+    fn draw_in_area(&self, rect: Rect, selected: usize, ctx: &mut DrawContext) -> AssetGridOutput {
         ctx.push_debug_scope_rect("AssetGrid", rect);
         let input = ctx.input;
         let s = ctx.styles();

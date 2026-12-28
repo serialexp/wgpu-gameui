@@ -238,6 +238,37 @@ fn clicking_a_toggle_sets_its_value() {
 }
 
 #[test]
+fn a_click_on_what_covers_the_view_changes_nothing_in_it() {
+    let mut h = Harness::new(SCHEMA);
+    h.idle();
+    let control = h.state.control_rect("video.vsync").expect("drawn");
+    let (x, y) = (control.right() - 6.0, control.y + control.height / 2.0);
+    let at = InputState {
+        mouse_x: x,
+        mouse_y: y,
+        ..InputState::default()
+    };
+    let press = InputState {
+        mouse_down: true,
+        mouse_clicked: true,
+        ..at.clone()
+    };
+    let mut clicked = false;
+    for mut input in [at, press] {
+        h.ui.begin_frame(&mut input, &h.theme, 1.0 / 60.0, &map_keyboard);
+        let mut list = DrawList::new();
+        let frame = SettingsFrame::new(&mut list, &input, &mut h.ui, &h.theme);
+        SettingsView::new(h.schema).draw(RECT, &mut h.values, &mut h.state, frame);
+        let mut over = UiContext::interactive(&mut list, &input, &mut h.ui, &h.theme);
+        clicked = over.sense(crate::WidgetId(77), control).clicked;
+        drop(over);
+        h.ui.end_frame(&[]);
+    }
+    assert!(clicked, "what covers it has the click");
+    assert!(h.values.flag("video.vsync"), "the toggle kept its value");
+}
+
+#[test]
 fn a_changed_setting_has_a_reset_key_that_puts_it_back() {
     let mut h = Harness::new(SCHEMA);
     h.values.set("video.vsync", SettingValue::Flag(false));

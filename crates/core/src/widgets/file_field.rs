@@ -144,6 +144,10 @@ impl<'a> FileField<'a> {
 
     /// Draw the field in `rect` (its height from [`height`](Self::height)).
     pub fn draw(&self, rect: Rect, ctx: &mut DrawContext) -> FileFieldOutput {
+        ctx.area(rect, |ctx| self.draw_in_area(rect, ctx))
+    }
+
+    fn draw_in_area(&self, rect: Rect, ctx: &mut DrawContext) -> FileFieldOutput {
         let s = ctx.styles();
         let linked = self.linked();
         let mut out = FileFieldOutput::default();

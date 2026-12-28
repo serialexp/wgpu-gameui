@@ -379,6 +379,23 @@ impl<'a> ViewGizmo<'a> {
         knobs
     }
 
+    /// Where the disc is in `rect`: centred along its top.
+    fn disc(&self, rect: Rect) -> Rect {
+        Rect::new(
+            rect.x + (rect.width - self.size) * 0.5,
+            rect.y,
+            self.size,
+            self.size,
+        )
+    }
+
+    fn disc_shape(&self, rect: Rect) -> crate::HitShape {
+        crate::HitShape::RoundedRect {
+            rect: self.disc(rect),
+            radius: self.size * 0.5,
+        }
+    }
+
     /// Draw the gizmo in `rect` (sized by [`outer_size`](Self::outer_size);
     /// the disc centres along its top) and handle its pointer.
     pub fn draw(
@@ -388,14 +405,21 @@ impl<'a> ViewGizmo<'a> {
         drag: &mut DragCapture,
         ctx: &mut DrawContext,
     ) -> ViewGizmoOutput {
+        ctx.area_as(self.disc_shape(rect), crate::PointerPolicy::Target, |ctx| {
+            self.draw_in_area(rect, state, drag, ctx)
+        })
+    }
+
+    fn draw_in_area(
+        &self,
+        rect: Rect,
+        state: &mut ViewGizmoState,
+        drag: &mut DragCapture,
+        ctx: &mut DrawContext,
+    ) -> ViewGizmoOutput {
         let s = ctx.styles();
         let input = ctx.input;
-        let disc = Rect::new(
-            rect.x + (rect.width - self.size) * 0.5,
-            rect.y,
-            self.size,
-            self.size,
-        );
+        let disc = self.disc(rect);
         let centre = [disc.x + self.size * 0.5, disc.y + self.size * 0.5];
         let mouse = [input.mouse_x, input.mouse_y];
         let pointer = !input.mouse_consumed;

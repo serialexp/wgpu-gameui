@@ -1076,6 +1076,33 @@ impl TransformGizmo {
         drag: &mut DragCapture,
         ctx: &mut DrawContext,
     ) -> TransformGizmoOutput {
+        let Some(bounds) = self.bounds(view).filter(|_| ctx.has_interactions()) else {
+            return self.draw_in_area(view, state, drag, ctx);
+        };
+        // The gizmo spans a good part of the scene it edits, so it takes the
+        // pointer from that only where a handle is.
+        let pointer = [ctx.input.mouse_x, ctx.input.mouse_y];
+        let on_handle = state.drag.is_some()
+            || self
+                .frame(view)
+                .is_some_and(|frame| self.hit(&frame, pointer).is_some());
+        let policy = if on_handle {
+            crate::PointerPolicy::Target
+        } else {
+            crate::PointerPolicy::PassThrough
+        };
+        ctx.area_as(crate::HitShape::Rect(bounds), policy, |ctx| {
+            self.draw_in_area(view, state, drag, ctx)
+        })
+    }
+
+    fn draw_in_area(
+        &self,
+        view: GizmoView,
+        state: &mut TransformGizmoState,
+        drag: &mut DragCapture,
+        ctx: &mut DrawContext,
+    ) -> TransformGizmoOutput {
         let input = ctx.input;
         let p = [input.mouse_x, input.mouse_y];
         let fr = self.frame(view);

@@ -733,7 +733,8 @@ impl SettingList {
                 at: [x, y],
                 press: free && input.mouse_clicked,
                 double: free && input.mouse_double_clicked && layout.summary.contains(x, y),
-                on_grip: layout.grip.is_some_and(|grip| grip.contains(x, y)),
+                on_grip: !input.mouse_consumed
+                    && layout.grip.is_some_and(|grip| grip.contains(x, y)),
             }
         });
         let pointer = pointer.unwrap_or_default();
