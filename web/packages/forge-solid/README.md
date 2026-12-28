@@ -245,6 +245,14 @@ the source says why. The list:
   as the longest one (`ch`); the textarea still holds the whole text, as
   upstream. A row's diagnostics are compared by value, so a keystroke
   repaints only the rows it changed.
+- **`code/CodeEditor` asks before it opens a very large text**: one past
+  `LARGE_CHARS` (5 000 000 characters) or `LARGE_LINES` (150 000) shows its
+  size and an "Open anyway" key in place of the editor. Only a text the editor
+  is given is asked about, not one that grows past a limit by typing or
+  pasting. The answer holds until a text within the limits comes in.
+- **`code/*`: a line past `LONG_LINE` (10 000 characters) isn't highlighted**,
+  as every token is an element. The lines after it still are, in the state it
+  leaves them.
 - **`code/CodeEditor` re-measures the character width** when the probe
   resizes (a theme or density switch changes `--text-body`). Upstream
   measured it once, so after switching from Forge to Overlay the hover

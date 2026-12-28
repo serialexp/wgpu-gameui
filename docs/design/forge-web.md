@@ -462,11 +462,11 @@ land; move whole phases to Done once everything inside them is checked.
 
 ### Outstanding
 
-- [x] **CodeEditor's budget is about 10 000 lines** (Bart, 2026-12-28). The
-  editor's own work per keystroke is a few lines, but the full-text textarea
-  upstream draws over costs Chromium itself time in proportion to the
+- [x] **CodeEditor asks before opening a very large text** (Bart, 2026-12-28).
+  The editor's own work per keystroke is a few lines, but the full-text
+  textarea upstream draws over costs Chromium itself time in proportion to the
   document (see Performance). Accepted instead of building an input of our
-  own; the budget is documented on `CodeEditorProps`.
+  own: past 5 000 000 characters or 150 000 lines the user decides.
 - [ ] **Open — HotkeySheet past a real keymap** (`TODO.md`). It mounts every
   row in CSS columns: at 300 rows a mount takes 17 ms and a filter 11 ms, but
   at the stated budget of 2 000 rows a mount takes 104 ms and a filter 70 ms.
@@ -1048,6 +1048,22 @@ repaint a bare `<textarea>` holding the text, so upstream's design doesn't
 scale past roughly 10 000 lines whatever the component does. Scrolling
 straight to the middle of a 100 000-line document tokenizes the 50 000 lines
 above it once (the scanner's state comes from the line before).
+
+Where CodeEditor's limits come from (2026-12-28; dev build, headless Chromium,
+an edit until its frame is painted, median of 9; a short text takes 20 ms by
+this measure):
+
+| Text | Open | Keystroke | Bare textarea's keystroke |
+|---|---|---|---|
+| 30 000 lines of 36 (1.1 MB) | 125 ms | 20 ms | |
+| 100 000 lines of 36 (3.6 MB) | 488 ms | 57 ms | |
+| 150 000 lines of 33 (5 MB) | 609 ms | 88 ms | 86 ms |
+| 50 000 lines of 100 (5 MB) | 284 ms | 194 ms | 32 ms |
+| 500 000 lines of 10 (5 MB) | 1362 ms | 253 ms | 245 ms |
+| one line of 500 000 | 83 ms | 55 ms | 20 ms |
+
+The last row took 1035 ms to open and 1082 ms per keystroke while every token
+of a long line was an element; a line past `LONG_LINE` is one now.
 
 As built in the Graph, Profiler and Timeline groups (dev build, headless
 Chromium, load average 15–30, so ranges): NodeCanvas over a 2 000-node graph

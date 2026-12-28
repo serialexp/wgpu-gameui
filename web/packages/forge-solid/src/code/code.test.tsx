@@ -5,7 +5,7 @@
 import { fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
-import { CodeEditor, OVERSCAN_ROWS } from "./CodeEditor.tsx";
+import { CodeEditor, LARGE_CHARS, LARGE_LINES, OVERSCAN_ROWS } from "./CodeEditor.tsx";
 import { CHUNK, CodeView, HIGHLIGHT_ALL, paintTokens } from "./CodeView.tsx";
 
 afterEach(() => {
@@ -168,5 +168,71 @@ describe("CodeEditor", () => {
     ta.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("CodeEditor with a very large text", () => {
+  const large = "x\n".repeat(LARGE_LINES);
+  const question = (r: { container: HTMLElement }) => r.container.querySelector("[data-code-large]");
+  const input = (r: { container: HTMLElement }) => r.container.querySelector("textarea");
+
+  test("asks before opening it, says how large it is, and opens it at the top with the focus", () => {
+    const r = render(() => <CodeEditor defaultValue={large} language="lua" />);
+    expect(question(r)?.textContent).toContain("293 KB, 150,001 lines.");
+    expect(input(r)).toBeNull();
+    fireEvent.click(r.getByText("Open anyway"));
+    expect(question(r)).toBeNull();
+    expect(input(r)?.value).toBe(large);
+    expect(document.activeElement).toBe(input(r));
+    expect(input(r)?.selectionStart).toBe(0);
+  });
+
+  test("a text at the limits opens, one past either doesn't", () => {
+    const opens = (text: string) => {
+      const r = render(() => <CodeEditor value={text} />);
+      const open = !!input(r);
+      r.unmount();
+      return open;
+    };
+    expect(opens("\n".repeat(LARGE_LINES - 1))).toBe(true);
+    expect(opens("\n".repeat(LARGE_LINES))).toBe(false);
+    expect(opens("x".repeat(LARGE_CHARS))).toBe(true);
+    expect(opens("x".repeat(LARGE_CHARS + 1))).toBe(false);
+  });
+
+  test("asks when the owner swaps a large text in, and not for the small one that follows", () => {
+    const [value, setValue] = createSignal("small");
+    const r = render(() => <CodeEditor value={value()} onChange={setValue} />);
+    const ta = input(r) as HTMLTextAreaElement;
+    ta.value = "small!";
+    fireEvent.input(ta);
+    setValue(large);
+    expect(input(r)).toBeNull();
+    expect(question(r)).toBeTruthy();
+    // The text last typed here, handed back.
+    setValue("small!");
+    expect(question(r)).toBeNull();
+    expect(input(r)?.value).toBe("small!");
+  });
+
+  test("the answer holds while the text stays large, and is asked for again after a small one", () => {
+    const [value, setValue] = createSignal(large);
+    const r = render(() => <CodeEditor value={value()} onChange={setValue} />);
+    fireEvent.click(r.getByText("Open anyway"));
+    setValue(`-- reformatted\n${large}`);
+    expect(input(r)).toBeTruthy();
+    setValue("small");
+    setValue(large);
+    expect(question(r)).toBeTruthy();
+  });
+
+  test("a text that grows past the limit in the editor stays open", () => {
+    const [value, setValue] = createSignal("small");
+    const r = render(() => <CodeEditor value={value()} onChange={setValue} />);
+    const ta = input(r) as HTMLTextAreaElement;
+    ta.value = large;
+    fireEvent.input(ta);
+    expect(value()).toBe(large);
+    expect(input(r)).toBe(ta);
   });
 });

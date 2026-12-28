@@ -35,6 +35,9 @@ const BIG = (() => {
   return `fn main() {\n${out.join("\n")}\n}\n`;
 })();
 
+// Past the size that opens without asking.
+const HUGE = "0,".repeat(3_000_000);
+
 export default function CodeEditorStory() {
   const [src, setSrc] = createSignal(START);
   return (
@@ -50,6 +53,14 @@ export default function CodeEditorStory() {
         </div>
         <div style={{ width: "520px" }}>
           <CodeEditor defaultValue={BIG} language="rust" height={240} />
+        </div>
+      </Row>
+      <Row caption="a 6 MB text asks before it opens" align="start">
+        <div style={{ width: "520px" }}>
+          <CodeEditor defaultValue={HUGE} height={200} />
+        </div>
+        <div style={{ width: "300px" }}>
+          <CodeEditor defaultValue={HUGE} height={140} />
         </div>
       </Row>
     </>

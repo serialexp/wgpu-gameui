@@ -10,12 +10,15 @@
 // re-tokenized, and completion's word index is kept up to date the same way), and only the rows
 // the box shows (plus `OVERSCAN_ROWS` each side) are mounted, absolutely placed over a wrapper as
 // tall as every line; the wrapper's width comes from the longest line (`ch` units), since rows
-// that aren't mounted can't size it. The textarea still holds the whole text, as upstream.
+// that aren't mounted can't size it. The textarea still holds the whole text, as upstream, so a
+// text too large for one is held back behind a question (`CodeEditor`, around `Editor`).
 
 import { createMemo, createSelector, createSignal, For, type JSX, mergeProps, onCleanup, onMount, Show, untrack } from "solid-js";
 import { NO_LAYOUT_VIEW } from "../foundation/virtual.ts";
 import { type SxStyle, sx } from "../foundation/sx.ts";
 import { keepControlled } from "../forms/wellStyle.ts";
+import { fmtSize } from "../dialogs/fileKit.tsx";
+import { Button } from "../keys/Button.tsx";
 import { Icon } from "../keys/Icon.tsx";
 import { CodeDoc } from "./codeDoc.ts";
 import { type CodeLanguage, type CodeSquiggle, codeGutter, GUT, MARKS, paintTokens } from "./CodeView.tsx";
@@ -26,6 +29,12 @@ const PADY = 6;
 const PADX = 12;
 /** Rows mounted beyond each edge of the box. */
 export const OVERSCAN_ROWS = 12;
+/**
+ * The largest text opened without asking. Near either limit a keystroke takes Chromium 0.1 to 0.2 s
+ * to edit and repaint (docs/design/forge-web.md, "Performance").
+ */
+export const LARGE_CHARS = 5_000_000;
+export const LARGE_LINES = 150_000;
 const OPEN: Record<string, string> = { "(": ")", "[": "]", "{": "}", '"': '"', "'": "'", "`": "`" };
 const KIND: Record<string, [string, string]> = {
   function: ["fn", "--syn-function"],
@@ -58,9 +67,9 @@ export interface CodeCompletion {
 
 /** Syntax-highlighted source editor: gutter, current line, auto-indent, auto-close, diagnostics with squiggles, completion popup, status strip.
  *
- * Made for documents up to about 10 000 lines. The rows are virtualised, but the text is edited in a
- * `<textarea>` holding all of it, so past that the browser takes longer than a frame per keystroke.
- * To show a longer text without editing it, use CodeView. */
+ * The rows are virtualised, but the text is edited in a `<textarea>` holding all of it, so the
+ * browser's time per keystroke grows with the document. A text past `LARGE_CHARS` or `LARGE_LINES`
+ * isn't opened until the user agrees to that. To show a long text without editing it, use CodeView. */
 export interface CodeEditorProps {
   value?: string;
   defaultValue?: string;
@@ -122,7 +131,111 @@ const statButton: SxStyle = {
   cursor: "default",
 };
 
-export function CodeEditor(rawProps: CodeEditorProps): JSX.Element {
+/** The box around the editor, and around the question asked before a large text opens. */
+const boxStyle = (height: number | string, focus: boolean, style: SxStyle | undefined) =>
+  sx(
+    {
+      display: "flex",
+      flexDirection: "column",
+      height: typeof height === "number" ? `${height}px` : height,
+      background: "var(--code-bg)",
+      border: `1px solid ${focus ? "var(--accent)" : "var(--well-border)"}`,
+      borderRadius: "var(--radius)",
+      boxShadow: focus ? "var(--well-focus-ring)" : "var(--well-inset-row)",
+      overflow: "hidden",
+      fontFamily: "var(--font-mono)",
+    },
+    style,
+  );
+const HEIGHT = 260;
+
+interface LargeText {
+  chars: number;
+  lines: number;
+}
+
+/** The size of `text` when it is past a limit, else null. */
+function largeText(text: string): LargeText | null {
+  // n characters make at most n + 1 lines.
+  if (text.length < LARGE_LINES) return null;
+  let lines = 1;
+  for (let k = text.indexOf("\n"); k >= 0; k = text.indexOf("\n", k + 1)) lines++;
+  return text.length > LARGE_CHARS || lines > LARGE_LINES ? { chars: text.length, lines } : null;
+}
+
+/** Asked in place of the editor, so that nothing of the text is laid out before the answer. */
+function LargeTextQuestion(props: { size: LargeText; height: number | string; style?: SxStyle; onOpen: () => void }): JSX.Element {
+  const lines = () => `${props.size.lines.toLocaleString("en-US")} ${props.size.lines === 1 ? "line" : "lines"}`;
+  return (
+    <div data-code-large="" style={boxStyle(props.height, false, props.style)}>
+      <div
+        style={sx({
+          margin: "auto",
+          maxHeight: "100%",
+          overflow: "auto",
+          boxSizing: "border-box",
+          padding: "10px 14px",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: "8px",
+          fontFamily: "var(--font-sans)",
+          textAlign: "center",
+        })}
+      >
+        <span style={sx({ color: "var(--warn-meta)" })}>
+          <Icon name="warning" size={24} />
+        </span>
+        <span style={sx({ fontSize: "var(--text-menu)", color: "var(--ink-tab)" })}>This text is very large</span>
+        <span style={sx({ fontSize: "var(--text-dense)", lineHeight: 1.5, color: "var(--ink-caption)", textWrap: "pretty" })}>
+          {fmtSize(props.size.chars)}, {lines()}. You can open it here, but your browser may become extremely slow.
+        </span>
+        <Button onClick={() => props.onOpen()}>Open anyway</Button>
+      </div>
+    </div>
+  );
+}
+
+export function CodeEditor(props: CodeEditorProps): JSX.Element {
+  // Only a text the editor is given is asked about. One the user typed or pasted here stays open:
+  // `typed` is the last text the editor gave out, so the owner handing it back is no news.
+  let typed: string | undefined;
+  let agreed = false;
+  const [answer, setAnswer] = createSignal(0);
+  const held = createMemo<LargeText | null>((prev) => {
+    answer();
+    const text = props.value ?? untrack(() => props.defaultValue) ?? "";
+    if (!prev && text === typed) return null;
+    const size = largeText(text);
+    // Agreeing holds while the text stays large (an owner that reformats it, say).
+    if (!size) agreed = false;
+    return agreed ? null : size;
+  }, null);
+  const editor = mergeProps(props, {
+    onChange: (s: string) => {
+      typed = s;
+      props.onChange?.(s);
+    },
+  });
+  return (
+    <Show when={held()} fallback={<Editor {...editor} takeFocus={agreed} />}>
+      {(size) => (
+        <LargeTextQuestion
+          size={size()}
+          height={props.height ?? HEIGHT}
+          style={props.style}
+          onOpen={() => {
+            agreed = true;
+            setAnswer((n) => n + 1);
+          }}
+        />
+      )}
+    </Show>
+  );
+}
+
+/** `takeFocus`: the button that opened it had the focus, and is gone. */
+function Editor(rawProps: CodeEditorProps & { takeFocus?: boolean }): JSX.Element {
   const props = mergeProps(
     {
       defaultValue: "",
@@ -131,7 +244,7 @@ export function CodeEditor(rawProps: CodeEditorProps): JSX.Element {
       completions: [] as (string | CodeCompletion)[],
       tabSize: 4,
       readOnly: false,
-      height: 260 as number | string,
+      height: HEIGHT as number | string,
       status: true,
       autoClose: true,
     },
@@ -202,6 +315,11 @@ export function CodeEditor(rawProps: CodeEditorProps): JSX.Element {
     const m = () => {
       if (probe) setCw(probe.getBoundingClientRect().width / 40 || 7.2);
     };
+    if (rawProps.takeFocus && ta) {
+      // Focusing scrolls to the caret, and a fresh textarea's is at the end.
+      ta.setSelectionRange(0, 0);
+      ta.focus();
+    }
     m();
     document.fonts?.ready.then(m);
     measure();
@@ -658,24 +776,8 @@ export function CodeEditor(rawProps: CodeEditorProps): JSX.Element {
     );
   };
 
-  const height = () => (typeof props.height === "number" ? `${props.height}px` : props.height);
   return (
-    <div
-      style={sx(
-        {
-          display: "flex",
-          flexDirection: "column",
-          height: height(),
-          background: "var(--code-bg)",
-          border: `1px solid ${focus() ? "var(--accent)" : "var(--well-border)"}`,
-          borderRadius: "var(--radius)",
-          boxShadow: focus() ? "var(--well-focus-ring)" : "var(--well-inset-row)",
-          overflow: "hidden",
-          fontFamily: "var(--font-mono)",
-        },
-        props.style,
-      )}
-    >
+    <div style={boxStyle(props.height, focus(), props.style)}>
       <div
         ref={box}
         onScroll={() => {

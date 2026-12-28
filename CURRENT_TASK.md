@@ -42,8 +42,8 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   pending; Phase 3 is done.** SettingsPanel's
   body is windowed over measured rows (a broad search at 2 000 settings went
   from ~430 ms to 16–18 ms; `createMeasuredOffsets`, `createOrderedRows`).
-  CodeEditor's full-text textarea sets a budget of about 10 000 lines, which
-  Bart accepted. Presses inside surfaces now reach the
+  CodeEditor asks before it opens a text past 5 000 000 characters or 150 000
+  lines (Bart's call). Presses inside surfaces now reach the
   controls inside (`stopAtSurface` from delegated handlers; never stop a
   surface with a native `on:` listener, package README). A prop a handler
   reads is never an inline ternary over reads (README; it leaks a memo per

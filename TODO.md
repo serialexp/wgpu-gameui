@@ -131,6 +131,13 @@ snapshot refresh, or a port deviation, which is Bart's call.
       (Console, StatusBar, the charts, the dialogs, the tab strips, Splitter,
       FloatingWindow) are wider than 390px. The mobile stories fit.
 
+## Forge web: CodeEditor on long documents of wide lines (2026-12-28)
+
+- [ ] **P3 — 50 000 lines of 100 characters take 194 ms per keystroke**, where
+      a bare textarea takes 32 ms. With lines of 33 the two are level, so this
+      is something the editor adds. Unlike the bare one, its textarea is as
+      tall and wide as the whole text; profile it before assuming that's why.
+
 ## Forge web: over a frame in the Phase 5 benches (2026-12-19)
 
 See `docs/design/forge-web.md` → Performance → Benchmarks. The numbers come

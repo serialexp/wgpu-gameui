@@ -7,14 +7,19 @@ then the dated batches in the order they were written.
 
 ---
 
-## Forge web: CodeEditor's size budget (2026-12-28)
+## Forge web: CodeEditor and very large texts (2026-12-28)
 
-- [x] **CodeEditor is for documents up to about 10 000 lines** (Bart's call).
-      Its rows are virtualised, but the browser's own cost of editing the
-      full-text `<textarea>` grows with the document. Accepted, and documented
-      on `CodeEditorProps`. Not built: a textarea holding only the lines near
-      the view, or a line-per-row surface with its own selection and input.
-      Measurements: `docs/design/forge-web.md`, "Performance".
+- [x] **CodeEditor asks before it opens a text past 5 000 000 characters or
+      150 000 lines** (Bart's call). Its rows are virtualised, but the
+      browser's own cost of editing the full-text `<textarea>` grows with the
+      document. In place of the editor it shows the text's size and "Open
+      anyway"; nothing is tokenized or laid out before that. Not built: a
+      textarea holding only the lines near the view, or a line-per-row surface
+      with its own selection and input.
+- [x] **A very long line froze CodeEditor and CodeView**: a 0.5 MB line
+      (minified code) took about a second per keystroke, as each token was an
+      element. A line past `LONG_LINE` (10 000 characters) is one plain token
+      now, and takes 55 ms.
 
 ## Full glyph atlas, stuck drags, text widths, CI (2026-12-28)
 
