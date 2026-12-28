@@ -21,6 +21,12 @@ import { LINE_START, type LineState, lineWords, type SyntaxToken, sameState, tok
 /** Lines an update re-tokenizes at most before leaving the rest for when it's shown. */
 export const EAGER_LINES = 1000;
 
+/**
+ * A line longer than this (minified code, a data blob) is one plain token: a row mounts an element
+ * per token, and tens of thousands of them take the browser seconds to lay out.
+ */
+export const LONG_LINE = 10_000;
+
 /** Characters compared per native slice when looking for the changed span. */
 const CHUNK = 2048;
 
@@ -145,7 +151,8 @@ export class CodeDoc {
   private scan(j: number): void {
     const st = j === 0 ? LINE_START : this.ends[j - 1];
     const r = tokenizeLine(this.text, this.starts[j], this.lines[j], this.lang, st);
-    this.toks[j] = r.toks;
+    // Scanned all the same: the lines after it start in the state it ends in.
+    this.toks[j] = this.lines[j].length > LONG_LINE ? [[this.lines[j], null]] : r.toks;
     this.ends[j] = r.end;
     this.frontier = j + 1;
     this.stats.linesTokenized++;

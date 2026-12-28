@@ -2,7 +2,7 @@
 // an edit costs work in proportion to what it touched (counted, not timed).
 
 import { describe, expect, test } from "vitest";
-import { CodeDoc, commonPrefix, commonSuffix, displayCols, EAGER_LINES } from "./codeDoc.ts";
+import { CodeDoc, commonPrefix, commonSuffix, displayCols, EAGER_LINES, LONG_LINE } from "./codeDoc.ts";
 import { identifiers, tokenize } from "./syntax.ts";
 
 function rng(seed: number): () => number {
@@ -213,4 +213,14 @@ describe("CodeDoc token identity", () => {
     }
     expectFresh(doc);
   });
+});
+
+test("a line past LONG_LINE is one plain token, and what it opens still colours the lines after it", () => {
+  const long = `let a = 1; ${"x + ".repeat(LONG_LINE / 4)} /* open`;
+  const doc = new CodeDoc(`${long}\nstill a comment */ let b`, "rust");
+  expect(doc.tokens(0)).toEqual([[long, null]]);
+  expect(doc.tokens(1)[0]).toEqual(["still a comment */", "comment"]);
+  // Cut back to an ordinary length, it is highlighted again.
+  doc.update("let a = 1; /* open\nstill a comment */ let b");
+  expect(doc.tokens(0)[0]).toEqual(["let", "keyword"]);
 });
