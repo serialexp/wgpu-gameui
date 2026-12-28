@@ -215,10 +215,14 @@ describe("CodeDoc token identity", () => {
   });
 });
 
-test("a line past LONG_LINE is one plain token, and what it opens still colours the lines after it", () => {
-  const long = `let a = 1; ${"x + ".repeat(LONG_LINE / 4)} /* open`;
+test("a line past LONG_LINE is plain text in pieces, and what it opens still colours the lines after it", () => {
+  // A two-unit character lies across the first cut.
+  const long = `${"let a;".padEnd(LONG_LINE - 1)}😀${"x + ".repeat(LONG_LINE)} /* open`;
   const doc = new CodeDoc(`${long}\nstill a comment */ let b`, "rust");
-  expect(doc.tokens(0)).toEqual([[long, null]]);
+  const pieces = doc.tokens(0);
+  expect(pieces.map(([t]) => t).join("")).toBe(long);
+  expect(pieces.every(([t, c]) => c === null && t.length <= LONG_LINE + 1 && !/^[\udc00-\udfff]/.test(t))).toBe(true);
+  expect(pieces.length).toBe(Math.ceil(long.length / LONG_LINE));
   expect(doc.tokens(1)[0]).toEqual(["still a comment */", "comment"]);
   // Cut back to an ordinary length, it is highlighted again.
   doc.update("let a = 1; /* open\nstill a comment */ let b");

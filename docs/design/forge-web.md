@@ -1063,7 +1063,10 @@ this measure):
 | one line of 500 000 | 83 ms | 55 ms | 20 ms |
 
 The last row took 1035 ms to open and 1082 ms per keystroke while every token
-of a long line was an element; a line past `LONG_LINE` is one now.
+of a long line was an element; a line past `LONG_LINE` is plain text in pieces
+of that length now. Chromium lays out nothing wider than 33.5 million pixels,
+so the end of a single line past about 4.6 million characters can't be scrolled
+to, in the editor or in a bare textarea.
 
 As built in the Graph, Profiler and Timeline groups (dev build, headless
 Chromium, load average 15–30, so ranges): NodeCanvas over a 2 000-node graph

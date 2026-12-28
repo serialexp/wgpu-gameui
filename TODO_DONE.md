@@ -18,8 +18,8 @@ then the dated batches in the order they were written.
       with its own selection and input.
 - [x] **A very long line froze CodeEditor and CodeView**: a 0.5 MB line
       (minified code) took about a second per keystroke, as each token was an
-      element. A line past `LONG_LINE` (10 000 characters) is one plain token
-      now, and takes 55 ms.
+      element. A line past `LONG_LINE` (10 000 characters) is plain text in
+      pieces of that length now, and takes 55 ms.
 
 ## Full glyph atlas, stuck drags, text widths, CI (2026-12-28)
 

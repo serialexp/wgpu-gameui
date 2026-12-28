@@ -22,10 +22,23 @@ import { LINE_START, type LineState, lineWords, type SyntaxToken, sameState, tok
 export const EAGER_LINES = 1000;
 
 /**
- * A line longer than this (minified code, a data blob) is one plain token: a row mounts an element
- * per token, and tens of thousands of them take the browser seconds to lay out.
+ * A line longer than this (minified code, a data blob) is plain text in pieces of this length: a row
+ * mounts an element per token, and tens of thousands of them take the browser seconds to lay out.
+ * Not one piece, as Chromium draws nothing of a run of a few million characters.
  */
 export const LONG_LINE = 10_000;
+
+function plainPieces(line: string): SyntaxToken[] {
+  const out: SyntaxToken[] = [];
+  for (let a = 0; a < line.length; ) {
+    let b = Math.min(line.length, a + LONG_LINE);
+    // Not between the halves of a surrogate pair.
+    if (b < line.length && (line.charCodeAt(b) & 0xfc00) === 0xdc00) b++;
+    out.push([line.slice(a, b), null]);
+    a = b;
+  }
+  return out;
+}
 
 /** Characters compared per native slice when looking for the changed span. */
 const CHUNK = 2048;
@@ -152,7 +165,7 @@ export class CodeDoc {
     const st = j === 0 ? LINE_START : this.ends[j - 1];
     const r = tokenizeLine(this.text, this.starts[j], this.lines[j], this.lang, st);
     // Scanned all the same: the lines after it start in the state it ends in.
-    this.toks[j] = this.lines[j].length > LONG_LINE ? [[this.lines[j], null]] : r.toks;
+    this.toks[j] = this.lines[j].length > LONG_LINE ? plainPieces(this.lines[j]) : r.toks;
     this.ends[j] = r.end;
     this.frontier = j + 1;
     this.stats.linesTokenized++;

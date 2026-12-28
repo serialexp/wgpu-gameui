@@ -251,7 +251,7 @@ the source says why. The list:
   is given is asked about, not one that grows past a limit by typing or
   pasting. The answer holds until a text within the limits comes in.
 - **`code/*`: a line past `LONG_LINE` (10 000 characters) isn't highlighted**,
-  as every token is an element. The lines after it still are, in the state it
+  as every token is an element; it is drawn in plain pieces. The lines after it still are, in the state it
   leaves them.
 - **`code/CodeEditor` re-measures the character width** when the probe
   resizes (a theme or density switch changes `--text-body`). Upstream
