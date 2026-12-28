@@ -7,7 +7,7 @@ use crate::MediaError;
 use crate::convert::Format;
 use crate::ring::Reader;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SampleFormat, SizedSample};
+use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample};
 use std::time::Instant;
 
 /// A device to play on, not yet playing.
@@ -31,8 +31,9 @@ pub(crate) trait Stream {
     fn pause(&mut self) -> Result<(), MediaError>;
 }
 
-/// Finds the device, on the sound thread.
-pub(crate) type OpenDevice = Box<dyn FnOnce() -> Result<Box<dyn Device>, MediaError> + Send>;
+/// Finds the device, on the sound thread: again after a stream fails, which
+/// may find another.
+pub(crate) type OpenDevice = Box<dyn FnMut() -> Result<Box<dyn Device>, MediaError> + Send>;
 
 /// The system's default output.
 pub(crate) fn default_device() -> Result<Box<dyn Device>, MediaError> {
@@ -124,6 +125,9 @@ impl Cpal {
                     }
                 },
                 move |error| {
+                    if plays_on(error.kind()) {
+                        return;
+                    }
                     failed(MediaError::Unsupported(format!(
                         "the sound device: {error}"
                     )))
@@ -132,6 +136,16 @@ impl Cpal {
             )
             .map_err(|error| MediaError::Unsupported(format!("the sound device: {error}")))
     }
+}
+
+/// Whether a stream goes on playing after an error of this kind: `cpal` tells
+/// of a gap in the sound, a missing priority and a stream it moved to another
+/// device the same way as of a device that is gone.
+fn plays_on(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::Xrun | ErrorKind::RealtimeDenied | ErrorKind::DeviceChanged
+    )
 }
 
 struct CpalStream(cpal::Stream);
@@ -171,6 +185,10 @@ mod fake {
         failed: Option<Failed>,
         open: bool,
         playing: bool,
+        /// There is no device to open.
+        unplugged: bool,
+        /// Times it was opened.
+        opened: usize,
     }
 
     impl Fake {
@@ -184,10 +202,31 @@ mod fake {
         /// Opens this device on the sound thread.
         pub fn opener(&self) -> OpenDevice {
             let fake = self.clone();
-            Box::new(move || Ok(Box::new(fake) as Box<dyn Device>))
+            Box::new(move || {
+                if fake.inner.lock().expect("fake device").unplugged {
+                    return Err(MediaError::Unsupported("no sound device".into()));
+                }
+                Ok(Box::new(fake.clone()) as Box<dyn Device>)
+            })
         }
 
-        /// The stream fails, as an unplugged device's does.
+        /// There is no device from now on; an open stream fails.
+        pub fn unplug(&self) {
+            self.inner.lock().expect("fake device").unplugged = true;
+            self.fail();
+        }
+
+        /// There is a device again.
+        pub fn plug_in(&self) {
+            self.inner.lock().expect("fake device").unplugged = false;
+        }
+
+        /// How many times it was opened.
+        pub fn opened(&self) -> usize {
+            self.inner.lock().expect("fake device").opened
+        }
+
+        /// The stream fails, though the device can be opened again.
         pub fn fail(&self) {
             let failed = self.inner.lock().expect("fake device").failed.take();
             if let Some(mut failed) = failed {
@@ -235,6 +274,7 @@ mod fake {
             inner.reader = Some(reader);
             inner.failed = Some(failed);
             inner.open = true;
+            inner.opened += 1;
             drop(inner);
             Ok(Box::new(FakeStream(self.inner.clone())))
         }
@@ -262,6 +302,29 @@ mod fake {
         fn pause(&mut self) -> Result<(), MediaError> {
             self.0.lock().expect("fake device").playing = false;
             Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gap_or_a_rerouted_stream_is_no_failure() {
+        for kind in [
+            ErrorKind::Xrun,
+            ErrorKind::RealtimeDenied,
+            ErrorKind::DeviceChanged,
+        ] {
+            assert!(plays_on(kind), "{kind:?}");
+        }
+        for kind in [
+            ErrorKind::DeviceNotAvailable,
+            ErrorKind::StreamInvalidated,
+            ErrorKind::BackendError,
+        ] {
+            assert!(!plays_on(kind), "{kind:?}");
         }
     }
 }

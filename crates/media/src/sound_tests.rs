@@ -366,17 +366,90 @@ fn without_a_device_there_is_no_sound_and_it_says_why() {
 }
 
 #[test]
-fn a_device_that_fails_ends_the_sound_and_says_why() {
+fn while_the_device_is_gone_there_is_no_sound_and_it_says_why() {
     let shared = all_of(vec![block(0, counting(0, 100))]);
     let mut rig = Rig::new(shared);
     rig.play_from(0);
     wait(|| rig.device.playing());
     rig.device.play(10, rig.at(0));
-    rig.device.fail();
+    rig.device.unplug();
     // The thread drops the stream, and the player hears nothing more.
     wait(|| !rig.device.open());
     assert!(rig.sound.error().is_some());
+    assert!(!rig.sound.is_ready());
     assert_eq!(rig.sound.hearing(rig.at(5)), Hearing::Nothing);
+}
+
+#[test]
+fn a_device_that_comes_back_plays_the_next_segment() {
+    let shared = all_of(vec![block(0, counting(0, 100))]);
+    let mut rig = Rig::new(shared);
+    rig.play_from(0);
+    wait(|| rig.device.playing());
+    rig.device.unplug();
+    wait(|| rig.sound.error().is_some());
+    rig.device.plug_in();
+    wait(|| rig.sound.is_ready());
+    assert!(rig.sound.error().is_none());
+    // The clock went on: the old segment isn't taken up again.
+    assert_eq!(rig.sound.hearing(rig.at(0)), Hearing::Reopened);
+    assert!(!rig.device.playing());
+    rig.play_from(40);
+    rig.wait_until_ended();
+    assert_eq!(rig.listen(60), counting(40, 60));
+    assert_eq!(rig.device.opened(), 2);
+}
+
+#[test]
+fn a_device_that_comes_back_while_paused_waits_to_be_played() {
+    let shared = all_of(vec![block(0, counting(0, 100))]);
+    let mut rig = Rig::new(shared);
+    wait(|| rig.sound.is_ready());
+    rig.device.fail();
+    wait(|| rig.device.opened() == 2 && rig.sound.is_ready());
+    assert_eq!(rig.sound.hearing(rig.at(0)), Hearing::Nothing);
+    rig.play_from(0);
+    rig.wait_until_ended();
+}
+
+#[test]
+fn without_a_device_at_first_playing_looks_for_one_again() {
+    let device = Fake::new(MONO_1K);
+    device.unplug();
+    let shared = all_of(vec![block(0, counting(0, 100))]);
+    let mut sound = Sound::start(shared, MONO_1K, device.opener()).expect("starts");
+    wait(|| sound.error().is_some());
+    device.plug_in();
+    assert_eq!(device.opened(), 0);
+    sound.set_segment(Some(Segment { at: 0, speed: 1.0 }));
+    wait(|| sound.is_ready());
+    assert_eq!(sound.hearing(Instant::now()), Hearing::Reopened);
+}
+
+#[test]
+fn a_pause_fades_out_before_the_stream_stops() {
+    let shared = all_of(vec![block(0, vec![0.5; 150])]);
+    let mut rig = Rig::new(shared);
+    rig.play_from(0);
+    rig.wait_until_ended();
+    rig.listen(20);
+    rig.sound.set_segment(None);
+    // The callback runs on: it plays as before until the pause reaches it,
+    // then the fade, then silence, and the stream stops.
+    let mut played = Vec::new();
+    wait(|| match rig.device.play(1, rig.at(0)) {
+        Some(frame) => {
+            played.extend(frame);
+            false
+        }
+        None => true,
+    });
+    let faded: Vec<f32> = (played.iter().copied())
+        .filter(|&sample| sample != 0.5 && sample != 0.0)
+        .collect();
+    assert_eq!(faded.len(), 9, "ten frames, the last silent: {played:?}");
+    assert!(faded.is_sorted_by(|before, after| before > after));
+    assert_eq!(played.last(), Some(&0.0));
 }
 
 #[test]

@@ -7,6 +7,27 @@ then the dated batches in the order they were written.
 
 ---
 
+## Video sound that comes back, and doesn't click (2026-12-28)
+
+- [x] **Reopen the device.** A stream that fails is opened again on what is
+      then the default output, for about eight seconds and then at each play
+      or seek; the sound goes on from where the picture has got to.
+      `Player::sound_error` is `None` again once it does. Errors that leave
+      the stream playing (a gap, a refused priority, a stream `cpal` moved
+      itself) are ignored.
+- [x] **Pause, seek and a new speed cut the sound.** What was playing fades
+      out over 10 ms, and the stream pauses once that has been heard.
+
+## Full screen without a resize (2026-12-28)
+
+- [x] **Full screen could wait forever for a window that never changes.** The
+      app reports the window's state to `FullscreenState::set_window_fullscreen`
+      every frame now, not when it is resized: winit's `fullscreen()` comes
+      right on every platform, also for a window already the screen's size,
+      which changes without a resize. No timer, and no change to the state
+      itself. An app that still reports on a resize only (agent-ui's desktop)
+      needs to move the call.
+
 ## Clicks in a Lua UI (2026-12-28)
 
 - [x] **P2 — Give the Lua host an interaction scene.** A press reaches only

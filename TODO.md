@@ -369,15 +369,6 @@ New benchmark scenarios proposed: see `bench/ui-compare/README.md` (scenarios se
 - [ ] **The player's frame isn't clipped to its border's rounded corners.**
       A picture's corner pixels show just outside the curve; `DrawList` has
       no rounded clip.
-- [ ] **Full screen can wait forever for a window that never changes.**
-      `FullscreenState` ignores a report contradicting the change it is
-      `awaiting`, and only a report of that state clears it. If the app's
-      window change brings no resize (a window already the screen's size),
-      no report comes, and a later real "not full screen" (the OS's own
-      key) is dropped as stale: the owner keeps the screen over a windowed
-      window until Escape. Needs some way to end the wait that isn't a
-      timer: the app reporting the window's state after applying the
-      change, say, if that can be told apart from macOS's stale reports.
 
 ## Video phase 3 follow-ups (review, 2026-10-16)
 
@@ -391,15 +382,13 @@ New benchmark scenarios proposed: see `bench/ui-compare/README.md` (scenarios se
       right after opening waits up to a second, then plays without sound
       until it's ready. Sharing one open device between players would also
       help.
-- [ ] **Reopen the device.** Any `cpal` stream error ends the sound for good
-      (the picture goes on by the wall clock), including errors that don't
-      stop the stream, and a new default output (headphones plugged in) isn't
-      followed. Reopening on failure and on a default-device change would fix
-      both.
-- [ ] **Pause, seek and a new speed cut the sound.** What follows fades in,
-      but what stops doesn't fade out: the stream pauses (or the ring is
-      skipped) mid-wave, which can click. A fade-out needs the callback to
-      play a short ramp before the pause takes effect.
+- [ ] **Closing a player as it plays cuts the sound**, which can click: the
+      stream is dropped without the fade out a pause has. Fading there means
+      `Drop` waiting for the device, or leaving the sound thread to end by
+      itself.
+- [ ] **Listen to the new fades and reopening on real devices.** Tests use a
+      fake one: pull out headphones as a video plays, and change the default
+      output, on Linux, macOS and Windows.
 - [ ] **Sound starved mid-play shows as playing.** If the worker falls behind
       on sound, the clock waits with the device, but the state stays
       `Playing`, not `Loading`.

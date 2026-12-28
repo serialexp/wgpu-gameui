@@ -338,7 +338,7 @@ gameui does the rest.
   stuck in full screen.
 - Esc reaching the owner (checked as it draws, so a dropdown, menu or modal open over it takes
   the key first), the widget's own key, or `exit_fullscreen` ends it, and the frame result
-  carries "full screen off". The app reports the window's full-screen state when it changes
+  carries "full screen off". The app reports the window's full-screen state every frame
   with `UiState::fullscreen.set_window_fullscreen(on)`; leaving some other way (the OS's own
   key, say) clears the owner. A report contradicting a change still in progress (macOS animates
   into full screen) is ignored. A window that was full screen before the widget asked stays
@@ -460,13 +460,15 @@ faster. [`wsola`](https://crates.io/crates/wsola) does the stretch (question 5).
   and in decode order it lies behind the pictures queued (B-frames, a high frame rate).
 - *Emptying the ring without a lock.* The ring counts every frame written and read. To throw
   away what's in it (a seek, a pause, a new speed), the sound thread records the count written
-  so far, and the callback skips reading up to that count before it plays anything. Nothing
-  waits on the callback, which doesn't run while the stream is paused. What follows fades in
-  over the first callback that plays it.
+  so far, and the callback skips reading up to that count before it plays anything. Sound it
+  was in the middle of fades out first, over 10 ms, and what follows fades in over the first
+  callback that plays it. On a pause the thread leaves the stream running until that fade has
+  been heard, for a second at most. Nothing else waits on the callback, which doesn't run while
+  the stream is paused.
 - *Segments.* Each time the player's clock starts (play, a seek landing, a stall ending, a new
   speed), the sound starts a segment: a media time, the speed, and the count written when it
   began. How far into the segment the device has played, at the speed, is the media time heard.
-  When the clock stops, the stream pauses and the ring is emptied. The decoded blocks are still
+  When the clock stops, the ring is emptied and the stream pauses. The decoded blocks are still
   queued until heard, so the next segment converts again from where the sound was.
 - *The picture follows the sound.* Each callback notes when its first frame is heard (cpal's
   playback time); the frame heard at a moment runs on from there at the rate, no further than
@@ -482,6 +484,13 @@ faster. [`wsola`](https://crates.io/crates/wsola) does the stretch (question 5).
 - *Speed* is kept to 0.25–4×, what `wsola` stretches to.
 - *Volume and mute* are a gain the callback applies, ramped over one callback so a change
   doesn't click.
+- *A device that fails* (unplugged, or on Windows another made the default) is opened again:
+  the thread takes the default output there is by then, at once and then after longer and
+  longer waits, for about eight seconds; after that, and on a machine that had none to begin
+  with, each play or seek tries once more. The clock runs on the wall meanwhile, and once there
+  is a device the player starts a segment from where the clock has got to. `cpal` also reports
+  a gap in the sound, a refused priority and a stream it moved to a new default itself (macOS)
+  as errors; those change nothing.
 - *No device.* A machine without one, a device that fails, an app that opens the player
   without sound, and the tests use the wall clock (`Player::sound_error` says why). The tests
   that check the sound path use a fake device, which reads from the ring only when a test says

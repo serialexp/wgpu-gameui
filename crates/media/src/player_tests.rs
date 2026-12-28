@@ -1009,7 +1009,7 @@ fn a_device_slow_to_open_starts_from_where_the_clock_has_got_to() {
         channels: 2,
     });
     let (release, gate) = mpsc::channel::<()>();
-    let opener = device.opener();
+    let mut opener = device.opener();
     let open: OpenDevice = Box::new(move || {
         let _ = gate.recv();
         opener()
@@ -1045,6 +1045,40 @@ fn a_device_slow_to_open_starts_from_where_the_clock_has_got_to() {
     // Waiting again, now for the device to play it.
     rig.player.update(rig.at(1_150));
     assert_eq!(ms(rig.player.time(rig.at(1_150))), 100);
+}
+
+/// Headphones unplugged as it plays: the picture goes on by the wall clock,
+/// and once there is a device again, the sound starts from where that is.
+#[test]
+fn a_device_that_fails_and_comes_back_leaves_the_clock_going() {
+    let (mut rig, device) = with_fake_device();
+    rig.play_from_the_start(rig.at(0));
+    rig.wait_for_sound(4_800);
+    device.play(4_800, rig.at(0)).expect("playing");
+    rig.player.update(rig.at(50));
+    device.unplug();
+    rig.wait_for_device(&device, |device| !device.open());
+    assert!(rig.player.sound_error().is_some());
+    rig.player.update(rig.at(80));
+    assert_eq!(rig.player.state(), PlaybackState::Playing);
+    assert_eq!(ms(rig.player.time(rig.at(80))), 80);
+    device.plug_in();
+    rig.wait_for_ready();
+    assert!(rig.player.sound_error().is_none());
+    // Well within the second the clock would wait for a device at first.
+    rig.player.update(rig.at(200));
+    assert_eq!(ms(rig.player.time(rig.at(200))), 200);
+    assert_eq!(
+        rig.sound().segment(),
+        Some(Segment {
+            at: 200_000_000,
+            speed: 1.0
+        })
+    );
+    rig.wait_for_sound(4_800);
+    device.play(4_800, rig.at(210)).expect("playing");
+    rig.player.update(rig.at(230));
+    assert_eq!(ms(rig.player.time(rig.at(230))), 220);
 }
 
 #[test]

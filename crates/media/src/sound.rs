@@ -6,9 +6,15 @@
 //!
 //! What plays is a *segment*: from a media time, at a speed. Each time the
 //! clock starts (play, a seek landing, a stall ending, a new speed) the
-//! player starts one; when it stops, the stream pauses and the ring is
-//! emptied. While a segment plays, [`Sound::hearing`] says which media
-//! time the device is playing, and the player's clock follows it.
+//! player starts one; when it stops, the ring is emptied and the stream
+//! pauses once the last of it has faded out. While a segment plays,
+//! [`Sound::hearing`] says which media time the device is playing, and the
+//! player's clock follows it.
+//!
+//! A stream that fails (the device unplugged, another made the default) is
+//! opened again on what is then the default device, a few times over. The
+//! player's clock runs on meanwhile, and starts a new segment from where it
+//! has got to once there is a device ([`Hearing::Reopened`]).
 
 use crate::MediaError;
 use crate::audio::{AudioBlock, frames_to_nanos};
@@ -36,6 +42,9 @@ pub(crate) enum Hearing {
     /// Nothing yet of the segment that starts at this media time: the
     /// device is opening, or hasn't been handed any of it.
     Starting(i64),
+    /// Nothing, but a device that failed works again: a segment can start
+    /// from where the clock has got to.
+    Reopened,
     /// Nothing: no segment, no working device, or its sound has all been
     /// heard.
     Nothing,
@@ -51,6 +60,24 @@ const QUEUED: Duration = Duration::from_millis(200);
 const LOOK: Duration = Duration::from_millis(10);
 /// Frames of sound (at the file's rate) converted at a time.
 const PIECE: usize = 1024;
+/// Sound that stops short fades out this long.
+const FADE: Duration = Duration::from_millis(10);
+/// A paused stream plays its fade out first, for no longer than this: a
+/// device that has stopped asking for sound never does.
+const FADE_LIMIT: Duration = Duration::from_secs(1);
+/// How long to wait before each try to open the device again after its stream
+/// fails. After the last, the next segment asked for tries once more.
+const RETRIES: [Duration; 6] = [
+    Duration::ZERO,
+    Duration::from_millis(250),
+    Duration::from_millis(500),
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+];
+/// A stream open this long worked: when it fails, all the tries are there
+/// again. One that keeps failing sooner uses them up.
+const WORKED: Duration = Duration::from_secs(10);
 
 /// What the player and the sound thread share.
 #[derive(Default)]
@@ -63,10 +90,20 @@ struct Control {
     stop: bool,
     /// The gain asked for.
     gain: f32,
-    /// Once the device is open: its ring's gauge, and its rate.
+    /// While the device is open: its ring's gauge, and its rate.
     device: Option<(Arc<Gauge>, u32)>,
-    /// Why there is no sound, if the device couldn't be opened or failed.
+    /// The thread is opening the device, which can take a while.
+    opening: bool,
+    /// Counts the streams opened: a failure names its own.
+    stream: u64,
+    /// Why there is no sound, while the device can't be opened or its stream
+    /// has failed.
     error: Option<Arc<MediaError>>,
+    /// The segment was asked for before the device opened again: it plays
+    /// none of it, as the clock has gone on.
+    reopened: bool,
+    /// Why the open stream failed, until the thread has seen it.
+    failed: Option<Arc<MediaError>>,
     /// The generation of the segment playing, and the frame count it
     /// started at.
     started: Option<(u64, u64)>,
@@ -87,6 +124,8 @@ impl Sound {
     pub fn start(shared: Arc<Shared>, file: Format, open: OpenDevice) -> std::io::Result<Self> {
         let control = Arc::new(Mutex::new(Control {
             gain: 1.0,
+            // So dropping it before the thread gets that far doesn't wait.
+            opening: true,
             ..Control::default()
         }));
         let thread = std::thread::Builder::new()
@@ -124,6 +163,7 @@ impl Sound {
             control.segment = segment;
             control.started = None;
             control.ends = None;
+            control.reopened = false;
         }
         self.wake();
     }
@@ -143,7 +183,7 @@ impl Sound {
         control.device.is_some() && control.error.is_none()
     }
 
-    /// Why there is no sound, if the device couldn't be opened or failed.
+    /// Why there is no sound, while the device can't be opened or has failed.
     pub fn error(&self) -> Option<Arc<MediaError>> {
         self.control().error.clone()
     }
@@ -156,6 +196,9 @@ impl Sound {
         };
         if control.error.is_some() {
             return Hearing::Nothing;
+        }
+        if control.reopened {
+            return Hearing::Reopened;
         }
         let starting = Hearing::Starting(segment.at);
         let Some((gauge, rate)) = control.device.as_ref() else {
@@ -202,7 +245,7 @@ impl Drop for Sound {
         let opening = {
             let mut control = self.control();
             control.stop = true;
-            control.device.is_none() && control.error.is_none()
+            control.opening
         };
         self.wake();
         if let Some(thread) = self.thread.take() {
@@ -238,118 +281,241 @@ struct Playing {
     ended: bool,
 }
 
-fn run(shared: &Shared, control: Arc<Mutex<Control>>, file: Format, open: OpenDevice) {
-    // The stream failing (the device unplugged, say) ends the thread, which
-    // drops the stream; the player plays on by the wall clock.
-    let failed: Failed = {
-        let control = control.clone();
-        let thread = std::thread::current();
-        Box::new(move |error| {
-            lock(&control).error.get_or_insert(Arc::new(error));
-            thread.unpark();
-        })
-    };
-    let control = &*control;
-    let opened = open().and_then(|device| {
-        let format = device.format();
-        let frames = (u64::from(format.rate) * RING.as_millis() as u64 / 1000) as usize;
-        let gain = lock(control).gain;
-        let (writer, reader) = ring(format.channels, frames.max(1), gain);
-        let stream = device.open(reader, failed)?;
-        Ok((format, writer, stream))
-    });
-    let (device, mut writer, mut stream) = match opened {
-        Ok(opened) => opened,
-        Err(error) => {
-            lock(control).error.get_or_insert(Arc::new(error));
-            return;
-        }
-    };
-    {
-        // The gain may have changed while the device opened.
-        let mut control = lock(control);
-        writer.gauge().set_gain(control.gain);
-        control.device = Some((writer.gauge().clone(), device.rate));
-    }
-    let least = (u64::from(device.rate) * QUEUED.as_millis() as u64 / 1000).max(1);
-    let mut playing: Option<Playing> = None;
+/// Play on the device `open` finds until told to stop, opening it again when
+/// its stream fails. Without one the player plays on by the wall clock.
+fn run(shared: &Shared, control: Arc<Mutex<Control>>, file: Format, mut open: OpenDevice) {
+    // There are tries once a device has opened: if none does at first, there
+    // most likely is none.
+    let mut tries = RETRIES.len();
+    let mut found = false;
     let mut seen = 0;
     loop {
-        let asked = {
-            let control = lock(control);
-            if control.stop || control.error.is_some() {
+        let stream = {
+            let mut control = lock(&control);
+            if control.stop {
                 return;
             }
-            (control.generation != seen).then_some((control.generation, control.segment))
+            control.opening = true;
+            control.stream += 1;
+            control.stream
         };
-        if let Some((generation, segment)) = asked {
-            seen = generation;
-            let outcome = restart(
-                shared,
-                control,
-                &mut writer,
-                &mut *stream,
-                &mut playing,
-                generation,
-                segment,
-                file,
-                device,
-            );
-            if let Err(error) = outcome {
-                lock(control).error.get_or_insert(Arc::new(error));
-                return;
+        let opened = Output::open(&mut open, &control, stream);
+        let opened_at = Instant::now();
+        let failure = match opened {
+            Ok(mut output) => {
+                if !found {
+                    found = true;
+                    tries = 0;
+                }
+                let stopped = {
+                    let mut control = lock(&control);
+                    control.opening = false;
+                    // The gain may have changed while the device opened.
+                    let gauge = output.writer.gauge();
+                    gauge.set_gain(control.gain);
+                    control.device = Some((gauge.clone(), output.format.rate));
+                    if control.error.take().is_some() {
+                        // The clock went on without the device.
+                        control.reopened = control.segment.is_some();
+                        seen = control.generation;
+                    }
+                    control.stop
+                };
+                if stopped {
+                    return;
+                }
+                match output.play(shared, &control, file, &mut seen) {
+                    Ok(()) => return,
+                    Err(error) => error,
+                }
             }
+            Err(error) => Arc::new(error),
+        };
+        if opened_at.elapsed() >= WORKED {
+            tries = 0;
         }
-        match &mut playing {
-            Some(now) if !now.ended => {
-                let queued = least.max(2 * writer.gauge().largest_callback());
-                fill(shared, control, &mut writer, now, file, queued);
-                std::thread::park_timeout(LOOK);
-            }
-            _ => std::thread::park(),
+        {
+            let mut control = lock(&control);
+            control.opening = false;
+            control.error = Some(failure);
+            control.device = None;
+            control.started = None;
+            control.ends = None;
+        }
+        if !wait_to_retry(&control, &mut tries, &mut seen) {
+            return;
         }
     }
 }
 
-/// Start what the player asked for: empty the ring, and play `segment` from
-/// its start, or pause.
-#[allow(clippy::too_many_arguments)]
-fn restart(
-    shared: &Shared,
-    control: &Mutex<Control>,
-    writer: &mut Writer,
-    stream: &mut dyn Stream,
-    playing: &mut Option<Playing>,
-    generation: u64,
-    segment: Option<Segment>,
-    file: Format,
-    device: Format,
-) -> Result<(), MediaError> {
-    *playing = None;
-    let Some(segment) = segment else {
-        stream.pause()?;
-        writer.flush();
-        return Ok(());
-    };
-    let converter = Converter::new(file, device, segment.speed)?;
-    let first = writer.flush();
-    *playing = Some(Playing {
-        generation,
-        queues_generation: shared.lock().generation,
-        converter,
-        to: segment.at,
-        pending: Vec::new(),
-        written: 0,
-        finished: false,
-        ended: false,
-    });
-    {
-        let mut control = lock(control);
-        if control.generation == generation {
-            control.started = Some((generation, first));
+/// Wait until it is time to open the device again: the next of [`RETRIES`],
+/// or, once they are used up, when a segment is asked for that wasn't when
+/// `seen`. `false` when told to stop instead.
+fn wait_to_retry(control: &Mutex<Control>, tries: &mut usize, seen: &mut u64) -> bool {
+    let until = RETRIES.get(*tries).map(|&delay| Instant::now() + delay);
+    if until.is_some() {
+        *tries += 1;
+    }
+    loop {
+        {
+            let control = lock(control);
+            if control.stop {
+                return false;
+            }
+            if until.is_none() && control.generation != *seen {
+                *seen = control.generation;
+                if control.segment.is_some() {
+                    return true;
+                }
+            }
+        }
+        match until.map(|until| until.saturating_duration_since(Instant::now())) {
+            Some(Duration::ZERO) => return true,
+            Some(left) => std::thread::park_timeout(left),
+            None => std::thread::park(),
         }
     }
-    stream.play()
+}
+
+/// The open device: its stream, and the ring it plays from.
+struct Output {
+    format: Format,
+    writer: Writer,
+    stream: Box<dyn Stream>,
+    playing: Option<Playing>,
+    /// The stream runs, if only to fade out…
+    running: bool,
+    /// …in which case it pauses at this moment at the latest.
+    pause_by: Option<Instant>,
+}
+
+impl Output {
+    /// Open the device `open` finds, as the `stream`th.
+    fn open(
+        open: &mut OpenDevice,
+        control: &Arc<Mutex<Control>>,
+        stream: u64,
+    ) -> Result<Self, MediaError> {
+        let failed: Failed = {
+            let control = control.clone();
+            let thread = std::thread::current();
+            Box::new(move |error| {
+                {
+                    let mut control = lock(&control);
+                    if control.stream != stream {
+                        return;
+                    }
+                    control.failed.get_or_insert(Arc::new(error));
+                }
+                thread.unpark();
+            })
+        };
+        lock(control).failed = None;
+        let device = open()?;
+        let format = device.format();
+        let frames =
+            |time: Duration| (u64::from(format.rate) * time.as_millis() as u64 / 1000) as usize;
+        let gain = lock(control).gain;
+        let (writer, reader) = ring(format.channels, frames(RING).max(1), frames(FADE), gain);
+        let stream = device.open(reader, failed)?;
+        Ok(Self {
+            format,
+            writer,
+            stream,
+            playing: None,
+            running: false,
+            pause_by: None,
+        })
+    }
+
+    /// Play what the player asks for until told to stop, or (an error) the
+    /// stream fails. `seen` is the last generation acted on.
+    fn play(
+        &mut self,
+        shared: &Shared,
+        control: &Mutex<Control>,
+        file: Format,
+        seen: &mut u64,
+    ) -> Result<(), Arc<MediaError>> {
+        let least = (u64::from(self.format.rate) * QUEUED.as_millis() as u64 / 1000).max(1);
+        loop {
+            let asked = {
+                let mut control = lock(control);
+                if control.stop {
+                    return Ok(());
+                }
+                if let Some(error) = control.failed.take() {
+                    // Said here too, so there's no moment without either.
+                    control.error = Some(error.clone());
+                    return Err(error);
+                }
+                (control.generation != *seen).then_some((control.generation, control.segment))
+            };
+            if let Some((generation, segment)) = asked {
+                *seen = generation;
+                self.restart(shared, control, generation, segment, file)
+                    .map_err(Arc::new)?;
+            }
+            if let Some(by) = self.pause_by {
+                let now = Instant::now();
+                if now >= by || self.writer.gauge().is_silent(now) {
+                    self.stream.pause().map_err(Arc::new)?;
+                    self.running = false;
+                    self.pause_by = None;
+                }
+            }
+            match &mut self.playing {
+                Some(now) if !now.ended => {
+                    let queued = least.max(2 * self.writer.gauge().largest_callback());
+                    fill(shared, control, &mut self.writer, now, file, queued);
+                    std::thread::park_timeout(LOOK);
+                }
+                _ if self.pause_by.is_some() => std::thread::park_timeout(LOOK),
+                _ => std::thread::park(),
+            }
+        }
+    }
+
+    /// Start what the player asked for: empty the ring, and play `segment`
+    /// from its start, or pause once what was playing has faded out.
+    fn restart(
+        &mut self,
+        shared: &Shared,
+        control: &Mutex<Control>,
+        generation: u64,
+        segment: Option<Segment>,
+        file: Format,
+    ) -> Result<(), MediaError> {
+        self.playing = None;
+        let Some(segment) = segment else {
+            self.writer.flush();
+            if self.running && self.pause_by.is_none() {
+                self.pause_by = Some(Instant::now() + FADE_LIMIT);
+            }
+            return Ok(());
+        };
+        let converter = Converter::new(file, self.format, segment.speed)?;
+        let first = self.writer.flush();
+        self.playing = Some(Playing {
+            generation,
+            queues_generation: shared.lock().generation,
+            converter,
+            to: segment.at,
+            pending: Vec::new(),
+            written: 0,
+            finished: false,
+            ended: false,
+        });
+        {
+            let mut control = lock(control);
+            if control.generation == generation {
+                control.started = Some((generation, first));
+            }
+        }
+        self.pause_by = None;
+        self.running = true;
+        self.stream.play()
+    }
 }
 
 /// Write to the ring until `queued` frames are waiting in it, converting

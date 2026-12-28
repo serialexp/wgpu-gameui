@@ -321,7 +321,10 @@ impl Player {
 
     /// Why the sound isn't playing, when the file has sound and the player
     /// was opened to play it: there's no sound device, or it failed. The
-    /// picture plays on, by the wall clock.
+    /// picture plays on, by the wall clock. A device that fails is opened
+    /// again (the system's default by then, so another if headphones were
+    /// unplugged), for some seconds and then at each play or seek; `None`
+    /// again once the sound is back.
     pub fn sound_error(&self) -> Option<Arc<MediaError>> {
         self.sound.as_ref().and_then(Sound::error)
     }
@@ -468,6 +471,13 @@ impl Player {
                             speed: self.clock.speed(),
                         });
                     }
+                }
+                // The same when a device that failed is back.
+                Hearing::Reopened => {
+                    restart = Some(Segment {
+                        at: self.clock.time(now),
+                        speed: self.clock.speed(),
+                    });
                 }
                 Hearing::Nothing => {}
             }

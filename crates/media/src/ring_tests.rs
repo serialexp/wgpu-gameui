@@ -20,7 +20,7 @@ fn counting(from: usize, frames: usize) -> Vec<f32> {
 
 #[test]
 fn what_is_written_is_played_in_order() {
-    let (mut writer, mut reader) = ring(STEREO, 8, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 8, 0, 1.0);
     assert_eq!(writer.write(&counting(1, 3)), 6);
     let now = Instant::now();
     assert_eq!(fill(&mut reader, 2, now), counting(1, 2));
@@ -30,7 +30,7 @@ fn what_is_written_is_played_in_order() {
 
 #[test]
 fn an_empty_ring_plays_silence_and_reads_nothing() {
-    let (mut writer, mut reader) = ring(STEREO, 8, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 8, 0, 1.0);
     writer.write(&counting(1, 1));
     let out = fill(&mut reader, 3, Instant::now());
     assert_eq!(out, [1.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
@@ -39,7 +39,7 @@ fn an_empty_ring_plays_silence_and_reads_nothing() {
 
 #[test]
 fn a_full_ring_takes_whole_frames_only() {
-    let (mut writer, _reader) = ring(STEREO, 4, 1.0);
+    let (mut writer, _reader) = ring(STEREO, 4, 0, 1.0);
     assert_eq!(writer.write(&counting(1, 3)), 6);
     // One frame of room: of three offered, one is taken.
     assert_eq!(writer.room(), 1);
@@ -50,7 +50,7 @@ fn a_full_ring_takes_whole_frames_only() {
 
 #[test]
 fn a_part_frame_is_not_taken() {
-    let (mut writer, _reader) = ring(STEREO, 4, 1.0);
+    let (mut writer, _reader) = ring(STEREO, 4, 0, 1.0);
     assert_eq!(writer.write(&[0.5, 0.5, 0.25]), 2);
     assert_eq!(writer.written(), 1);
 }
@@ -59,7 +59,7 @@ fn a_part_frame_is_not_taken() {
 /// move when the last of the sound is heard.
 #[test]
 fn silence_after_the_sound_leaves_when_it_is_heard_as_it_was() {
-    let (mut writer, mut reader) = ring(STEREO, 64, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 64, 0, 1.0);
     writer.write(&counting(0, 10));
     let at = Instant::now();
     fill(&mut reader, 10, at);
@@ -70,7 +70,7 @@ fn silence_after_the_sound_leaves_when_it_is_heard_as_it_was() {
 
 #[test]
 fn a_flush_throws_away_what_was_written_before_it() {
-    let (mut writer, mut reader) = ring(STEREO, 8, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 8, 0, 1.0);
     writer.write(&counting(1, 4));
     let now = Instant::now();
     assert_eq!(fill(&mut reader, 1, now), counting(1, 1));
@@ -86,7 +86,7 @@ fn a_flush_throws_away_what_was_written_before_it() {
 
 #[test]
 fn a_flush_frees_its_room_once_the_device_reads() {
-    let (mut writer, mut reader) = ring(STEREO, 4, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 4, 0, 1.0);
     writer.write(&counting(1, 4));
     writer.flush();
     assert_eq!(writer.room(), 0);
@@ -97,7 +97,7 @@ fn a_flush_frees_its_room_once_the_device_reads() {
 
 #[test]
 fn a_new_gain_is_ramped_over_one_callback() {
-    let (mut writer, mut reader) = ring(STEREO, 16, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 16, 0, 1.0);
     writer.write(&[1.0; 16]);
     writer.gauge().set_gain(0.0);
     let now = Instant::now();
@@ -113,7 +113,7 @@ fn a_new_gain_is_ramped_over_one_callback() {
 
 #[test]
 fn what_follows_a_flush_fades_in_once_it_plays() {
-    let (mut writer, mut reader) = ring(STEREO, 16, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 16, 0, 1.0);
     writer.flush();
     let now = Instant::now();
     // Silence for want of sound doesn't use the fade up…
@@ -128,13 +128,13 @@ fn what_follows_a_flush_fades_in_once_it_plays() {
 
 #[test]
 fn nothing_is_heard_before_the_device_has_read() {
-    let (writer, _reader) = ring(STEREO, 8, 1.0);
+    let (writer, _reader) = ring(STEREO, 8, 0, 1.0);
     assert_eq!(writer.gauge().heard(Instant::now(), RATE), None);
 }
 
 #[test]
 fn what_is_heard_moves_on_from_the_last_callback_at_the_rate() {
-    let (mut writer, mut reader) = ring(STEREO, 64, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 64, 0, 1.0);
     writer.write(&counting(0, 40));
     let at = Instant::now();
     fill(&mut reader, 10, at);
@@ -158,7 +158,7 @@ fn what_is_heard_moves_on_from_the_last_callback_at_the_rate() {
 
 #[test]
 fn silence_played_for_want_of_sound_is_not_heard() {
-    let (mut writer, mut reader) = ring(STEREO, 64, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 64, 0, 1.0);
     writer.write(&counting(0, 3));
     let at = Instant::now();
     fill(&mut reader, 10, at);
@@ -174,7 +174,7 @@ fn silence_played_for_want_of_sound_is_not_heard() {
 
 #[test]
 fn what_is_heard_counts_from_after_a_flush() {
-    let (mut writer, mut reader) = ring(STEREO, 64, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 64, 0, 1.0);
     writer.write(&counting(0, 20));
     let at = Instant::now();
     fill(&mut reader, 5, at);
@@ -199,7 +199,7 @@ fn what_is_heard_counts_from_after_a_flush() {
 /// than was written, and reads everything once the writer stops.
 #[test]
 fn a_writer_and_a_callback_on_their_own_threads_agree() {
-    let (mut writer, mut reader) = ring(STEREO, 64, 1.0);
+    let (mut writer, mut reader) = ring(STEREO, 64, 3, 1.0);
     let gauge = writer.gauge().clone();
     let writing = std::thread::spawn(move || {
         let mut next = 1;
@@ -242,4 +242,74 @@ fn a_writer_and_a_callback_on_their_own_threads_agree() {
     let mut out = vec![0.0; 2 * 64];
     reader.fill(&mut out, Instant::now());
     assert_eq!(gauge.read(), written);
+}
+
+#[test]
+fn sound_thrown_away_as_it_plays_fades_out_before_what_follows() {
+    let (mut writer, mut reader) = ring(STEREO, 32, 4, 1.0);
+    writer.write(&[1.0; 24]);
+    let now = Instant::now();
+    assert_eq!(fill(&mut reader, 2, now), [1.0; 4]);
+    let first = writer.flush();
+    writer.write(&[1.0; 16]);
+    // Four frames down to nothing, then the new sound up over the rest.
+    assert_eq!(
+        fill(&mut reader, 6, now),
+        [
+            0.75, 0.75, 0.5, 0.5, 0.25, 0.25, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0
+        ]
+    );
+    // The new sound's first frame is heard after the fade.
+    let heard = |millis| {
+        let at = now + Duration::from_millis(millis);
+        writer.gauge().heard(at, RATE).expect("heard").frames
+    };
+    assert_eq!(heard(4), first as f64);
+    assert_eq!(heard(5), first as f64 + 1.0);
+}
+
+#[test]
+fn a_fade_out_goes_on_over_small_callbacks_and_another_flush() {
+    let (mut writer, mut reader) = ring(STEREO, 32, 4, 0.5);
+    writer.write(&[1.0; 24]);
+    let now = Instant::now();
+    fill(&mut reader, 1, now);
+    writer.flush();
+    assert_eq!(fill(&mut reader, 1, now), [0.375; 2]);
+    writer.write(&[1.0; 4]);
+    writer.flush();
+    assert_eq!(fill(&mut reader, 2, now), [0.25, 0.25, 0.125, 0.125]);
+    assert_eq!(fill(&mut reader, 2, now), [0.0; 4]);
+    assert_eq!(writer.gauge().read(), writer.written());
+}
+
+#[test]
+fn sound_not_played_yet_is_thrown_away_without_a_fade() {
+    let (mut writer, mut reader) = ring(STEREO, 32, 4, 1.0);
+    writer.write(&[1.0; 8]);
+    writer.flush();
+    assert_eq!(fill(&mut reader, 4, Instant::now()), [0.0; 8]);
+}
+
+#[test]
+fn it_is_silent_once_the_fade_has_been_heard() {
+    let (mut writer, mut reader) = ring(STEREO, 32, 4, 1.0);
+    writer.write(&[1.0; 24]);
+    let now = Instant::now();
+    let at = |millis| now + Duration::from_millis(millis);
+    fill(&mut reader, 2, at(0));
+    writer.flush();
+    fill(&mut reader, 4, at(2));
+    assert!(
+        !writer.gauge().is_silent(at(100)),
+        "the fade was handed over"
+    );
+    fill(&mut reader, 4, at(6));
+    fill(&mut reader, 4, at(10));
+    assert!(!writer.gauge().is_silent(at(5)), "still being heard");
+    assert!(writer.gauge().is_silent(at(6)));
+    // What plays next, thrown away in turn, is another matter.
+    writer.write(&[1.0; 8]);
+    writer.flush();
+    assert!(!writer.gauge().is_silent(at(100)));
 }
