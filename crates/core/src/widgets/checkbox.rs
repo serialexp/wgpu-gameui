@@ -3,12 +3,13 @@
 #[cfg(feature = "phosphor-icons")]
 use crate::PhosphorIcon;
 use crate::layout::Rect;
+use crate::style::Ink;
 use crate::text::TextBlock;
 use crate::{AnimId, AnimSlot, SpriteId, StyleKey, StyleResolver};
 
 #[cfg(not(feature = "phosphor-icons"))]
 use super::Stroke;
-use super::material::draw_inset_shadow;
+use super::material::{self, Material, Tone, draw_inset_shadow};
 use super::radio::socket_rim;
 use super::{DrawContext, DrawList, FocusId};
 
@@ -65,6 +66,8 @@ pub struct Checkbox {
     /// the context), the box fill and hover highlight ease between states instead
     /// of switching instantly.
     anim_id: Option<AnimId>,
+    /// The checkbox stands for several values that differ.
+    mixed: bool,
 }
 
 impl Default for Checkbox {
@@ -80,6 +83,7 @@ impl Checkbox {
             style: BoxStyle::Vector,
             focus_id: None,
             anim_id: None,
+            mixed: false,
         }
     }
 
@@ -98,6 +102,15 @@ impl Checkbox {
             list.measure_block(&styles.text_block(label, 0.0, 0.0)).0 + 6.0
         };
         (height + label_width, height)
+    }
+
+    /// Show that the things being edited disagree (Forge's `mixed`): a raised
+    /// box with a dash, whatever `checked` is, and never in the accent. It is
+    /// drawn from vectors even with textures set. A click still reports as
+    /// usual, and the caller picks the value they all get.
+    pub fn mixed(mut self, mixed: bool) -> Self {
+        self.mixed = mixed;
+        self
     }
 
     /// Smooth the box fill (check/uncheck) and hover highlight transitions using
@@ -188,6 +201,7 @@ impl Checkbox {
         {
             let list = &mut *ctx.draw_list;
             match &self.style {
+                _ if self.mixed => draw_mixed_box(list, &s, box_rect),
                 BoxStyle::Vector => draw_vector_box(list, &s, box_rect, checked, fill),
                 BoxStyle::Sprites {
                     unchecked,
@@ -264,6 +278,23 @@ impl Checkbox {
             ..sensed
         }
     }
+}
+
+/// Draw a mixed checkbox: the raised neutral face with a dash.
+fn draw_mixed_box(list: &mut DrawList, s: &StyleResolver, box_rect: Rect) {
+    let size = box_rect.width.min(box_rect.height);
+    let radius = s.scalar(StyleKey::BorderRadius).min(size * 0.3).max(0.0);
+    // No plinth: the box takes the whole square, as the other states' do.
+    let face = Material::new(Tone::Default).travel(0.0).hollow(true);
+    material::draw_with_radius(list, s, box_rect, radius, &face);
+    let (w, h) = (size * 0.4, (size * 0.12).max(1.5));
+    list.quad(
+        box_rect.x + (box_rect.width - w) * 0.5,
+        box_rect.y + (box_rect.height - h) * 0.5,
+        w,
+        h,
+        s.ink(Ink::Emph),
+    );
 }
 
 /// Draw the theme-driven vector checkbox: a rounded box, filled with the accent
@@ -385,6 +416,26 @@ mod tests {
 
     fn rect() -> Rect {
         Rect::new(0.0, 0.0, 120.0, 20.0)
+    }
+
+    #[test]
+    fn a_mixed_box_is_neither_on_nor_off_but_still_clicks() {
+        let away = input_at(-1.0, -1.0);
+        let s = theme();
+        let s = StyleResolver::new(&s);
+        let mixed = Checkbox::new().mixed(true);
+        let (list, _) = draw_cb(&mixed, true, "", rect(), &away);
+        let accent = s.color(StyleKey::Accent);
+        assert!(list.chrome_instances().all(|quad| quad.bg != accent));
+        #[cfg(feature = "phosphor-icons")]
+        assert!(list.icons_msdf.is_empty(), "a dash, not a tick");
+        let dash = s.ink(Ink::Emph);
+        assert!(list.chrome_instances().any(|quad| quad.bg == dash));
+        // Neither value shows through.
+        let (off, _) = draw_cb(&mixed, false, "", rect(), &away);
+        assert_eq!(list.chrome_instance_count(), off.chrome_instance_count());
+
+        assert!(draw_cb(&mixed, false, "", rect(), &click_at(10.0, 10.0)).1);
     }
 
     #[test]

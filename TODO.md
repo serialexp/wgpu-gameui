@@ -766,11 +766,6 @@ harden those foundations rather than create parallel replacements.
 
 ## 2026-09-27 — Missing Forge components, batch D (inspector)
 
-- [ ] **P2 — Mixed Slider and Checkbox.** Forge's Slider and Checkbox have
-  a `mixed` look for multi-selection (the inspector card's Rough and
-  Shadow rows). Ours don't yet, so a three-object Inspector shows the
-  first object's value in those rows. (Bart, 2026-09-26: a TODO, not
-  batch D.)
 - [ ] **P3 — Ellipsis has no slack.** `text::ellipsis_cut` cuts when the
   text is wider than its box by any amount, so a box sized to measured
   text can lose its last glyph to float rounding (the PropertyGroup bug

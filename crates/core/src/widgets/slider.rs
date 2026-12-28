@@ -1,11 +1,11 @@
 //! Slider widget - a horizontal bar with a draggable scrubber.
 
-use crate::StyleKey;
 use crate::layout::Rect;
 use crate::text::TextBlock;
+use crate::{StyleKey, StyleResolver};
 
 use super::material::draw_inset_shadow;
-use super::{DragCapture, DragId, DrawContext, FocusId};
+use super::{DragCapture, DragId, DrawContext, DrawList, FocusId};
 
 /// Output from drawing a slider.
 pub struct SliderOutput {
@@ -47,6 +47,8 @@ pub struct Slider {
     /// When set, the slider joins the Tab ring under this [`FocusId`] and can be
     /// adjusted with the arrow keys while focused.
     focus_id: Option<FocusId>,
+    /// The slider stands for several values that differ.
+    mixed: bool,
 }
 
 impl Slider {
@@ -58,6 +60,7 @@ impl Slider {
             step: None,
             show_value: false,
             focus_id: None,
+            mixed: false,
         }
     }
 
@@ -79,6 +82,15 @@ impl Slider {
     /// Show the current value as text to the right of the slider.
     pub fn with_value_display(mut self, show: bool) -> Self {
         self.show_value = show;
+        self
+    }
+
+    /// Show that the things being edited disagree on the value (Forge's
+    /// `mixed`): a bare track with no fill or knob, and "—" for the value.
+    /// A mixed slider takes no drag, key or focus and gives back the value it
+    /// was passed; offer another way to set them all, such as a number field.
+    pub fn mixed(mut self, mixed: bool) -> Self {
+        self.mixed = mixed;
         self
     }
 
@@ -141,12 +153,12 @@ impl Slider {
         // Honor layer capture (`mouse_consumed`) so a slider under a modal/popup
         // doesn't grab the drag.
         let track_rect = Rect::new(rect.x, rect.y, track_width, rect.height);
-        let hovered = track_rect.contains(mouse_x, mouse_y) && !mouse_consumed;
+        let hovered = track_rect.contains(mouse_x, mouse_y) && !mouse_consumed && !self.mixed;
 
         // Release first so a mouse-up frame reports not-dragging. `release` is a
         // no-op unless we own the capture, so it never clobbers another
         // slider's active drag.
-        if !mouse_down {
+        if !mouse_down || self.mixed {
             capture.release(id);
         }
         // Then claim the drag if nothing else already owns it this gesture.
@@ -177,7 +189,7 @@ impl Slider {
 
         // Keyboard focus + arrow-key adjustment (opt-in via `focusable`).
         let mut focused = false;
-        if let Some(fid) = self.focus_id {
+        if let Some(fid) = self.focus_id.filter(|_| !self.mixed) {
             ctx.register_focus(fid);
             if claimed_now {
                 ctx.focus.request(fid);
@@ -235,7 +247,7 @@ impl Slider {
         // accent gradient (brighter at the top), capped at radius 2 like the
         // design.
         let fill_w = (display_scrubber_x - rect.x).clamp(0.0, track_width);
-        if fill_w > 0.0 {
+        if fill_w > 0.0 && !self.mixed {
             let fill_rect = Rect::new(
                 rect.x + 1.0,
                 track_y + 1.0,
@@ -261,44 +273,22 @@ impl Slider {
             under,
         );
 
-        // ---- Scrubber: a light rectangular key with a black edge (the design's
-        // 11×14 knob: `linear-gradient(#f2f6f9, #c3ccd4)` + 1px black border),
-        // sliding on the track centreline. ----
-        let knob_h = scrubber_size.max(track_height + 4.0);
-        let knob_w = knob_h * 0.75;
-        let knob_rect = Rect::new(
-            display_scrubber_x - knob_w * 0.5,
-            rect.y + rect.height * 0.5 - knob_h * 0.5,
-            knob_w,
-            knob_h,
-        );
-        let knob_center = (display_scrubber_x, rect.y + rect.height * 0.5);
-        let knob_radius = knob_h * 0.5;
-        // Hover/drag halo behind the knob.
-        if dragging || hovered {
-            list.circle(knob_center, knob_radius + 2.0, [1.0, 1.0, 1.0, 0.10]);
+        if !self.mixed {
+            Self::draw_knob(
+                list,
+                &s,
+                rect,
+                display_scrubber_x,
+                scrubber_size.max(track_height + 4.0),
+                dragging || hovered,
+            );
         }
-        list.chrome_rect_gradient(
-            knob_rect,
-            s.scalar(StyleKey::BorderRadius),
-            1.0,
-            s.color(StyleKey::KnobTop),
-            s.color(StyleKey::KnobBottom),
-            [0.0, 0.0, 0.0, 0.55],
-        );
-        // 1px inset highlight under the knob's top edge.
-        let hl = s.color(StyleKey::EdgeHighlightHover);
-        list.quad(
-            knob_rect.x + 1.0,
-            knob_rect.y + 1.0,
-            (knob_rect.width - 2.0).max(0.0),
-            1.0,
-            [hl[0], hl[1], hl[2], 0.8],
-        );
 
         // Value text
         if self.show_value {
-            let display = if self.step.is_some_and(|s| s >= 1.0) {
+            let display = if self.mixed {
+                "\u{2014}".to_owned()
+            } else if self.step.is_some_and(|s| s >= 1.0) {
                 format!("{}", new_value as i32)
             } else {
                 format!("{:.1}", new_value)
@@ -331,12 +321,49 @@ impl Slider {
             changed,
         }
     }
+
+    /// The scrubber: a light rectangular key with a black edge (the design's
+    /// 11×14 knob: `linear-gradient(#f2f6f9, #c3ccd4)` + 1px black border),
+    /// `knob_h` tall, centred at `x` on the centreline of `rect`.
+    fn draw_knob(
+        list: &mut DrawList,
+        s: &StyleResolver,
+        rect: Rect,
+        x: f32,
+        knob_h: f32,
+        lit: bool,
+    ) {
+        let knob_w = knob_h * 0.75;
+        let center_y = rect.y + rect.height * 0.5;
+        let knob_rect = Rect::new(x - knob_w * 0.5, center_y - knob_h * 0.5, knob_w, knob_h);
+        // Hover/drag halo behind the knob.
+        if lit {
+            list.circle((x, center_y), knob_h * 0.5 + 2.0, [1.0, 1.0, 1.0, 0.10]);
+        }
+        list.chrome_rect_gradient(
+            knob_rect,
+            s.scalar(StyleKey::BorderRadius),
+            1.0,
+            s.color(StyleKey::KnobTop),
+            s.color(StyleKey::KnobBottom),
+            [0.0, 0.0, 0.0, 0.55],
+        );
+        // 1px inset highlight under the knob's top edge.
+        let hl = s.color(StyleKey::EdgeHighlightHover);
+        list.quad(
+            knob_rect.x + 1.0,
+            knob_rect.y + 1.0,
+            (knob_rect.width - 2.0).max(0.0),
+            1.0,
+            [hl[0], hl[1], hl[2], 0.8],
+        );
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{DrawList, FocusState, InputState, Theme};
+    use crate::{FocusState, InputState, Theme};
 
     fn theme() -> Theme {
         Theme::default()
@@ -408,6 +435,46 @@ mod tests {
         };
         assert_eq!(thickness(&Theme::forge()), 5.0);
         assert_eq!(thickness(&Theme::overlay()), 8.0);
+    }
+
+    #[test]
+    fn a_mixed_slider_shows_no_value_and_takes_no_input() {
+        let theme = theme();
+        let mut cap = DragCapture::new();
+        let mut draw = |mixed: bool, input: &InputState, focus: &mut FocusState| {
+            let mut list = DrawList::new();
+            let mut ctx = DrawContext::new(&mut list, focus, &theme, input, 800.0, 600.0);
+            let out = Slider::new(0.0, 100.0)
+                .with_value_display(true)
+                .focusable(7)
+                .mixed(mixed)
+                .draw(50.0, 1, &mut cap, rect(), &mut ctx);
+            (list, out)
+        };
+        let idle = release_at(500.0, 500.0);
+        let (plain, _) = draw(false, &idle, &mut FocusState::new());
+        let (mixed, _) = draw(true, &idle, &mut FocusState::new());
+        assert_eq!(mixed.texts[0].content, "\u{2014}");
+        assert_eq!(
+            plain.chrome_instance_count() - mixed.chrome_instance_count(),
+            2 + 1,
+            "neither the fill nor the knob and its highlight"
+        );
+
+        // It lets go of a drag that was under way, and neither starts one nor
+        // follows the keys.
+        let (_, out) = draw(false, &press_at(30.0, 10.0), &mut FocusState::new());
+        assert!(out.dragging);
+        for input in [hold_at(80.0, 10.0), press_at(80.0, 10.0)] {
+            let (_, out) = draw(true, &input, &mut FocusState::new());
+            assert_eq!((out.value, out.dragging, out.changed), (50.0, false, false));
+        }
+        let mut focus = FocusState::new();
+        focus.focus(7);
+        let mut right = release_at(500.0, 500.0);
+        right.nav.right = true;
+        let (_, out) = draw(true, &right, &mut focus);
+        assert_eq!((out.value, out.changed), (50.0, false));
     }
 
     #[test]

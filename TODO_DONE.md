@@ -57,6 +57,14 @@ then the dated batches in the order they were written.
       layer share. Hosts with a renderer still pass the renderer's to
       `with_font_system`.
 
+## Mixed Slider and Checkbox (2026-12-28)
+
+- [x] **P2 — Mixed Slider and Checkbox** for a selection that disagrees.
+      `Slider::mixed(true)`: a bare track, "—" for the value, and no drag,
+      keys or focus. `Checkbox::mixed(true)`: a raised neutral box with a dash;
+      a click still reports, and the caller picks the value. The gallery's
+      three-object Inspector uses both.
+
 ## Widgets under other widgets (2026-12-28)
 
 - [x] **P2 — Resolve every widget through the interaction scene.** A click on

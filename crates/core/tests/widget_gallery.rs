@@ -2296,7 +2296,9 @@ fn inspector_body(mixed: bool) -> impl Fn(&mut PropertyStack, &mut DrawContext) 
                     slot.width,
                     16.0,
                 );
-                Slider::new(0.0, 1.0).draw(0.42, 710, &mut capture, slider, ctx);
+                Slider::new(0.0, 1.0)
+                    .mixed(mixed)
+                    .draw(0.42, 710, &mut capture, slider, ctx);
                 let slot = PropertyRow::new("Shadow").draw_slot(rows.row(), ctx);
                 let check = Rect::new(
                     slot.x,
@@ -2304,7 +2306,7 @@ fn inspector_body(mixed: bool) -> impl Fn(&mut PropertyStack, &mut DrawContext) 
                     slot.width,
                     20.0,
                 );
-                Checkbox::new().draw(true, "Cast", check, ctx);
+                Checkbox::new().mixed(mixed).draw(true, "Cast", check, ctx);
             });
         let mut open = true;
         PropertyGroup::new("Physics")
@@ -5150,6 +5152,14 @@ fn render_gallery(
         let r = flow.cell(list, "Checkbox (checked)", 120.0, 20.0);
         cb.draw(true, "On", r, &mut ctx(list, &mut focus, &theme, &input));
 
+        let r = flow.cell(list, "Checkbox (mixed)", 120.0, 20.0);
+        Checkbox::new().mixed(true).draw(
+            false,
+            "Some",
+            r,
+            &mut ctx(list, &mut focus, &theme, &input),
+        );
+
         flow.section(list, Category::Forms, "Radio", "");
         // Ask the group how big it needs to be rather than guessing: a
         // hand-written 76.0 here used to clip the third option's row.
@@ -5236,6 +5246,19 @@ fn render_gallery(
             r,
             &mut ctx(list, &mut focus, &theme, &input),
         );
+        for (label, id, mixed) in [("With value", 1, false), ("Mixed", 2, true)] {
+            let r = flow.cell(list, label, 200.0, 24.0);
+            Slider::new(0.0, 100.0)
+                .with_value_display(true)
+                .mixed(mixed)
+                .draw(
+                    40.0,
+                    id,
+                    &mut capture,
+                    r,
+                    &mut ctx(list, &mut focus, &theme, &input),
+                );
+        }
 
         // Drag handle / window-mover: a labelled title bar and a bare grip
         // handle. Static (idle) here — the live delta comes from a DragTracker.
