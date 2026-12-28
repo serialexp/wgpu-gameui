@@ -7,6 +7,45 @@ then the dated batches in the order they were written.
 
 ---
 
+## Full glyph atlas, stuck drags, text widths, CI (2026-12-28)
+
+- [x] **A full glyph atlas panicked.** Found in a read-through, not from the
+      backlog: at the device's largest texture, the next new glyph panicked.
+      Now the atlas makes room: it keeps the tiles the frame uses and the most
+      recently used others (up to half its area), packs them again and places
+      the frame's text once more. A glyph that still doesn't fit is drawn from
+      another size's tile, or left out, with one logged warning.
+      `MsdfGlyphAtlas::{begin_frame, evict_stale, take_overflow, generation}`;
+      `cached` and `cached_any` take `&mut self`. Text kept from an earlier
+      frame is prepared again when tiles moved. Tests: `render/msdf_atlas.rs`,
+      `text_prep_tests.rs`, and the GPU test
+      `full_glyph_atlases_draw_what_roomy_ones_do`.
+- [x] **A drag capture outlived a widget that stopped drawing**, so nothing
+      else could be dragged. `DragCapture::begin_frame(&input)` drops a capture
+      still held after a whole frame with every button up;
+      `UiState::begin_frame` calls it. A host with its own `DragCapture` calls
+      it once per frame (the Lua host, the designer and `hello_ui` do).
+- [x] **Widgets measured text in the default font and drew it in the theme's.**
+      About 30 callers (tabs, table, breadcrumb, pager, popover, tooltip,
+      context menu, status bar, radio, badge keycap and others) now measure
+      with `measure_text_with_font` in the font they draw. Tests:
+      `widgets/theme_font_tests.rs`, with a mono theme font. `measure_text`
+      itself is still there: see "font-aware measurement" in `TODO.md`.
+- [x] **CI ran the tests only when publishing.** `.gothab/workflows/test.yml`
+      runs the Rust checks and the web types and tests on every push to `main`
+      and on pull requests.
+- [x] **Two ignored GPU tests failed on every machine**
+      (`batches_draw_the_same_pixels_as_paint_order`,
+      `the_glyph_atlas_growing_between_frames`). The renderer was right: text
+      whose glyphs have a scalable tile gets its hinted ones over a few
+      frames, and the tests compared the first of them. `batch_order` draws
+      until the text settles; the atlas test runs where every glyph is hinted.
+- [x] **The gallery's Popover cell had no popover in it.** Its bounds were a
+      fixed 600 px high, so once the section sat further down, the sheet was
+      moved up into another one.
+- [x] **Already gone when checked**: the `block` 0.1.6 future-incompat warning
+      (no longer in `Cargo.lock`), and whole-atlas uploads for a new glyph.
+
 ## DataGrid, for agent-ui's Data tab (2026-12-19)
 
 - [x] **A grid over a query result that never turns it into strings.**

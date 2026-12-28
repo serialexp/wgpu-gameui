@@ -186,17 +186,10 @@ from `web/bench/baseline.json`, and `pnpm bench:compare` reruns them.
 - [ ] **FileDialog's 10 000-entry mount** takes 13–17 ms, at the edge of a
       frame. Profile it before the budget tightens.
 
-## Ignored GPU tests failing on macOS (2026-12-11)
+## Ignored tests that don't run clean (2026-12-11)
 
-Found running `cargo test --workspace -- --include-ignored` on macOS (Metal);
-the same failures happen at `310b59e`, before premultiplied sprites landed.
+Found running `cargo test --workspace -- --include-ignored` on macOS (Metal).
 
-- [ ] **`batch_order::batches_draw_the_same_pixels_as_paint_order`**: batched
-      and paint-order frames differ for "shadowed text around a box" (297 px),
-      "rotated chrome" (118 / 22 px) and "icons over text" (65 px), all at
-      scale 1.
-- [ ] **`frame_oracle::the_glyph_atlas_growing_between_frames`**: 123 / 66 px
-      differ (`AtlasSampling`) at scale 2.
 - [ ] **The `keys.rs` doctest (line 13) doesn't compile** once run: it is a
       bare `WindowEvent::KeyboardInput { .. } =>` match arm. Mark it `text` or
       wrap it in a `match`.
@@ -204,15 +197,20 @@ the same failures happen at `310b59e`, before premultiplied sprites landed.
       (`crates/media/tests/fixtures/make.sh bench`); they could skip with a
       note when it is missing instead of panicking.
 
+## Text settling after a scale animation (found 2026-12-28)
+
+- [ ] **P2 — Nothing asks for the frames in which text settles.** A glyph that
+      has a scalable tile keeps it at a hinted size until its hinted tile is
+      made, a few per frame (`HINT_UPGRADE_BUDGET_PER_PASS`). While some are
+      left, `MsdfPrepared::hint_upgrades_pending` is set, but only the
+      renderer sees it: a host that draws only when something changed can show
+      a mix of hinted and unhinted glyphs until its next frame. Expose it on
+      `UiRenderer`, so the host can ask for another frame.
+
 ---
 
 ## Settings window follow-ups (2026-11-30)
 
-- [ ] **A drag capture outlives a widget that stops drawing.** If the page
-      holding a `SettingList` (or any widget that takes `DragCapture`) stops
-      being drawn mid-drag, nothing releases the capture, so no other widget
-      can start a drag until the app restarts it. `UiState::begin_frame`
-      could drop a capture whose owner didn't renew it last frame.
 - [ ] **`SettingList` drags have no ghost and don't scroll the page.**
       Forge's list uses the browser's drag image, and the browser scrolls
       a page while an item is held near its edge; the list only fades the
@@ -344,9 +342,9 @@ Structural (larger designs; judge on the new ui-compare scenarios first):
 - [ ] **Frozen/prepared list**: unchanged geometry and text repeat the whole prepare,
       order, sort, copy and upload pipeline. A caller-owned prepared list with separate
       invalidation for geometry/order, text appearance and instance data.
-- [ ] **Incremental atlas upload** (`msdf_atlas.rs` ~295, `textures.rs` ~669, `atlas.rs`
-      ~376): one new glyph or sprite rebuilds and uploads the whole atlas (64 MiB at 4096²).
-      Track dirty regions.
+- [ ] **Incremental sprite atlas upload** (`render/textures.rs`): one new sprite
+      uploads the whole atlas again. Glyphs and icons already upload only the
+      new tiles.
 - [ ] **Cull text against the viewport before layout** (`text_prep.rs` ~88-191): off-screen
       blocks are shaped and placed before being discarded.
 - [ ] **Rich text**: `resolve_span_color` is O(glyphs × spans) (`text.rs` ~1357); span text
@@ -543,33 +541,14 @@ New benchmark scenarios proposed: see `bench/ui-compare/README.md` (scenarios se
 
 ---
 
-## Widgets that measure text in another font than they draw (found 2026-09-26)
-
-- [ ] **Check every `measure_text(.., None)` caller against the font its
-      text is drawn in.** `measure_text` shapes in the default sans. Mono
-      text measured that way comes out too narrow (the agent-ui status bar,
-      chips and dock cards overlapped until they switched to
-      `StyleResolver::mono_width`), and any widget drawing with
-      `theme.font` is measured wrong once a theme sets that font. About 40
-      callers remain (badge, breadcrumb, combo_box, context_menu hints,
-      doc_tabs, panel, radio, status_bar, table, tabs, tag_input, tooltip,
-      asset_grid, progress_bar, popover). For each: measure the block it
-      draws (`measure_block`), or use `mono_width`/`sans_width`.
-
----
-
 ## Per-frame text allocations (found 2026-09-25, GroupList perf test)
 
-- [ ] **P1 — A `TextBlock` costs 3 heap allocations to build.** Found while
-      measuring `GroupList` (`tests/group_list_performance.rs`); it applies to
-      every widget that draws text, every frame. The three are: the owned
-      `content: String`; `style_ranges: Arc::new(Vec::new())`, which allocates
-      even when empty; and `FontHandle(String)`, cloned from the theme by
-      `StyleResolver::{sans,mono}_block`. Options to decide between (Bart):
-      a shared empty `Arc` (or `Option<Arc<…>>`) for `style_ranges`;
-      `FontHandle(Arc<str>)` so clones are free; and, bigger, borrowed or
-      `Cow`/`Arc<str>` content. The GroupList perf test derives its bound from
-      the measured per-block cost, so it tightens automatically.
+- [ ] **P2 — `FontHandle` allocates each time it is cloned.** Of the three
+      allocations this item was written for, the content (`TextContent`) and
+      the empty `style_ranges` are shared now; the theme's font handle is
+      still a `String`, cloned per block by `StyleResolver::{sans,mono}_block`
+      and every `.with_font_opt(theme.font.clone())`. `FontHandle(Arc<str>)`
+      would make those free, at the cost of its public `String` field.
 
 ---
 
@@ -607,16 +586,13 @@ harden those foundations rather than create parallel replacements.
       nested propagation and same-frame measured scrolling. Design contract:
       `docs/design/contextual-widget-lifecycle.md`.
 
-- [ ] **P1 — Make font-aware measurement the only widget-layout path.** Structured
-      `TextMetrics` now reports line-box size, ink bounds, first baseline, line
-      count, and width overflow; `MeasuredText` transfers its configured block to
-      paint without cloning. Continue by deprecating
-      default-font `measure_text` for layout and migrating remaining internal users
-      (including panel, table, and progress calculations) to resolved
-      `TextBlock` measurement. Return structured metrics (advance, line box, ink
-      bounds, baseline, line count), and where practical reuse the measured text
-      layout for painting so measurement, ellipsis, caret placement, and render
-      cannot disagree.
+- [ ] **P2 — Make font-aware measurement the only widget-layout path.** The
+      widgets measure text in the font they draw it in since 2026-12-28, but
+      `DrawList::measure_text` still measures in the default font, so the same
+      mistake is easy to make again. Deprecate it (or give it the font), and
+      move widgets that measure and then build a block to one measured
+      `TextBlock` (`MeasuredText` hands its block to paint without cloning), so
+      measurement, ellipsis, caret placement and render cannot disagree.
 
 - [ ] **P1 — Harden animation IDs and lifecycle.** Replace untyped `(u64,
       AnimSlot)` usage with scoped/typed widget IDs and generations; diagnose
@@ -731,14 +707,12 @@ harden those foundations rather than create parallel replacements.
   `StatusBarChrome::latched_inset` holds only `--key-inset-latched`'s first
   layer (`inset 0 2px 4px latch-shade`); the `inset 0 1px 0 latch-hi` line
   needs a second slot. Nothing paints it yet (no latched status toggle).
-- [ ] **P1 — Perf: `frame_render` is ~140× slower than its June baseline.**
-  `cargo bench --bench ui_stress -- frame_render` on the RX 7900 XTX: 100
-  buttons ≈ 1.16 ms, 1000 ≈ 30 ms, 10k ≈ 950 ms (criterion's stored June
-  baseline had 1000 at ~0.2 ms). Reproduced identically on a clean copy of
-  commit `719dc88`, so it predates the sRGB-pipeline change; `target_path`
-  shows 1000 buttons at ~47 ms/frame *including* GPU wait on both target
-  paths, so it is likely GPU-bound (button chrome/shadow fill?). Bisect
-  between the June baseline and `719dc88`.
+- [ ] **P1 — Measure `frame_render` again.** On 2026-09-24
+  `cargo bench --bench ui_stress -- frame_render` on the RX 7900 XTX gave 100
+  buttons ≈ 1.16 ms, 1000 ≈ 30 ms and 10k ≈ 950 ms, about 140× its June
+  baseline (1000 at ~0.2 ms). Draw-call batching and frame reuse landed since,
+  so these numbers may no longer hold. Needs a quiet machine; if it is still
+  slow, bisect between the June baseline and `719dc88`.
 
 ## 2026-09-25 — Sidebar pieces (Forge `components/sidebar`, for agent-ui)
 
@@ -831,9 +805,6 @@ harden those foundations rather than create parallel replacements.
 - [ ] **P3 — Keyboard expand of a disabled branch.** A disabled branch
   expands by pointer, but the arrow keys skip it, so the keyboard can't
   reach its children.
-- [ ] **P3 — `block` 0.1.6 future-incompat warning.** Every build warns
-  that `block` (pulled in through the Metal backend) will be rejected by a
-  future Rust; it goes away with a wgpu upgrade.
 
 ## 2026-09-26 — Pressable (Forge `Key`) replaces ImageButton
 
@@ -950,11 +921,6 @@ harden those foundations rather than create parallel replacements.
       Phase 2, for Bart to decide on the numbers there. 2026-10-21: Phase 2
       is done as paragraphs taken from the previous layout rather than kept
       one by one; a 5,000-line keystroke shapes the paragraph typed in.
-- [ ] **P2 — Upload only the changed part of the glyph atlas.**
-      `text.rs` `write_pixels` rebuilds the whole atlas pixel buffer
-      (`build_pixel_buffer`) and writes the full texture whenever any glyph
-      was added. gpui writes just the new glyph's rectangle. Track a dirty
-      rectangle (or per-glyph rects) in `MsdfGlyphAtlas` instead of a flag.
 - [ ] **P3 — Sideways scrolling, locked to one axis per gesture.**
       `InputState::scroll_delta_x` is filled in, but no gameui widget reads
       it: `ScrollView` and `List` scroll only vertically by wheel (agent-ui

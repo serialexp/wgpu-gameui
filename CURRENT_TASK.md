@@ -62,9 +62,9 @@ checklist: `docs/design/forge-web.md` (keep its status current).
   switch (under Overlay its desktop page is white: Overlay's `--surface-app`
   is transparent, made for a HUD over a viewport), and the open
   CodeEditor/keyboard-ARIA decisions in `TODO.md`.
-  **Next: Phase 5** (scale benchmarks: ListView, Tree, Table, Console and
-  DragList at 10 000 rows; LineChart, BarChart and ScatterPlot at 10 000
-  points; browser-mode vitest benches with recorded baselines).
+- Phase 5 is done (72 benches in `web/bench/`, `pnpm bench`; design doc's
+  Phase 5 entry). What they found over a frame is in `TODO.md`, "over a frame
+  in the Phase 5 benches".
 - For lists and charts: scale checks go in `*.browser.test.tsx` (real
   layout) and assert counts (mounted rows, elements, path commands, painted
   pixels), never durations; time things by hand in a throwaway test and
