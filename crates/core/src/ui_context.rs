@@ -563,6 +563,17 @@ impl UiState {
     }
 }
 
+/// The parts of [`UiState`] some widgets take beside their [`DrawContext`],
+/// lent to a verb's draw closure by [`UiContext::draw_with_state`].
+struct Retained<'s> {
+    drag: &'s mut DragCapture,
+    text_inputs: &'s mut HashMap<FocusId, TextInput>,
+    tree: &'s mut TreeState,
+    dropdowns: &'s mut DropdownState,
+    clipboard_get: Option<&'s crate::widgets::ClipboardGet>,
+    clipboard_set: Option<&'s crate::widgets::ClipboardSet>,
+}
+
 /// What `UiContext` is rendering into.
 enum Backend<'a> {
     /// Plain draw list (no layer system; modal_begin/popup_begin will panic
@@ -1698,48 +1709,19 @@ impl<'a> UiContext<'a> {
     /// it measures there. Its action key, if any, joins the Tab ring. Returns
     /// whether the action was pressed. Auto-advances by the banner's height.
     pub fn banner(&mut self, banner: &Banner<'_>, w: Option<f32>) -> bool {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return false,
+        let Some((_, theme)) = self.interactive_refs() else {
+            return false;
         };
         let width = w.unwrap_or_else(|| self.default_field_width());
-        let h = {
+        let height = {
             let style = StyleResolver::with_overlay_opt(theme, self.style_stack.last());
             banner.measure_height(self.backend.list_mut(), &style, width)
         };
-        let world = self.place_rect(width, h);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let fid = self
-            .state
-            .as_mut()
-            .map(|s| s.auto_id())
-            .expect("banner requires interactive state");
-        let pressed = {
-            let list = self.backend.list_mut();
-            let state = self
-                .state
-                .as_mut()
-                .expect("banner requires interactive state");
-            let UiState {
-                focus,
-                anim,
-                interactions,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor)
-                .with_animations(anim)
-                .with_interactions(interactions);
-            banner.draw_focus_or(local, &mut ctx, Some(fid))
-        };
-        self.advance(h);
-        pressed
+        let fid = self.auto_id();
+        self.place_widget(width, height, |rect, ctx, _| {
+            banner.draw_focus_or(rect, ctx, fid)
+        })
+        .unwrap_or(false)
     }
 
     /// Draw a titled group container of the given height and return the inner
@@ -1842,6 +1824,76 @@ impl<'a> UiContext<'a> {
         }
         let gap = self.state.as_ref().map_or(0.0, |s| s.item_gap);
         self.backend.list_mut().translate(0.0, height + gap);
+    }
+
+    /// The next automatic focus id, for a verb whose caller gives none.
+    /// `None` on a draw-only context.
+    fn auto_id(&mut self) -> Option<FocusId> {
+        self.interactive_refs()?;
+        self.state.as_deref_mut().map(UiState::auto_id)
+    }
+
+    /// Place a `width`×`height` widget at the cursor, hand `draw` its local
+    /// rect with everything [`draw_with_state`](Self::draw_with_state) gives,
+    /// and advance by the height. `None` on a draw-only context, where
+    /// nothing is drawn.
+    fn place_widget<R>(
+        &mut self,
+        width: f32,
+        height: f32,
+        draw: impl FnOnce(Rect, &mut DrawContext, Retained) -> R,
+    ) -> Option<R> {
+        let rect = self.place_local(width, height);
+        let out = self.draw_with_state(|ctx, retained| draw(rect, ctx, retained))?;
+        self.advance(height);
+        Some(out)
+    }
+
+    /// The one place a verb's [`DrawContext`] is made, so every widget gets
+    /// all of this context's state: focus, layer, style scope, enabled scope,
+    /// cursor shape, animations and the interaction scene, with the pointer
+    /// mapped into the current local frame. `None` on a draw-only context,
+    /// where `draw` is not run.
+    fn draw_with_state<R>(
+        &mut self,
+        draw: impl FnOnce(&mut DrawContext, Retained) -> R,
+    ) -> Option<R> {
+        let (input, theme) = self.interactive_refs()?;
+        let mut local_input = self.effective_input(input);
+        let list = self.backend.list_mut();
+        let inv = list.current_transform().inverse();
+        [local_input.mouse_x, local_input.mouse_y] =
+            inv.transform_point([input.mouse_x, input.mouse_y]);
+        let UiState {
+            focus,
+            anim,
+            interactions,
+            screen,
+            cursor,
+            drag,
+            text_inputs,
+            tree,
+            dropdowns,
+            clipboard_get,
+            clipboard_set,
+            ..
+        } = self.state.as_deref_mut()?;
+        let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
+            .with_enabled(!self.input_disabled)
+            .with_active_layer(self.drawing_layers.last().copied())
+            .with_style(self.style_stack.last().expect("style stack is never empty"))
+            .with_cursor(cursor)
+            .with_animations(anim)
+            .with_interactions(interactions);
+        let retained = Retained {
+            drag,
+            text_inputs,
+            tree,
+            dropdowns,
+            clipboard_get: clipboard_get.as_ref(),
+            clipboard_set: clipboard_set.as_ref(),
+        };
+        Some(draw(&mut ctx, retained))
     }
 
     /// Report a glide in a caller-owned [`ScrollState`] (a verb's list or
@@ -1957,9 +2009,8 @@ impl<'a> UiContext<'a> {
     /// to it; otherwise it gets an auto-assigned one. Auto-advances by the
     /// button height.
     pub fn button(&mut self, button: Button, w: Option<f32>, h: Option<f32>) -> bool {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return false,
+        let Some((_, theme)) = self.interactive_refs() else {
+            return false;
         };
         let (width, height) = match (w, h) {
             (Some(width), Some(height)) => (width, height),
@@ -1973,47 +2024,16 @@ impl<'a> UiContext<'a> {
                 (width.unwrap_or(fit_width), height.unwrap_or(fit_height))
             }
         };
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
         // Keep the caller's focus id, or auto-assign one so the button is
         // Tab-reachable + Space/Enter activatable without changing the verb's
-        // signature.
-        let fid = match button.focus_id() {
-            Some(id) => id,
-            None => self
-                .state
-                .as_mut()
-                .map(|s| s.auto_id())
-                .expect("text_button requires interactive state"),
+        // signature. The hover/press easing goes by the same id.
+        let Some(fid) = button.focus_id().or_else(|| self.auto_id()) else {
+            return false;
         };
-        let clicked = {
-            let list = self.backend.list_mut();
-            let state = self
-                .state
-                .as_mut()
-                .expect("text_button requires interactive state");
-            // Two disjoint `UiState` fields at once: focus (Tab ring) + anim
-            // (hover/press easing). The eased path reuses `fid` as the anim key.
-            let UiState {
-                focus,
-                anim,
-                interactions,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor)
-                .with_animations(anim)
-                .with_interactions(interactions);
-            button.focusable(fid).animated(fid).draw(local, &mut ctx)
-        };
-        self.advance(height);
-        clicked
+        self.place_widget(width, height, |rect, ctx, _| {
+            button.focusable(fid).animated(fid).draw(rect, ctx)
+        })
+        .unwrap_or(false)
     }
 
     /// Draw a default-tone [`IconKey`] showing `icon` in a `w`×`h` rect (the
@@ -2060,43 +2080,13 @@ impl<'a> UiContext<'a> {
     /// automatic focus id, advance, and answer for it.
     #[cfg(feature = "phosphor-icons")]
     fn icon_key_in(&mut self, key: IconKey, width: f32, height: f32) -> crate::Response {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return crate::Response::default(),
+        let Some(fid) = self.auto_id() else {
+            return crate::Response::default();
         };
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let fid = self
-            .state
-            .as_mut()
-            .map(|s| s.auto_id())
-            .expect("icon keys require interactive state");
-        let response = {
-            let list = self.backend.list_mut();
-            let state = self
-                .state
-                .as_mut()
-                .expect("icon keys require interactive state");
-            let UiState {
-                focus,
-                anim,
-                interactions,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor)
-                .with_animations(anim)
-                .with_interactions(interactions);
-            key.focusable(fid).draw(local, &mut ctx)
-        };
-        self.advance(height);
-        response
+        self.place_widget(width, height, |rect, ctx, _| {
+            key.focusable(fid).draw(rect, ctx)
+        })
+        .unwrap_or_default()
     }
 
     /// Reserve an interactive `w`×`h` region in the layout flow and report its
@@ -2134,32 +2124,7 @@ impl<'a> UiContext<'a> {
     /// For a widget with no verb of its own, or a row that registers its own
     /// focus id so the caller can steer focus to it.
     pub fn with_draw_context<R>(&mut self, body: impl FnOnce(&mut DrawContext) -> R) -> Option<R> {
-        let (input, theme) = self.interactive_refs()?;
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let [mx, my] = inv.transform_point([input.mouse_x, input.mouse_y]);
-        let mut local_input = self.effective_input(input);
-        local_input.mouse_x = mx;
-        local_input.mouse_y = my;
-        let enabled = !self.input_disabled;
-        let layer = self.drawing_layers.last().copied();
-        let list = self.backend.list_mut();
-        let state = self.state.as_mut()?;
-        let UiState {
-            focus,
-            anim,
-            interactions,
-            screen,
-            cursor,
-            ..
-        } = &mut **state;
-        let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-            .with_enabled(enabled)
-            .with_active_layer(layer)
-            .with_style(self.style_stack.last().expect("style stack is never empty"))
-            .with_cursor(cursor)
-            .with_animations(anim)
-            .with_interactions(interactions);
-        Some(body(&mut ctx))
+        self.draw_with_state(|ctx, _| body(ctx))
     }
 
     /// Sense pointer interaction over an explicit **screen-space** `rect`,
@@ -2190,57 +2155,27 @@ impl<'a> UiContext<'a> {
     /// `default_field_width`; height is
     /// `theme.input_height`. Auto-advances by the height.
     pub fn slider(&mut self, id: DragId, value: f32, min: f32, max: f32, w: Option<f32>) -> f32 {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return value,
+        let Some((_, theme)) = self.interactive_refs() else {
+            return value;
         };
         let width = w.unwrap_or_else(|| self.default_field_width());
-        let height = theme.input_height;
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let new_value = {
-            // Disjoint field borrows: `self.backend` (list) and `self.state`'s
-            // `drag`/`focus` fields (the slider needs the drag arbiter; the
-            // DrawContext carries focus even though the slider registers none).
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::slider requires interactive state");
-                    return value;
-                }
-            };
-            let mut ctx = DrawContext::new(
-                list,
-                &mut state.focus,
-                theme,
-                &local_input,
-                state.screen[0],
-                state.screen[1],
-            )
-            .with_enabled(!self.input_disabled)
-            .with_active_layer(self.drawing_layers.last().copied())
-            .with_style(self.style_stack.last().expect("style stack is never empty"))
-            .with_cursor(&mut state.cursor);
-            // Reuse the DragId value as the FocusId so the slider is also
-            // keyboard-adjustable (arrow keys) through the façade.
+        // Reuse the DragId value as the FocusId so the slider is also
+        // keyboard-adjustable (arrow keys) through the façade.
+        self.place_widget(width, theme.input_height, |rect, ctx, retained| {
             Slider::new(min, max)
                 .focusable(id)
-                .draw(value, id, &mut state.drag, local, &mut ctx)
+                .draw(value, id, retained.drag, rect, ctx)
                 .value
-        };
-        self.advance(height);
-        new_value
+        })
+        .unwrap_or(value)
     }
 
     /// Draw a checkbox with `label` and current `checked` state; return the new
     /// checked state (toggles on click). The widget is stateless, so no id is
     /// needed. Auto-advances by `max(font_size, 20)`.
     pub fn checkbox(&mut self, label: &str, checked: bool) -> bool {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return checked,
+        let Some((_, theme)) = self.interactive_refs() else {
+            return checked;
         };
         let checkbox = Checkbox::new();
         let styles = StyleResolver::with_overlay(
@@ -2248,40 +2183,16 @@ impl<'a> UiContext<'a> {
             self.style_stack.last().expect("style stack is never empty"),
         );
         let (width, height) = checkbox.intrinsic_size(label, self.backend.list_mut(), &styles);
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let fid = self
-            .state
-            .as_mut()
-            .map(|s| s.auto_id())
-            .expect("checkbox requires interactive state");
-        let toggled = {
-            let list = self.backend.list_mut();
-            let state = self
-                .state
-                .as_mut()
-                .expect("checkbox requires interactive state");
-            let UiState {
-                focus,
-                anim,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor)
-                .with_animations(anim);
+        let Some(fid) = self.auto_id() else {
+            return checked;
+        };
+        let toggled = self.place_widget(width, height, |rect, ctx, _| {
             checkbox
                 .focusable(fid)
                 .animated(fid)
-                .draw(checked, label, local, &mut ctx)
-        };
-        self.advance(height);
-        if toggled { !checked } else { checked }
+                .draw(checked, label, rect, ctx)
+        });
+        checked != toggled.unwrap_or(false)
     }
 
     /// Draw a vertical radio group over `options` with `selected` highlighted;
@@ -2290,9 +2201,8 @@ impl<'a> UiContext<'a> {
     /// is auto-assigned so the group joins the Tab ring. Auto-advances by the
     /// group's full height.
     pub fn radio_group(&mut self, options: &[&str], selected: usize) -> usize {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return selected,
+        let Some((_, theme)) = self.interactive_refs() else {
+            return selected;
         };
         let n = options.len();
         if n == 0 {
@@ -2304,38 +2214,16 @@ impl<'a> UiContext<'a> {
         let gap = theme.spacing;
         let height = n as f32 * row_h + (n as f32 - 1.0) * gap;
         let width = self.default_field_width();
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let fid = self
-            .state
-            .as_mut()
-            .map(|s| s.auto_id())
-            .expect("radio_group requires interactive state");
-        let changed = {
-            let list = self.backend.list_mut();
-            let state = self
-                .state
-                .as_mut()
-                .expect("radio_group requires interactive state");
-            let mut ctx = DrawContext::new(
-                list,
-                &mut state.focus,
-                theme,
-                &local_input,
-                state.screen[0],
-                state.screen[1],
-            )
-            .with_enabled(!self.input_disabled)
-            .with_active_layer(self.drawing_layers.last().copied())
-            .with_style(self.style_stack.last().expect("style stack is never empty"))
-            .with_cursor(&mut state.cursor);
+        let Some(fid) = self.auto_id() else {
+            return selected;
+        };
+        self.place_widget(width, height, |rect, ctx, _| {
             RadioGroup::new(options)
                 .focusable(fid)
-                .draw(selected, local, &mut ctx)
-        };
-        self.advance(height);
-        changed.unwrap_or(selected)
+                .draw(selected, rect, ctx)
+        })
+        .flatten()
+        .unwrap_or(selected)
     }
 
     /// Draw an atlas image (by key) of size `w`×`h` at the aligned origin and
@@ -2475,44 +2363,21 @@ impl<'a> UiContext<'a> {
         create: impl FnOnce(f32, f32, f32, f32) -> TextInput,
         draw: impl FnOnce(&mut TextInput, Rect, FocusId, &mut DrawContext),
     ) -> bool {
-        let Some((input, theme)) = self.interactive_refs() else {
-            return false;
-        };
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let changed = {
-            // Disjoint field borrows: `self.backend` (list) and `self.state`.
-            let list = self.backend.list_mut();
-            let Some(state) = self.state.as_mut() else {
-                debug_assert!(false, "text-editing verbs require interactive state");
-                return false;
-            };
-            let UiState {
-                text_inputs,
-                focus,
-                anim,
-                interactions,
-                clipboard_get,
-                clipboard_set,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let ti = text_inputs.entry(id).or_insert_with(|| {
-                let mut t = create(local.x, local.y, local.width, local.height);
+        self.place_widget(width, height, |rect, ctx, retained| {
+            let ti = retained.text_inputs.entry(id).or_insert_with(|| {
+                let mut t = create(rect.x, rect.y, rect.width, rect.height);
                 t.value = buffer.clone();
                 t.cursor_pos = t.value.len();
                 t
             });
-            ti.x = local.x;
-            ti.y = local.y;
-            ti.width = local.width;
-            ti.height = local.height;
-            if let Some(get) = clipboard_get {
+            ti.x = rect.x;
+            ti.y = rect.y;
+            ti.width = rect.width;
+            ti.height = rect.height;
+            if let Some(get) = retained.clipboard_get {
                 ti.set_shared_clipboard_get(get.clone());
             }
-            if let Some(set) = clipboard_set {
+            if let Some(set) = retained.clipboard_set {
                 ti.set_shared_clipboard_set(set.clone());
             }
             ti.placeholder.clear();
@@ -2521,14 +2386,7 @@ impl<'a> UiContext<'a> {
             if ti.value != *buffer {
                 ti.set_value(buffer);
             }
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor)
-                .with_animations(anim)
-                .with_interactions(interactions);
-            draw(ti, local, id, &mut ctx);
+            draw(ti, rect, id, ctx);
             // The field held `buffer` going in, so comparing with it shows an
             // edit without copying a long value every frame.
             let changed = ti.value != *buffer;
@@ -2537,9 +2395,8 @@ impl<'a> UiContext<'a> {
                 buffer.push_str(&ti.value);
             }
             changed
-        };
-        self.advance(height);
-        changed
+        })
+        .unwrap_or(false)
     }
 
     /// Multi-line text field (textarea). Like [`text_input`](Self::text_input)
@@ -2634,51 +2491,26 @@ impl<'a> UiContext<'a> {
         decimals: usize,
         w: Option<f32>,
     ) -> bool {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return false,
+        let Some((_, theme)) = self.interactive_refs() else {
+            return false;
         };
         let width = w.unwrap_or_else(|| self.default_field_width());
-        let height = theme.input_height;
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let changed = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::number_input requires interactive state");
-                    return false;
-                }
-            };
-            let UiState {
-                text_inputs,
-                focus,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let ti = text_inputs
+        self.place_widget(width, theme.input_height, |rect, ctx, retained| {
+            let ti = retained
+                .text_inputs
                 .entry(id)
-                .or_insert_with(|| TextInput::new(local.x, local.y, local.width, local.height));
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor);
+                .or_insert_with(|| TextInput::new(rect.x, rect.y, rect.width, rect.height));
             let out = NumberInput::new()
                 .with_range(min, max)
                 .with_step(step)
                 .with_decimals(decimals)
-                .draw(*value, id, ti, local, &mut ctx);
+                .draw(*value, id, ti, rect, ctx);
             if out.changed {
                 *value = out.value;
             }
             out.changed
-        };
-        self.advance(height);
-        changed
+        })
+        .unwrap_or(false)
     }
 
     /// Draw a fully-configured [`TreeNode`] at the current indentation depth and
@@ -2703,17 +2535,13 @@ impl<'a> UiContext<'a> {
     ///
     /// Expansion + selection persist in [`UiState::tree`] keyed by `id`.
     pub fn tree_row(&mut self, id: TreeId, node: TreeNode) -> TreeNodeOutput {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return TreeNodeOutput::default(),
+        let Some((_, theme)) = self.interactive_refs() else {
+            return TreeNodeOutput::default();
         };
         let height = StyleResolver::with_overlay_opt(theme, self.style_stack.last())
             .scalar(StyleKey::ListRowHeight);
         let width = self.default_field_width();
         let depth = self.tree_depth;
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
         // The whole tree is one Tab stop: wire its focus id and register it in
         // the ring exactly once per frame (the first enabled row drawn).
         let enabled = !self.input_disabled;
@@ -2725,35 +2553,16 @@ impl<'a> UiContext<'a> {
                 s.focus.register_in(TREE_FOCUS_ID, layer);
             }
         }
-        let out = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::tree_row requires interactive state");
-                    return TreeNodeOutput::default();
+        let out = self
+            .place_widget(width, height, |rect, ctx, retained| {
+                let out = node.with_depth(depth).draw(id, rect, retained.tree, ctx);
+                // Focus ring on the selected row while the tree holds keyboard focus.
+                if ctx.focus.is_focused(TREE_FOCUS_ID) && retained.tree.is_selected(id) {
+                    ctx.draw_focus_ring(rect);
                 }
-            };
-            let UiState {
-                tree,
-                focus,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor);
-            let out = node.with_depth(depth).draw(id, local, tree, &mut ctx);
-            // Focus ring on the selected row while the tree holds keyboard focus.
-            if ctx.focus.is_focused(TREE_FOCUS_ID) && tree.is_selected(id) {
-                ctx.draw_focus_ring(local);
-            }
-            out
-        };
-        self.advance(height);
+                out
+            })
+            .unwrap_or_default();
         if out.expanded {
             self.tree_depth += 1;
         }
@@ -2850,38 +2659,13 @@ impl<'a> UiContext<'a> {
         h: f32,
         content: impl FnOnce(&PressState, &mut DrawContext),
     ) -> bool {
-        let Some((input, theme)) = self.interactive_refs() else {
+        let Some(fid) = self.auto_id() else {
             return false;
         };
-        let world = self.place_rect(w, h);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let clicked = {
-            let list = self.backend.list_mut();
-            let state = self
-                .state
-                .as_mut()
-                .expect("pressable requires interactive state");
-            let fid = state.auto_id();
-            let UiState {
-                focus,
-                anim,
-                interactions,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor)
-                .with_animations(anim)
-                .with_interactions(interactions);
-            key.focusable(fid).draw(local, &mut ctx, content).clicked
-        };
-        self.advance(h);
-        clicked
+        self.place_widget(w, h, |rect, ctx, _| {
+            key.focusable(fid).draw(rect, ctx, content).clicked
+        })
+        .unwrap_or(false)
     }
 
     /// Draw a color picker for `hsva`, returning the (possibly updated) color.
@@ -2894,55 +2678,27 @@ impl<'a> UiContext<'a> {
         hsva: &mut Hsva,
         w: Option<f32>,
     ) -> ColorPickerOutput {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => {
-                return ColorPickerOutput {
-                    hsva: *hsva,
-                    rgba: [hsva.h, hsva.s, hsva.v, hsva.a],
-                    changed: false,
-                    dragging: false,
-                };
-            }
+        let current = *hsva;
+        let idle = ColorPickerOutput {
+            hsva: current,
+            rgba: [current.h, current.s, current.v, current.a],
+            changed: false,
+            dragging: false,
+        };
+        let Some((_, theme)) = self.interactive_refs() else {
+            return idle;
         };
         let width = w.unwrap_or_else(|| self.default_field_width());
         // Pick a square height that gives room for the SV field + hue bar + gap.
         let height = width * 0.75 + theme.input_height + theme.spacing;
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let out = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::color_picker requires interactive state");
-                    return ColorPickerOutput {
-                        hsva: *hsva,
-                        rgba: [hsva.h, hsva.s, hsva.v, hsva.a],
-                        changed: false,
-                        dragging: false,
-                    };
-                }
-            };
-            let UiState {
-                drag,
-                focus,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor);
-            ColorPicker::new().draw(*hsva, id, drag, local, &mut ctx)
-        };
+        let out = self
+            .place_widget(width, height, |rect, ctx, retained| {
+                ColorPicker::new().draw(current, id, retained.drag, rect, ctx)
+            })
+            .unwrap_or(idle);
         if out.changed {
             *hsva = out.hsva;
         }
-        self.advance(height);
         out
     }
 
@@ -2950,39 +2706,11 @@ impl<'a> UiContext<'a> {
     /// `id` is a stable [`DragId`]; the handle claims the drag only when the
     /// capture is free and the press lands on its rect. Auto-advances by `h`.
     pub fn drag_handle(&mut self, id: DragId, w: Option<f32>, h: f32) -> DragHandleOutput {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return DragHandleOutput::idle(),
-        };
         let width = w.unwrap_or_else(|| self.default_field_width());
-        let world = self.place_rect(width, h);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let out = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::drag_handle requires interactive state");
-                    return DragHandleOutput::idle();
-                }
-            };
-            let UiState {
-                drag,
-                focus,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor);
-            DragHandle::new().draw(id, drag, local, &mut ctx)
-        };
-        self.advance(h);
-        out
+        self.place_widget(width, h, |rect, ctx, retained| {
+            DragHandle::new().draw(id, retained.drag, rect, ctx)
+        })
+        .unwrap_or_else(DragHandleOutput::idle)
     }
 
     /// The surface's [`DragCapture`], for a widget that runs its own drag
@@ -3117,9 +2845,8 @@ impl<'a> UiContext<'a> {
     /// [`draw_dropdown_layer`](UiState::draw_dropdown_layer). Auto-advances by
     /// `theme.input_height`.
     pub fn dropdown(&mut self, id: DropdownId, options: &[&str], selected: usize, w: Option<f32>) {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return,
+        let Some((_, theme)) = self.interactive_refs() else {
+            return;
         };
         let dropdown = Dropdown::new(options, selected);
         let styles = StyleResolver::with_overlay(
@@ -3127,34 +2854,9 @@ impl<'a> UiContext<'a> {
             self.style_stack.last().expect("style stack is never empty"),
         );
         let (fit_width, height) = dropdown.intrinsic_size(self.backend.list_mut(), &styles);
-        let width = w.unwrap_or(fit_width);
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let _output = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::dropdown requires interactive state");
-                    return;
-                }
-            };
-            let UiState {
-                dropdowns,
-                focus,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor);
-            dropdown.draw(id, local, dropdowns, &mut ctx)
-        };
-        self.advance(height);
+        self.place_widget(w.unwrap_or(fit_width), height, |rect, ctx, retained| {
+            dropdown.draw(id, rect, retained.dropdowns, ctx);
+        });
     }
 
     // ── newly exposed widgets ────────────────────────────────────────
@@ -3172,48 +2874,21 @@ impl<'a> UiContext<'a> {
     /// to it; otherwise it gets an auto-assigned one. Auto-advances by the
     /// toggle's intrinsic height.
     pub fn toggle_with(&mut self, toggle: Toggle, on: bool) -> bool {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return on,
+        let Some((_, theme)) = self.interactive_refs() else {
+            return on;
         };
         let styles = StyleResolver::with_overlay(
             theme,
             self.style_stack.last().expect("style stack is never empty"),
         );
         let (width, height) = toggle.intrinsic_size(self.backend.list_mut(), &styles);
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let fid = match toggle.focus_id() {
-            Some(id) => id,
-            None => self
-                .state
-                .as_mut()
-                .map(|s| s.auto_id())
-                .expect("toggle requires interactive state"),
+        let Some(fid) = toggle.focus_id().or_else(|| self.auto_id()) else {
+            return on;
         };
-        let new_state = {
-            let list = self.backend.list_mut();
-            let state = self
-                .state
-                .as_mut()
-                .expect("toggle requires interactive state");
-            let mut ctx = DrawContext::new(
-                list,
-                &mut state.focus,
-                theme,
-                &local_input,
-                state.screen[0],
-                state.screen[1],
-            )
-            .with_enabled(!self.input_disabled)
-            .with_active_layer(self.drawing_layers.last().copied())
-            .with_style(self.style_stack.last().expect("style stack is never empty"))
-            .with_cursor(&mut state.cursor);
-            toggle.focusable(fid).draw(on, local, &mut ctx)
-        };
-        self.advance(height);
-        new_state
+        self.place_widget(width, height, |rect, ctx, _| {
+            toggle.focusable(fid).draw(on, rect, ctx)
+        })
+        .unwrap_or(on)
     }
 
     /// Tag input ([`TagInput`]): a well of removable tags followed by the
@@ -3409,9 +3084,8 @@ impl<'a> UiContext<'a> {
     /// [`FocusId`] is auto-assigned so it joins the Tab ring. Auto-advances
     /// by the chip's height.
     pub fn filter_chip(&mut self, label: &str, on: bool) -> bool {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return on,
+        let Some((_, theme)) = self.interactive_refs() else {
+            return on;
         };
         let chip = FilterChip::new(label).on(on);
         let styles = StyleResolver::with_overlay(
@@ -3419,38 +3093,14 @@ impl<'a> UiContext<'a> {
             self.style_stack.last().expect("style stack is never empty"),
         );
         let width = chip.width(self.backend.list_mut(), &styles);
-        let chip_h = FilterChip::height(&styles);
-        let world = self.place_rect(width, chip_h);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let fid = self
-            .state
-            .as_mut()
-            .map(|s| s.auto_id())
-            .expect("filter_chip requires interactive state");
-        let flipped = {
-            let list = self.backend.list_mut();
-            let state = self
-                .state
-                .as_mut()
-                .expect("filter_chip requires interactive state");
-            let UiState {
-                focus,
-                anim,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor)
-                .with_animations(anim);
-            chip.focusable(fid).draw(local, &mut ctx)
+        let height = FilterChip::height(&styles);
+        let Some(fid) = self.auto_id() else {
+            return on;
         };
-        self.advance(chip_h);
-        on != flipped
+        let flipped = self.place_widget(width, height, |rect, ctx, _| {
+            chip.focusable(fid).draw(rect, ctx)
+        });
+        on != flipped.unwrap_or(false)
     }
 
     /// Draw a keycap decoration (a physical-key label). Does **not**
@@ -3540,50 +3190,20 @@ impl<'a> UiContext<'a> {
     /// any, joins the Tab ring. Returns whether the action was clicked.
     /// Auto-advances by `h`.
     pub fn empty_state(&mut self, es: &EmptyState<'_>, h: f32) -> bool {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return false,
-        };
         let width = self.default_field_width();
-        let world = self.place_rect(width, h);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let fid = self
-            .state
-            .as_mut()
-            .map(|s| s.auto_id())
-            .expect("empty_state requires interactive state");
-        let clicked = {
-            let list = self.backend.list_mut();
-            let state = self
-                .state
-                .as_mut()
-                .expect("empty_state requires interactive state");
-            let UiState {
-                focus,
-                anim,
-                interactions,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor)
-                .with_animations(anim)
-                .with_interactions(interactions);
-            es.action_focus_or(fid).draw(local, &mut ctx)
+        let Some(fid) = self.auto_id() else {
+            return false;
         };
-        self.advance(h);
-        clicked
+        self.place_widget(width, h, |rect, ctx, _| {
+            es.action_focus_or(fid).draw(rect, ctx)
+        })
+        .unwrap_or(false)
     }
 
     /// Draw a breadcrumb trail. Returns `Some(index)` when a non-final segment
     /// is clicked. Auto-advances by the trail height.
     pub fn breadcrumb(&mut self, segments: &[&str]) -> Option<usize> {
-        let (input, theme) = self.interactive_refs()?;
+        let (_, theme) = self.interactive_refs()?;
         let bc = Breadcrumb::new(segments);
         let styles = StyleResolver::with_overlay(
             theme,
@@ -3591,82 +3211,25 @@ impl<'a> UiContext<'a> {
         );
         let width = bc.intrinsic_width(self.backend.list_mut(), &styles);
         let height = styles.scalar(StyleKey::FontSize) + 4.0;
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let clicked = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::breadcrumb requires interactive state");
-                    return None;
-                }
-            };
-            let mut ctx = DrawContext::new(
-                list,
-                &mut state.focus,
-                theme,
-                &local_input,
-                state.screen[0],
-                state.screen[1],
-            )
-            .with_enabled(!self.input_disabled)
-            .with_active_layer(self.drawing_layers.last().copied())
-            .with_style(self.style_stack.last().expect("style stack is never empty"))
-            .with_cursor(&mut state.cursor);
-            bc.draw(local, &mut ctx)
-        };
-        self.advance(height);
-        clicked
+        self.place_widget(width, height, |rect, ctx, _| bc.draw(rect, ctx))?
     }
 
     /// Draw a page navigator (prev/next arrows, optional numeric keys).
     /// Returns [`PagerOutput`] with the (possibly changed) page index.
     /// Auto-advances by `theme.input_height`.
     pub fn pager(&mut self, page: usize, total: usize, w: Option<f32>) -> PagerOutput {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => {
-                return PagerOutput {
-                    changed: false,
-                    page,
-                };
-            }
+        let idle = PagerOutput {
+            changed: false,
+            page,
+        };
+        let Some((_, theme)) = self.interactive_refs() else {
+            return idle;
         };
         let width = w.unwrap_or_else(|| self.default_field_width());
-        let height = theme.input_height;
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let out = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::pager requires interactive state");
-                    return PagerOutput {
-                        changed: false,
-                        page,
-                    };
-                }
-            };
-            let mut ctx = DrawContext::new(
-                list,
-                &mut state.focus,
-                theme,
-                &local_input,
-                state.screen[0],
-                state.screen[1],
-            )
-            .with_enabled(!self.input_disabled)
-            .with_active_layer(self.drawing_layers.last().copied())
-            .with_style(self.style_stack.last().expect("style stack is never empty"))
-            .with_cursor(&mut state.cursor);
-            Pager::new().draw(page, total, local, &mut ctx)
-        };
-        self.advance(height);
-        out
+        self.place_widget(width, theme.input_height, |rect, ctx, _| {
+            Pager::new().draw(page, total, rect, ctx)
+        })
+        .unwrap_or(idle)
     }
 
     /// Draw a thumbnail asset grid. Returns [`AssetGridOutput`] with a clicked
@@ -3678,39 +3241,11 @@ impl<'a> UiContext<'a> {
         selected: usize,
         h: f32,
     ) -> AssetGridOutput {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return AssetGridOutput::default(),
-        };
         let width = self.default_field_width();
-        let world = self.place_rect(width, h);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let out = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::asset_grid requires interactive state");
-                    return AssetGridOutput::default();
-                }
-            };
-            let mut ctx = DrawContext::new(
-                list,
-                &mut state.focus,
-                theme,
-                &local_input,
-                state.screen[0],
-                state.screen[1],
-            )
-            .with_enabled(!self.input_disabled)
-            .with_active_layer(self.drawing_layers.last().copied())
-            .with_style(self.style_stack.last().expect("style stack is never empty"))
-            .with_cursor(&mut state.cursor);
-            AssetGrid::new(items, glyph).draw(local, selected, &mut ctx)
-        };
-        self.advance(h);
-        out
+        self.place_widget(width, h, |rect, ctx, _| {
+            AssetGrid::new(items, glyph).draw(rect, selected, ctx)
+        })
+        .unwrap_or_default()
     }
 
     /// Draw a multi-row XYZ vector editor. `scrub` is the caller-owned drag
@@ -3722,48 +3257,19 @@ impl<'a> UiContext<'a> {
         rows: &[(&str, [f32; 3])],
         scrub: &mut Option<VectorScrub>,
     ) -> VectorFieldOutput {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => {
-                return VectorFieldOutput {
-                    changed: Vec::new(),
-                };
-            }
+        let idle = || VectorFieldOutput {
+            changed: Vec::new(),
+        };
+        let Some((_, theme)) = self.interactive_refs() else {
+            return idle();
         };
         let width = self.default_field_width();
-        let vf = VectorField::new(rows);
-        let cell_h = theme.input_height;
-        let height = vf.height(cell_h);
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let out = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::vector_field requires interactive state");
-                    return VectorFieldOutput {
-                        changed: Vec::new(),
-                    };
-                }
-            };
-            let UiState {
-                drag,
-                focus,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor);
-            vf.draw(local, scrub, drag, id, &mut ctx)
-        };
-        self.advance(height);
-        out
+        let field = VectorField::new(rows);
+        let height = field.height(theme.input_height);
+        self.place_widget(width, height, |rect, ctx, retained| {
+            field.draw(rect, scrub, retained.drag, id, ctx)
+        })
+        .unwrap_or_else(idle)
     }
 
     /// Draw a gradient ramp bar with draggable stop handles. `selected` is the
@@ -3776,52 +3282,17 @@ impl<'a> UiContext<'a> {
         selected: usize,
         drag_stop: &mut Option<usize>,
     ) -> RampOutput {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => {
-                return RampOutput {
-                    dragging: None,
-                    dragged_pos: None,
-                    insert_requested: false,
-                    click_pos: 0.0,
-                };
-            }
-        };
         let width = self.default_field_width();
         let height = 36.0; // bar (18px) + handle headroom (18px)
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let out = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::gradient_ramp requires interactive state");
-                    return RampOutput {
-                        dragging: None,
-                        dragged_pos: None,
-                        insert_requested: false,
-                        click_pos: 0.0,
-                    };
-                }
-            };
-            let UiState {
-                drag,
-                focus,
-                screen,
-                cursor,
-                ..
-            } = &mut **state;
-            let mut ctx = DrawContext::new(list, focus, theme, &local_input, screen[0], screen[1])
-                .with_enabled(!self.input_disabled)
-                .with_active_layer(self.drawing_layers.last().copied())
-                .with_style(self.style_stack.last().expect("style stack is never empty"))
-                .with_cursor(cursor);
-            draw_gradient_ramp(local, stops, selected, drag_stop, drag, id, &mut ctx)
-        };
-        self.advance(height);
-        out
+        self.place_widget(width, height, |rect, ctx, retained| {
+            draw_gradient_ramp(rect, stops, selected, drag_stop, retained.drag, id, ctx)
+        })
+        .unwrap_or(RampOutput {
+            dragging: None,
+            dragged_pos: None,
+            insert_requested: false,
+            click_pos: 0.0,
+        })
     }
 
     /// Draw the trigger well of a combo box (editable dropdown). Returns
@@ -3835,40 +3306,14 @@ impl<'a> UiContext<'a> {
         focused: bool,
         w: Option<f32>,
     ) -> ComboOutput {
-        let (input, theme) = match self.interactive_refs() {
-            Some(v) => v,
-            None => return ComboOutput::default(),
+        let Some((_, theme)) = self.interactive_refs() else {
+            return ComboOutput::default();
         };
         let width = w.unwrap_or_else(|| self.default_field_width());
-        let height = theme.input_height;
-        let world = self.place_rect(width, height);
-        let inv = self.backend.list_mut().current_transform().inverse();
-        let (local, local_input) = self.localize(inv, world, input);
-        let out = {
-            let list = self.backend.list_mut();
-            let state = match self.state.as_mut() {
-                Some(s) => s,
-                None => {
-                    debug_assert!(false, "UiContext::combo_box requires interactive state");
-                    return ComboOutput::default();
-                }
-            };
-            let mut ctx = DrawContext::new(
-                list,
-                &mut state.focus,
-                theme,
-                &local_input,
-                state.screen[0],
-                state.screen[1],
-            )
-            .with_enabled(!self.input_disabled)
-            .with_active_layer(self.drawing_layers.last().copied())
-            .with_style(self.style_stack.last().expect("style stack is never empty"))
-            .with_cursor(&mut state.cursor);
-            draw_combo_trigger(local, label, open, focused, &mut ctx)
-        };
-        self.advance(height);
-        out
+        self.place_widget(width, theme.input_height, |rect, ctx, _| {
+            draw_combo_trigger(rect, label, open, focused, ctx)
+        })
+        .unwrap_or_default()
     }
 
     /// Open a modal layer covering `rect`. Subsequent draw calls go to the
@@ -4376,6 +3821,29 @@ mod tests {
             clicks = (bottom, over);
         }
         clicks
+    }
+
+    #[test]
+    fn a_checkbox_or_filter_chip_under_a_button_does_not_take_its_click() {
+        type Under = fn(&mut UiContext) -> bool;
+        let theme = Theme::default();
+        let cases: [(&str, Under); 2] = [
+            ("checkbox", |ui| ui.checkbox("Under", false)),
+            ("filter_chip", |ui| ui.filter_chip("Under", false)),
+        ];
+        for (name, under) in cases {
+            let clicks = |covered: bool| {
+                after_a_frame(&theme, click_at(10.0, 10.0), |ui| {
+                    ui.set_auto_advance(false);
+                    let flipped = under(ui);
+                    let over = covered && ui.text_button("Over", Some(100.0), Some(30.0));
+                    (flipped, over)
+                })
+                .0
+            };
+            assert_eq!(clicks(false), (true, false), "{name} alone");
+            assert_eq!(clicks(true), (false, true), "{name} under a button");
+        }
     }
 
     /// Where a host-pushed layer's content is drawn, relative to the base.
@@ -6007,21 +5475,18 @@ mod tests {
     #[test]
     fn checkbox_toggles_on_click() {
         let theme = Theme::default();
-        let input = click_at(5.0, 5.0); // inside the box (fitted to row height)
-        let mut state = UiState::new();
-        let mut list = DrawList::new();
-        let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
-        assert!(ui.checkbox("on", false)); // false -> toggled -> true
+        // Inside the box (fitted to row height).
+        let click = click_at(5.0, 5.0);
+        let (checked, _) = after_a_frame(&theme, click, |ui| ui.checkbox("on", false));
+        assert!(checked);
     }
 
     #[test]
     fn checkbox_no_toggle_when_clicked_away() {
         let theme = Theme::default();
-        let input = click_at(2000.0, 2000.0);
-        let mut state = UiState::new();
-        let mut list = DrawList::new();
-        let mut ui = UiContext::interactive(&mut list, &input, &mut state, &theme);
-        assert!(!ui.checkbox("on", false)); // unchanged
+        let click = click_at(2000.0, 2000.0);
+        let (checked, _) = after_a_frame(&theme, click, |ui| ui.checkbox("on", false));
+        assert!(!checked);
     }
 
     #[test]
