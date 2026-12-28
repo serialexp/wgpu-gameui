@@ -130,6 +130,10 @@ fn cases() -> Vec<Case> {
         case!("AssetGrid", [40.0, 40.0], (), |_, ctx, _| {
             format!("{:?}", AssetGrid::new(&["a", "b"], "x").draw(BOX, 1, ctx))
         }),
+        case!("SpanTabs", [160.0, 22.0], (), |_, ctx, _| {
+            let tabs = [SpanTab::new("One"), SpanTab::new("Two")];
+            format!("{:?}", SpanTabs::new(&tabs).draw_focusable(BAR, 0, ID, ctx))
+        }),
         case!("Breadcrumb", [16.0, 22.0], (), |_, ctx, _| {
             format!("{:?}", Breadcrumb::new(&["World", "Props"]).draw(BAR, ctx))
         }),

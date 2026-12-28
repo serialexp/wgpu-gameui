@@ -28,6 +28,15 @@ then the dated batches in the order they were written.
       (badge tones, `StatusDot`, `Severity::accent`, the file dialog's folder)
       and plain black shade lines.
 
+## `SpanTabs` from the keyboard and a gamepad (2026-12-28)
+
+- [x] **`SpanTabs` takes focus** with `SpanTabs::draw_focusable(rect, active,
+      id, ctx)`: one stop of the Tab ring, its ring on the open tab. Left and
+      Right pick the next enabled tab, round the ends; Home and End the first
+      and last, as in Forge. `draw` stays the pointer-only way for code
+      without a `DrawContext`. The settings view's choices use it, which gives
+      them Home and End.
+
 ## Widgets under other widgets (2026-12-28)
 
 - [x] **P2 — Resolve every widget through the interaction scene.** A click on

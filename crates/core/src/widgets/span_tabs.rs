@@ -11,7 +11,7 @@ use crate::layout::Rect;
 use crate::shadow::{BoxShadow, CornerRadii};
 use crate::style::{Ink, StyleKey, StyleResolver, TextSize};
 
-use super::DrawList;
+use super::{DrawContext, DrawList, FocusId};
 
 /// Space inside the strip's left and right edges, and between tabs.
 const STRIP_PAD: f32 = 3.0;
@@ -133,6 +133,9 @@ impl<'a> SpanTabs<'a> {
 
     /// Draw the strip filling `rect` with tab `active` selected. Returns the
     /// index of a tab clicked this frame (never a disabled or the active one).
+    ///
+    /// Only the pointer works it; [`draw_focusable`](Self::draw_focusable)
+    /// takes the keyboard and a gamepad too.
     pub fn draw(
         &self,
         rect: Rect,
@@ -141,6 +144,79 @@ impl<'a> SpanTabs<'a> {
         s: &StyleResolver,
         input: &InputState,
     ) -> Option<usize> {
+        self.paint(rect, active, list, s, input).clicked
+    }
+
+    /// Draw the strip as one stop of the Tab ring, under `id`: focus rests on
+    /// the open tab, Left and Right (the arrow keys or a gamepad's) pick the
+    /// enabled tab before or after it, round the ends, and Home and End the
+    /// first and last. A click focuses the strip. Returns the index of the tab
+    /// picked this frame, by either.
+    pub fn draw_focusable(
+        &self,
+        rect: Rect,
+        active: usize,
+        id: FocusId,
+        ctx: &mut DrawContext,
+    ) -> Option<usize> {
+        ctx.area(rect, |ctx| {
+            ctx.push_debug_scope_rect("SpanTabs", rect);
+            ctx.register_focus(id);
+            let s = ctx.styles();
+            let painted = self.paint(rect, active, ctx.draw_list, &s, ctx.input);
+            if painted.hovers_another {
+                ctx.request_cursor(crate::CursorIcon::Pointer);
+            }
+            let mut picked = painted.clicked;
+            if picked.is_some() {
+                ctx.focus.request(id);
+            }
+            if ctx.focus.is_focused(id) {
+                picked = picked.or_else(|| self.keyed(active, ctx.input));
+                if active < self.tabs.len() {
+                    ctx.draw_focus_ring(self.face(rect, active, true));
+                }
+            }
+            ctx.pop_debug_scope();
+            picked
+        })
+    }
+
+    /// The tab the keys pick from `active`, if it is another one.
+    fn keyed(&self, active: usize, input: &InputState) -> Option<usize> {
+        let n = self.tabs.len();
+        let enabled = |&i: &usize| !self.tabs[i].disabled;
+        let to = if input.nav.right != input.nav.left {
+            let (at, right) = (active.min(n), input.nav.right);
+            (1..n)
+                .map(|step| (at + if right { step } else { n - step }) % n)
+                .find(enabled)
+        } else if input.key_home {
+            (0..n).find(enabled)
+        } else if input.key_end {
+            (0..n).rev().find(enabled)
+        } else {
+            None
+        };
+        to.filter(|&to| to != active)
+    }
+
+    /// The face of tab `i` in a strip filling `rect`. The active tab reaches
+    /// the rule; the others stop above it.
+    fn face(&self, rect: Rect, i: usize, on: bool) -> Rect {
+        let slot = self.slot(rect, i);
+        let y = if on { slot.y + STEP } else { slot.y };
+        Rect::new(slot.x, y, slot.width, slot.height - STEP - 1.0)
+    }
+
+    fn paint(
+        &self,
+        rect: Rect,
+        active: usize,
+        list: &mut DrawList,
+        s: &StyleResolver,
+        input: &InputState,
+    ) -> Painted {
         let chrome = s.span_tabs();
         let (lit, rule) = (chrome.highlight, chrome.rule);
         list.vertical_gradient(rect, chrome.strip[0], chrome.strip[1]);
@@ -153,20 +229,17 @@ impl<'a> SpanTabs<'a> {
             rule.color,
         );
         let radius = s.scalar(StyleKey::BorderRadius);
-        let mut clicked = None;
+        let mut out = Painted::default();
         for (i, tab) in self.tabs.iter().enumerate() {
-            let slot = self.slot(rect, i);
             let on = i == active;
-            // The active tab reaches the rule; the others stop above it.
-            let r = if on {
-                Rect::new(slot.x, slot.y + STEP, slot.width, slot.height - STEP - 1.0)
-            } else {
-                Rect::new(slot.x, slot.y, slot.width, slot.height - STEP - 1.0)
-            };
+            let r = self.face(rect, i, on);
             let hovered =
                 !tab.disabled && !input.mouse_consumed && r.contains(input.mouse_x, input.mouse_y);
-            if hovered && !on && input.mouse_clicked {
-                clicked = Some(i);
+            if hovered && !on {
+                out.hovers_another = true;
+                if input.mouse_clicked {
+                    out.clicked = Some(i);
+                }
             }
             let fade = if tab.disabled { DISABLED_ALPHA } else { 1.0 };
             let a = |mut c: [f32; 4]| {
@@ -197,8 +270,16 @@ impl<'a> SpanTabs<'a> {
             }
             draw_parts(list, s, tab, r, on, fade);
         }
-        clicked
+        out
     }
+}
+
+/// What the pointer did on a strip as it was drawn.
+#[derive(Default)]
+struct Painted {
+    clicked: Option<usize>,
+    /// It is over a tab a click would open.
+    hovers_another: bool,
 }
 
 /// The room a tab's glyph, count and (when `dot`) unsaved dot take beside
@@ -430,6 +511,96 @@ mod tests {
             text.max_width < need
         });
         assert!(clipped, "the natural width is the narrowest that fits");
+    }
+
+    const ID: FocusId = 5;
+
+    /// A focusable strip under `input`, focused or not: the tab picked, whether
+    /// it holds the focus after, and whether a ring was drawn.
+    fn focusable(
+        tabs: &[SpanTab],
+        active: usize,
+        focused: bool,
+        input: &InputState,
+    ) -> (Option<usize>, bool, bool) {
+        let theme = Theme::forge();
+        let mut focus = crate::FocusState::new();
+        if focused {
+            focus.focus(ID);
+            focus.set_focus_visible(true);
+        }
+        let mut list = DrawList::new();
+        let mut ctx = DrawContext::new(&mut list, &mut focus, &theme, input, 800.0, 600.0);
+        let rect = Rect::new(0.0, 0.0, 400.0, 27.0);
+        let picked = SpanTabs::new(tabs).draw_focusable(rect, active, ID, &mut ctx);
+        let ring = list
+            .chrome_instances()
+            .any(|c| c.border == theme.focus_ring);
+        (picked, focus.is_focused(ID), ring)
+    }
+
+    fn arrow(right: bool) -> InputState {
+        let mut input = InputState::default();
+        input.nav.right = right;
+        input.nav.left = !right;
+        input
+    }
+
+    #[test]
+    fn a_focused_strip_moves_by_key_past_disabled_tabs_and_round_the_ends() {
+        let mut tabs = tabs();
+        tabs[1].disabled = true;
+        let picked = |active, input: &InputState| focusable(&tabs, active, true, input).0;
+        assert_eq!(picked(0, &arrow(true)), Some(2), "past the disabled Forum");
+        assert_eq!(
+            picked(2, &arrow(true)),
+            Some(0),
+            "past Terminal, round the end"
+        );
+        assert_eq!(picked(0, &arrow(false)), Some(2));
+        let home = InputState {
+            key_home: true,
+            ..Default::default()
+        };
+        let end = InputState {
+            key_end: true,
+            ..Default::default()
+        };
+        assert_eq!(picked(2, &home), Some(0));
+        assert_eq!(picked(0, &end), Some(2), "Terminal is disabled");
+        assert_eq!(picked(0, &home), None, "already there");
+        assert_eq!(
+            focusable(&tabs, 0, false, &arrow(true)).0,
+            None,
+            "not focused"
+        );
+        // Nothing to go to, and no tabs at all.
+        assert_eq!(focusable(&tabs[..2], 0, true, &arrow(true)).0, None);
+        assert_eq!(focusable(&[], 0, true, &arrow(true)).0, None);
+    }
+
+    #[test]
+    fn a_strip_is_a_tab_stop_with_its_ring_on_the_open_tab() {
+        let tabs = tabs();
+        let (_, _, ring) = focusable(&tabs, 0, true, &InputState::default());
+        assert!(ring);
+        let (_, focused, ring) = focusable(&tabs, 0, false, &InputState::default());
+        assert!(!focused && !ring);
+        let (picked, focused, _) = focusable(&tabs, 0, false, &click(250.0, 10.0));
+        assert_eq!(picked, Some(2));
+        assert!(focused, "a click focuses it");
+
+        // Tab reaches it.
+        let theme = Theme::forge();
+        let mut focus = crate::FocusState::new();
+        let mut tab = InputState::default();
+        tab.nav.next = true;
+        focus.begin_frame(&tab);
+        let mut list = DrawList::new();
+        let mut ctx = DrawContext::new(&mut list, &mut focus, &theme, &tab, 800.0, 600.0);
+        SpanTabs::new(&tabs).draw_focusable(Rect::new(0.0, 0.0, 400.0, 27.0), 0, ID, &mut ctx);
+        focus.end_frame(None);
+        assert!(focus.is_focused(ID));
     }
 
     #[test]

@@ -2948,19 +2948,7 @@ fn draw_control(
                 .position(|option| option.value == chosen)
                 .unwrap_or(0);
             let picked = ui
-                .with_draw_context(|cx| {
-                    cx.register_focus(id);
-                    let styles = cx.styles();
-                    let picked =
-                        SpanTabs::new(&tabs).draw(rect, active, cx.draw_list, &styles, cx.input);
-                    if picked.is_some() {
-                        cx.focus.request(id);
-                    }
-                    if cx.focus.is_focused(id) {
-                        cx.draw_focus_ring(rect);
-                    }
-                    picked
-                })
+                .with_draw_context(|cx| SpanTabs::new(&tabs).draw_focusable(rect, active, id, cx))
                 .flatten();
             picked
                 .and_then(|index| options.get(index))

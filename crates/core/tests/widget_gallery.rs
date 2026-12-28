@@ -7837,6 +7837,12 @@ fn render_gallery(
                 SpanTabs::height(&s),
             );
             SpanTabs::new(&tabs).draw(r, 0, list, &s, &input);
+            let r = flow.cell(list, "Focused", 200.0, SpanTabs::height(&s));
+            let mut focus = FocusState::new();
+            focus.focus(1);
+            focus.set_focus_visible(true);
+            let mut ctx = DrawContext::new(list, &mut focus, &theme, &input, W as f32, 600.0);
+            SpanTabs::new(&tabs[..2]).draw_focusable(r, 0, 1, &mut ctx);
         }
 
         flow.section(list, Category::Feedback, "Meter", "not in Forge");

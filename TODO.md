@@ -199,9 +199,6 @@ Found running `cargo test --workspace -- --include-ignored` on macOS (Metal).
       `SettingSection` wraps it greedily. Needs a wrap mode in the shaper
       (`WrapMode`) before the section can ask for it.
 
-- [ ] **`SpanTabs` takes no focus.** Its tabs can be clicked but not reached
-      with Tab or a gamepad; the settings view gets by with L1/R1
-      (Ctrl+Tab), but a strip used on its own can't be driven from a pad.
 - [ ] **The settings search placeholder clips in Overlay.** The page list is
       158 px wide (agent-ui's design); Overlay's larger text cuts "Search
       settings" to "Search setting" with no ellipsis. Either size the column
