@@ -1,0 +1,78 @@
+name: Tests
+
+# Every push to main and every pull request. publish.yml runs the Rust checks
+# once more before it publishes, but by then a failure holds up a release.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      # CPU-only: the tests that need a GPU are #[ignore]d.
+      - name: Test
+        run: cargo test --lib
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      # The tests turn on `paint-order-oracle` through the crate's dev-dependency
+      # on itself, so check the library as published, without it.
+      - name: Library without the test switches
+        run: cargo clippy -p wgpu-gameui --lib -- -D warnings
+
+      # The tests too: those needing a feature are gated on it.
+      - name: Library and tests without default features
+        run: cargo clippy -p wgpu-gameui --no-default-features --all-targets -- -D warnings
+
+      - name: Docs
+        run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          # A version number, not `lts/*`: resolving that alias asks github.com's
+          # API with this forge's token, which it rejects ("Bad credentials").
+          node-version: '24'
+
+      - name: Install
+        run: |
+          npm install --global pnpm@11
+          pnpm install --frozen-lockfile
+
+      - name: Types
+        run: pnpm tsc
+
+      # The `browser` and `consumers` projects render in Chromium.
+      - name: Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test
+        run: pnpm test
