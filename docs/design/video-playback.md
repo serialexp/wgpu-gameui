@@ -296,7 +296,7 @@ From reading the code (2026-10-14):
 - **The cursor shows how a widget asks the app for something.** `CursorState`
   (`src/cursor.rs:87`) collects requests while widgets draw, and the app reads the winner after
   the frame and applies it to its window. Full screen follows the same shape.
-- **No gallery category for media.** `Category` in `tests/widget_gallery.rs:285` has no `Media`.
+- **No gallery category for media.** `Category` in `tests/widget_gallery/flow.rs` has no `Media`.
 
 ### The split
 
@@ -661,4 +661,4 @@ All answered by Bart on 2026-10-14; kept with their answers for the record.
 - In gameui: `src/render/ui_renderer.rs` (sprites, pipelines), `src/render/textures.rs`,
   `src/render/ui.wgsl` (`vs_icon` / `fs_icon`), `src/widgets/file_dialog/mod.rs` (`FileSource`),
   `src/widgets/slider.rs`, `src/widgets/image.rs`, `src/frame_result.rs`,
-  `tests/widget_gallery.rs` (`Category`, `FORGE_COMPONENTS`)
+  `tests/widget_gallery/flow.rs` (`Category`)

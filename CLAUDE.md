@@ -34,8 +34,9 @@ A widget isn't done until **all** of these are true — treat it as the checklis
 2. **Unit tests.** Cover the geometry/state logic with headless tests against a
    `DrawList` (inspect `list.icons` / `list.vertices`) — no GPU needed. Respect
    `InputState::mouse_consumed` for anything clickable (layer capture).
-3. **Widget gallery.** Add a section to `tests/widget_gallery.rs` so the widget
-   is visible in the rendered gallery. This is mandatory, not optional — the
+3. **Widget gallery.** Add a section to the file for its area in
+   `tests/widget_gallery/` (or to `main.rs`) so the widget is visible in the
+   rendered gallery. This is mandatory, not optional — the
    gallery is how we eyeball every widget and catch layout/visual regressions.
    The gallery is organized like the Forge design system: one section per
    component, filed under a category.

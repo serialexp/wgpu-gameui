@@ -223,6 +223,7 @@ required-features = ["headless"]
 
 [[test]]
 name = "widget_gallery"
+path = "tests/widget_gallery/main.rs"
 required-features = ["headless", "phosphor-icons"]
 
 [[bench]]

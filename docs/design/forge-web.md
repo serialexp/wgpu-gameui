@@ -1266,5 +1266,5 @@ finding was taken. They are folded into the sections above and summarised here:
 - Forge DS artifact `https://claude.ai/artifact/Wf5APoE8UnrdnHmMveHYAh` (version
   `1797569150-6948` read on 2026-12-18)
 - `docs/design/forge-token-audit.md`, `docs/design/theme-designer.md`
-- `crates/core/tests/widget_gallery.rs` (`FORGE_COMPONENTS`)
+- `crates/core/tests/widget_gallery/flow.rs` (`ForgeManifest`)
 - agent-ui: `web/src/tokens.css`, `web/src/TouchList.tsx`, `docs/design/design-parity.md`

@@ -9,7 +9,7 @@ export interface CoverageManifest {
   components: readonly { id: string; name: string; category: string; source: string }[];
 }
 
-/** The Rust gallery's `coverage.json` (crates/core/tests/widget_gallery.rs). */
+/** The Rust gallery's `coverage.json` (crates/core/tests/widget_gallery/). */
 export interface RustReport {
   manifestDigest: string;
   gitRev: string;

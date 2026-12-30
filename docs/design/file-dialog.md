@@ -42,7 +42,7 @@ committed (2026-10-09). Each box is ticked once it is on main.
 - [ ] Keys: ↑↓ (and ←→ in grid), Enter, ⌫ and ⌘↑ up, ⌥← / ⌥→ history, type-ahead, Esc backs out a
   layer at a time, Tab ring
 - [ ] Gallery entry, so it can be screenshotted: three cells (folder / list, open / grid with
-  type chips, save / replace) in `tests/widget_gallery.rs`, which is where the gallery lives
+  type chips, save / replace) in `tests/widget_gallery/`, which is where the gallery lives
 - [ ] Tests through the frame loop: navigation, confirm per mode, new folder, pin / unpin, typed
   path errors, Esc layering
 

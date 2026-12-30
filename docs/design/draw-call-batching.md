@@ -453,7 +453,7 @@ boxes do too, once Phase 2 has split their preparation from the GPU. Sprite keys
 the texture each draw resolves to, so the tests stand in a texture per sprite
 name. The tests assert the batch count for the button grid (2) and a scroll
 view. The widget gallery's lists are built only inside `render_widget_gallery`
-(`tests/widget_gallery.rs` ~2626-2680), which needs a real renderer for its
+(`tests/widget_gallery/`), which needs a real renderer for its
 sprites, nine-slice and video, and draws through `LayerStack`; so for the
 gallery, the `#[ignore]`d GPU test `render_widget_gallery` turns on
 `UiRenderer::set_check_plan(true)` (see the paint-order wiring below) before

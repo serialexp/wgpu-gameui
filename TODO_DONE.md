@@ -7,6 +7,18 @@ then the dated batches in the order they were written.
 
 ---
 
+## No source file over 5,000 lines (2026-12-30)
+
+- [x] **P2 — Split the largest source files.** Nothing changed in the API or in
+      what is drawn (all 1000 gallery images came out identical).
+      - `text.rs` keeps the text system; its parts are in `text/` (`fonts`,
+        `block`, `measure`, `caret`, `placement`, `instance`, `atlas_texture`).
+      - `ui_context.rs` and `widgets/draw_list.rs` keep their code; their tests
+        moved to `ui_context/tests.rs` and `widgets/draw_list/tests.rs`.
+      - The Lua bindings register per area, in `bindings/{state,text,shapes,…}.rs`.
+      - The gallery is `tests/widget_gallery/`, one file per area; `main.rs`
+        holds the render test and the sections that share its state.
+
 ## Forge web: Timeline paints its lanes (2026-12-30)
 
 - [x] **Timeline rig whole-view jumps.** The lanes are one canvas

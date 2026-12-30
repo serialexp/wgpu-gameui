@@ -452,10 +452,6 @@ harden those foundations rather than create parallel replacements.
       provide one surface-host rendering path for clear/load policy, `DrawList`
       or `LayerStack`, submit, and present.
 
-- [ ] **P2 — Split the largest source files.** `text.rs`, `ui_context.rs`,
-      `widgets/draw_list.rs`, the Lua bindings' `mod.rs` and
-      `tests/widget_gallery.rs` are each over 5,000 lines (`gt health list
-      --kind massive-file`).
 - [ ] **P2 — Reuse interaction dispatch scratch.** `InteractionScene::begin_frame`
       currently allocates a fresh sorted hit vector via `collect()` every frame,
       and duplicate-ID detection scans the current regions linearly. Retain flat
