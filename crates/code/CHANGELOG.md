@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 (2026-12-30)
+
+### BREAKING CHANGES
+
+- fix(ui)!: a widget drawn under another no longer reacts to its clicks
+- feat(theme)!: a theme colours the span tabs, asset grid, count bubble, viewport marks, scrollbar gutter and code editor
+
 ## 0.9.0 (2026-12-22)
 
 ### Features
