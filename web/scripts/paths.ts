@@ -34,3 +34,5 @@ export const BENCH_LATEST_DIR = fileURLToPath(new URL("../bench/.latest/", impor
 export const BENCH_BASELINE_PATH = fileURLToPath(new URL("../bench/baseline.json", import.meta.url));
 /** `<repo>/web/pending.json`: manifest ids not ported yet (the completion gate). */
 export const PENDING_PATH = fileURLToPath(new URL("../pending.json", import.meta.url));
+/** `<repo>/test_output/web_gallery/`: `pnpm shot`'s images (gitignored). */
+export const SHOTS_DIR = fileURLToPath(new URL("../../test_output/web_gallery/", import.meta.url));

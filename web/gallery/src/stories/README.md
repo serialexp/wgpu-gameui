@@ -15,3 +15,7 @@ export default function KeyStory() {
 `claims` must be a literal array: `pnpm coverage` and the gates read it
 without running the story (`scripts/stories-lib.ts`), and every id must be in
 the manifest.
+
+To look at a story without opening the gallery, run `pnpm shot
+timeline/Timeline` in `web/`. It writes a PNG per component in Forge and in
+Overlay to `test_output/web_gallery/` at the repo root.
