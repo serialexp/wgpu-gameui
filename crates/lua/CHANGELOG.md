@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.10.0 (2026-12-30)
+
+### BREAKING CHANGES
+
+- feat!: forge banner, skeleton and slim progress bar
+- fix(text)!: measuring text asks for its font, and font handles clone for free
+- fix(lua)!: a click in a Lua UI reaches only the widget on top
+
+### Bug Fixes
+
+- measure text in the theme's font, and free a drag whose widget is gone
+
+### Refactoring
+
+- register the bindings per area
+
+### Styles
+
+- rustfmt
+
 ## 0.9.0 (2026-12-22)
 
 ### Features

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.0 (2026-12-30)
+
+### BREAKING CHANGES
+
+- feat!: forge banner, skeleton and slim progress bar
+
+### Features
+
+- the renderer says when its text needs another frame
+
+### Bug Fixes
+
+- measure text in the theme's font, and free a drag whose widget is gone
+
 ## 0.7.0 (2026-11-30)
 
 ### BREAKING CHANGES
