@@ -15,112 +15,16 @@ still open.
 
 ---
 
-## Forge web: keyboard gaps the ports keep from upstream (2026-12-18)
+## Forge web: gaps the ports keep from upstream (2026-12-30)
 
-The web ports (`web/packages/forge-solid`, `docs/design/forge-web.md`) follow
-the Forge DS JSX, including where it has no keyboard or ARIA path. Found
-porting Forms, Layout, Feedback, Data, Chrome, Windows, Dialogs, Mobile,
-Inspector, Settings, Sidebar and Palette; fixing them means a DS change and a
-snapshot refresh, or a port deviation, which is Bart's call.
-
-- [ ] **Dropdown's trigger can't be reached or opened from the keyboard**: a
-      plain `div` with `onClick`, no `tabIndex`, no arrow keys over the rows,
-      no `listbox`/`option` roles.
-- [ ] **ComboBox has no arrow keys or Enter** over its matches, and no
-      `combobox` role.
-- [ ] **TagInput's × and VectorField's axis tags are mouse-only.**
-- [ ] **ProgressBar has no `progressbar` role** or value attributes.
-- [ ] **Group's header is mouse-only** (no `tabIndex`, no `aria-expanded`).
-- [ ] **Breadcrumb's crumbs and Pager's cells are mouse-only** `span`s.
-- [ ] **Splitter has no keyboard resize** and no `separator` role.
-- [ ] **DocumentTabs' close × is mouse-only**: a keyboard user can't close a
-      document, and its tabs are all Tab stops (no roving tabindex or arrows,
-      unlike SpanTabs).
-- [ ] **ScrollArea's scroller isn't focusable**, so its content scrolls from
-      the keyboard only through focusable children.
-- [ ] **Tooltip opens only on mouse hover**: not on keyboard focus of its
-      host, and it has no `role="tooltip"` or `aria-describedby`, so its label
-      never reaches a keyboard or screen-reader user.
-- [ ] **Toast isn't announced**: no `role="status"` or live region.
-- [ ] **Tree, Table, DragList and AssetGrid have no keyboard path**: no
-      focus, no arrow keys, no Enter/Space (the port gave them positional
-      ARIA for virtualisation, but only ListView moves by key). Tree can't be
-      opened or closed, DragList can't be reordered, without a mouse.
-- [ ] **Table's header sort is mouse-only**, and has no `aria-sort`.
-- [ ] **Chart hover is mouse-only** (LineChart, BarChart, ScatterPlot,
-      Waffle's legend): the tooltip's values never reach a keyboard or
-      screen-reader user, and the charts have no text alternative.
-- [ ] **Chart y-axis labels wrap under Overlay** (LineChart's "90 ms"):
-      upstream sizes the gutter at 6px a character, which Overlay's larger
-      meta text overruns. BarChart and LineChart share the estimate; a
-      measured gutter would be a port deviation.
-- [ ] **MenuBar is mouse-only**: its titles aren't focusable, there are no
-      arrow keys across the bar, and no `menubar`/`menuitem` roles. Escape
-      closes an open menu.
-- [ ] **MenuSheet (so ContextMenu and MenuBar's menus) has no arrow keys,
-      Enter or `menu` roles**: a keyboard user can open neither a context
-      menu nor a submenu, and can only close one with Escape.
-- [ ] **StatusBar's dock toggles and detail zones are mouse-only**: the zone
-      is a `role="button"` span with no `tabIndex`, so its drop-up never opens
-      from the keyboard; the toggles are plain spans.
-- [ ] **DockPanel's tabs and header keys (maximize, close) are mouse-only**,
-      with no `tablist`/`tab` roles, and its rows have no focus or keys.
-- [ ] **FloatingWindow's title keys (shade, dock, close) are mouse-only
-      spans**, so a keyboard user can't close or shade a window; moving and
-      resizing are mouse-only too.
-- [ ] **Console's rows can't be expanded from the keyboard**: a row's detail
-      opens on click only.
-- [ ] **ToolRail's drag-to-dock is pointer-only** (its tools are focusable
-      Keys).
-- [ ] **FileDialog's places, breadcrumbs and column headers are mouse-only**
-      spans (sorting, a place, or a crumb can't be reached by Tab), a
-      favourite's unpin × shows only on hover, and the listing has no
-      `listbox`/`option` roles or `aria-activedescendant`, so a screen reader
-      hears nothing as the selection moves.
-- [ ] **FileDialog traps no focus**: unlike Modal, Tab leaves the dialog for
-      the page behind it.
-- [ ] **No focus ring on ListSection's fold row or Composer's context
-      meter**: upstream sets `outline: none` and draws no ring, so keyboard
-      focus is invisible on them. (AppBar's cells and ListRow have one since
-      `0a00917`; `TODO_DONE.md`.)
-- [ ] **TouchSheet traps no focus**: Tab leaves the sheet for the page behind
-      the scrim. (It takes focus when it opens since `0a00917`.)
-- [ ] **TouchSheet's form card is 2px wider than `width`**: a content-box
-      card with a 1px border (562px for 560).
-- [ ] **Four tokens no theme can set**: `--surface-well` (Composer),
-      `--warn-text` (ListRow), `--z-modal` (TouchSheet) and `--dur-fast`
-      (ViewGizmo's knob hover) are read with fallbacks but defined by no DS sheet, so Forge and Overlay both get
-      the fallback (`lint:ports`, `UPSTREAM_FALLBACK_ONLY`).
-- [ ] **Overlay's translucent `--surface-app` shows through stacked mobile
-      panes**: SplitView's pushed detail and ListSection's sticky bars rely
-      on it being opaque, so under Overlay the list shows through them.
-- [ ] **ColorPicker's plane and hue strip are pointer-only**: no focus, no
-      arrow keys, no `slider` role (the hex field is the keyboard path).
-- [ ] **CurveEditor and GradientRamp are pointer-only**: a key or stop
-      can't be focused, moved, added or deleted from the keyboard, and
-      neither has a role.
-- [ ] **CodeEditor keeps Tab**: Tab and Shift-Tab indent, and nothing
-      (not even Escape with no popup open) lets focus leave by keyboard.
-      Its completion popup has no `listbox`/`option` roles or
-      `aria-activedescendant`, and the diagnostic tip is hover-only.
-- [ ] **PropertyRow's scrub label and PropertyGroup's header are
-      mouse-only** (the field and its step keys are focusable).
-- [ ] **FileField's well opens the browser on click only**; its clear and
-      browse Keys are focusable.
-- [ ] **NodeCanvas has no keyboard wiring**: nodes select and delete from
-      the keyboard (Tab opens NodeSearch), but a wire can only be drawn,
-      unplugged or rerouted with the pointer, and the minimap is mouse-only.
-- [ ] **Timeline's keys and a group's ▾ aren't focusable** and have no
-      roles: the transport and key-stepping keys work on the focused
-      timeline, but a single key can't be selected or moved without a mouse
-      (Ctrl+A and Delete are the only keyboard edits).
-- [ ] **FrameGraph's bars and ZoneTimeline's zones are pointer-only**
-      (hover, click, drag): the canvas has no text alternative.
-- [ ] **DockSection's header is mouse-only**: no `tabIndex`, no
-      `aria-expanded`, so a section can't be collapsed from the keyboard.
-- [ ] **HotkeySheet's rows are mouse-only** (a click edits that binding),
-      and neither it nor CommandPalette traps focus: Tab leaves for the page
-      behind.
+- [ ] **Sync the ports once the Forge DS has its keyboard, role and token
+      fixes.** The ports follow the DS JSX, including where it has no keyboard
+      or ARIA path. What the DS should change is listed, by component and with
+      priorities, in `docs/design/forge-ds-changes.md`; Bart hands that to the
+      design agent (2026-12-30). When a new version is out: refresh
+      `forge/upstream`, bring the ports along, and drop the deviations and
+      `UPSTREAM_FALLBACK_ONLY` entries it makes unnecessary. ProgressBar,
+      Banner, Skeleton and SpanTabs already changed since our snapshot.
 - [ ] **Callback props read in handlers leak with an inline ternary over
       reads** (README, "A prop a handler reads…"): the package's own code
       hoists them, but an app writing `onBack={a() ? props.x : props.y}`
