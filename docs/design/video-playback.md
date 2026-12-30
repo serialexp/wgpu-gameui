@@ -88,11 +88,9 @@ Phase 2 leftover:
 - [x] `rust_h264` 0.4.0 gets chroma wrong by ±1 at low chroma QP: `dequant_chroma_dc`
   (`src/residual.rs`) adds a rounding term when `qp_per < 5`, which the standard's eq. 8-330
   doesn't have, and the error carries through the GOP. In `h264_aac.mp4` 15 of 60 pictures
-  differed from ffmpeg. Fixed on the fork `serialexp/rust_h264`, branch
-  `fix/chroma-dc-dequant-rounding` (with byte-exact x264 test streams), which the root
-  `Cargo.toml` patches in as a git dependency; all 60 pictures match
-- [ ] Offer that fix upstream (`roticv/rust_h264`) as a PR, and drop the patch once a release
-  carries it
+  differed from ffmpeg. Carried as a patch from a fork until 2026-12-30
+- [x] Upstream fixed it itself in 0.5.0, so there was nothing to offer: the crate uses 0.6.1
+  from crates.io and the patch is gone. All 60 pictures match
 
 Phase 3, sound:
 
@@ -259,7 +257,8 @@ widgets on top.
 
 - Other codecs in the first version (HEVC / H.265, VP8, VP9, AV1). The decoder sits behind an
   interface so they can be added.
-- Interlaced, 10-bit, 4:2:2 or 4:4:4 H.264. `rust_h264` doesn't decode them; the player says so.
+- Interlaced, 10-bit, 4:2:2 or 4:4:4 H.264; the player says so. (`rust_h264` decodes all but
+  4:4:4 since 0.6.0, so this is now our choice: see `TODO.md`.)
 - Streaming over the network, adaptive bitrate, DRM, subtitles, more than one audio track to pick
   from.
 - Recording or encoding video.

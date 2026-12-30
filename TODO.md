@@ -397,11 +397,14 @@ New benchmark scenarios proposed: see `bench/ui-compare/README.md` (scenarios se
 
 ## Video phase 2 follow-ups (2026-10-15)
 
-- [ ] **Offer the `rust_h264` chroma DC fix upstream** (`roticv/rust_h264`).
-      The root `Cargo.toml` patches in our fork with it, and a patch doesn't
-      reach users of the published crate: they get chroma ±1 off at low QP
-      until a release carries it. Details in `docs/design/video-playback.md`,
-      "Phase 2 leftover".
+- [ ] **Play what `rust_h264` 0.6 can decode.** `sps.rs` refuses interlaced,
+      10-bit, 4:2:2 and monochrome H.264, which the decoder handles since
+      0.6.0. Monochrome comes out as 4:2:0 with grey colour planes, so only
+      the check stands in its way; the others need a YUV sprite of that shape
+      (or a conversion), and interlaced a rule for a sample that is one field.
+- [ ] **Read the colour settings through `rust_h264`.**
+      `nal::parse_sps_info` gives the colour description since 0.5.0, so
+      most of `sps.rs` could go.
 - [ ] **A video sample without a picture stops playback.** One holding only
       SEI or an access unit delimiter is `Damaged` today. Some muxers write
       them; skipping such a sample (the reorder already takes a `None`)

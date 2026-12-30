@@ -14,8 +14,9 @@ wgpu-gameui = { path = "../core" }
 # MP4 reading: each track's codec settings and sample table (byte position,
 # size, decode and display time, keyframe or not).
 re_mp4 = "0.5"
-# H.264 decoding, pure Rust: Baseline, Main and High, 8-bit 4:2:0 progressive.
-rust_h264 = "0.4"
+# H.264 decoding, pure Rust. It also decodes interlaced, 10-bit, 4:2:2 and
+# monochrome video, which `sps.rs` still refuses.
+rust_h264 = "0.6.1"
 # AAC-LC decoding, pure Rust.
 symphonia-codec-aac = "0.6"
 symphonia-core = "0.6"

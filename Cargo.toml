@@ -11,10 +11,7 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/serialexp/wgpu-gameui"
 
-# rust_h264 0.4.0 rounds chroma DC where the standard doesn't (chroma ±1 at low
-# QP); the fix is on our fork's branch until it is released upstream.
 [patch.crates-io]
-rust_h264 = { git = "https://github.com/serialexp/rust_h264", branch = "fix/chroma-dc-dequant-rounding" }
 # cosmic-text 0.19.0 plus shaping and laying out again only what an edit to a
 # paragraph touched, so one long paragraph is edited in place
 # (docs/design/prepared-text.md); ~/Projects/cosmic-text is a checkout of it.

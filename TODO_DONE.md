@@ -7,6 +7,13 @@ then the dated batches in the order they were written.
 
 ---
 
+## `rust_h264` without a patch (2026-12-30)
+
+- [x] **Offer the `rust_h264` chroma DC fix upstream.** Not needed: upstream
+      fixed it in 0.5.0. `wgpu-gameui-media` uses 0.6.1 from crates.io and
+      the `[patch.crates-io]` entry is gone, so an app no longer has to repeat
+      it. Pictures still match ffmpeg's to the bit.
+
 ## A clean debug report for the gallery (2026-12-28)
 
 - [x] **Clear the gallery's debug-report problems.** 417 in Overlay and 300 in
