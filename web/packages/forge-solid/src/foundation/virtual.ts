@@ -68,6 +68,8 @@ export interface VirtualWindow {
   start: Accessor<number>;
   /** One past the last mounted row. */
   end: Accessor<number>;
+  /** What the viewport shows, px from the first row's top. */
+  view: Viewport["view"];
   /** Re-read the viewport (after a scroll the component made itself). */
   measure(): void;
   scrollToIndex(index: number): void;
@@ -167,7 +169,7 @@ export function createVirtualWindow(opts: {
     measure();
   };
 
-  return { start, end, measure, scrollToIndex };
+  return { start, end, view, measure, scrollToIndex };
 }
 
 /** Heights only layout can tell, read while their element is mounted and kept after it is gone. */

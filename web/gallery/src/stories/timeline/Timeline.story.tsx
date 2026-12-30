@@ -74,7 +74,7 @@ export default function TimelineStory() {
           </DockPanel>
         </div>
       </Row>
-      <Row caption="baked rig · 2 200 tracks · 1.3 M keys · rows and keys outside the view are not mounted" align="start">
+      <Row caption="baked rig · 2 200 tracks · 1.3 M keys · rows outside the view are not mounted, keys are painted" align="start">
         <div style={{ width: "900px" }}>
           <Timeline tracks={big()} onChange={setBig} length={2400} fps={60} height={320} />
         </div>

@@ -7,50 +7,74 @@
 // double-click renames; Delete removes the selected one.
 //
 // Deviations (scale: a rig has thousands of tracks, a baked clip a key on every frame):
+// - The lanes are one canvas (lanes.ts), painted for the view plus a margin and repainted when a
+//   scroll nears its edge; a press finds its key by bisection. Upstream mounts an element per key.
+//   A press grabs the nearest key; upstream takes the last whose 12 px box covers the pointer, so
+//   of keys 6 px apart it takes the one after the key pointed at.
+// - With no element per key, the timeline itself has a keyboard path to them, which upstream lacks:
+//   ↑ ↓ choose a track, `,` `.` then step through its keys, Enter selects, Alt+← → move the
+//   selected keys, K adds one, and Alt+↑ ↓ close and open a group. A live region says what each did.
 // - Track rows are windowed (foundation/virtual.ts) inside the scrolling box; rows are keyed by
 //   track id, so an edit restyles the rows it touched instead of remounting every row.
-// - A row mounts only the keys within the visible frames (plus OVERSCAN px each side), found by
-//   binary search; below 1 px per frame, keys landing on the same pixel keep only the one upstream
-//   would show on top (the last, or the last selected).
+// - Below 1 px per frame, of keys landing on the same pixel only the one upstream would show on top
+//   is drawn (the last, or the last selected).
 // - Marquee selection visits the rows under the marquee and, in each, the keys inside it by binary
 //   search; upstream tests every key of every row on each mousemove.
 // - Previous/next key bisect each track's sorted keys (upstream sorts every key time of every
 //   track on each press); key drags take their bounds in one pass (upstream spreads every selected
-//   key into Math.min, which overflows past ~100k keys). A drag repaints only the selected keys.
+//   key into Math.min, which overflows past ~100k keys).
 // - Key arrays that arrive out of order are sorted (a copy) for display; edits keep upstream's sorting.
 // - Rows are reused while their track and keys are, and a group's summary keys are rebuilt only when
 //   a child's keys changed, so an edit to one track costs that track, not the whole rig. A drop
 //   applies the edit and the new selection in one batch.
+// - A key pressed on a track's M or L switch isn't also taken by the timeline (Space on one
+//   started playback).
 
-import { batch, createEffect, createMemo, createSignal, For, Index, type JSX, mergeProps, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  Index,
+  type JSX,
+  mergeProps,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+} from "solid-js";
+import { resolveColour, watchTheme } from "../data/chartKit.ts";
+import { NumberField } from "../forms/NumberField.tsx";
 import { stopAtSurface } from "../foundation/surface.ts";
 import { type SxStyle, sx } from "../foundation/sx.ts";
 import { createVirtualWindow, OVERSCAN, uniformOffsets } from "../foundation/virtual.ts";
-import { NumberField } from "../forms/NumberField.tsx";
 import { Key } from "../keys/Key.tsx";
 import { ringStyle, useFocusRing } from "../layout/focus.ts";
+import { centreOf, createLanePainter, keyAt, type LanePainter, type LaneRow, LPAD, ROW } from "./lanes.ts";
+import {
+  type KeySel,
+  type KeySrc,
+  keyOn,
+  keysAt,
+  lowerKey,
+  makeRow,
+  NO_KEYS,
+  NO_SEL,
+  type Row,
+  type SummarySrc,
+  selFrom,
+  selOf,
+  selSize,
+  sortedOf,
+  type TimelineKey,
+  type TimelineTrack,
+  upperKey,
+} from "./model.ts";
 
-export interface TimelineKey {
-  /** Frame. */
-  t: number;
-  /** Diamond = ease (default) · circle = linear · square = hold (draws a bar to the next key). */
-  interp?: "ease" | "linear" | "hold";
-}
-
-export interface TimelineTrack {
-  id: string;
-  label: string;
-  /** Indent level. Rows deeper than a group belong to it. */
-  depth?: number;
-  /** Collapsible header row. Without its own `keys` it shows a summary of its children's keys. */
-  group?: boolean;
-  /** 3px swatch beside the label, e.g. an axis tint. */
-  color?: string;
-  muted?: boolean;
-  /** Keys can be selected but not moved, added or deleted. */
-  locked?: boolean;
-  keys?: TimelineKey[];
-}
+export type { TimelineKey, TimelineTrack } from "./model.ts";
 
 export interface TimelineMarker {
   t: number;
@@ -87,9 +111,7 @@ export interface TimelineProps {
   zoom?: number;
 }
 
-const ROW = 20;
 const RULER = 24;
-const LPAD = 10;
 const STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 const LABEL_BG = "#13171a";
 const LABEL_BG_GROUP = "#171b1f";
@@ -98,130 +120,14 @@ export const timecode = (f: number, fps: number): string => {
   const s = Math.floor(f / fps);
   return `${pad(Math.floor(s / 60))}:${pad(s % 60)}:${pad(f % fps)}`;
 };
-const kid = (tr: string, t: number) => `${tr}:${t}`;
-const split = (s: string) => {
-  const i = s.lastIndexOf(":");
-  return { tr: s.slice(0, i), t: +s.slice(i + 1) };
-};
 const mono: SxStyle = { fontFamily: "var(--font-mono)" };
 
-/** First index whose key frame is ≥ t (keys sorted by t). */
-function lowerKey(keys: readonly TimelineKey[], t: number): number {
-  let lo = 0;
-  let hi = keys.length;
-  while (lo < hi) {
-    const m = (lo + hi) >> 1;
-    if (keys[m].t < t) lo = m + 1;
-    else hi = m;
-  }
-  return lo;
-}
-/** First index whose key frame is > t (keys sorted by t). */
-function upperKey(keys: readonly TimelineKey[], t: number): number {
-  let lo = 0;
-  let hi = keys.length;
-  while (lo < hi) {
-    const m = (lo + hi) >> 1;
-    if (keys[m].t <= t) lo = m + 1;
-    else hi = m;
-  }
-  return lo;
-}
-const sortedKeys = (keys: TimelineKey[]): TimelineKey[] => {
-  for (let i = 1; i < keys.length; i++) if (keys[i].t < keys[i - 1].t) return [...keys].sort((a, b) => a.t - b.t);
-  return keys;
-};
-const sortedMemo = new WeakMap<TimelineKey[], TimelineKey[]>();
-/** sortedKeys, remembered per key array. */
-const sortedOf = (keys: TimelineKey[]): TimelineKey[] => {
-  let s = sortedMemo.get(keys);
-  if (!s) sortedMemo.set(keys, (s = sortedKeys(keys)));
-  return s;
-};
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const sameRefs = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** A group's summary keys: built from its channels' key arrays the first time a reader asks. */
-interface SummarySrc {
-  srcs: (TimelineKey[] | undefined)[];
-  keys?: TimelineKey[];
-}
-/** Where a row's keys come from: its track's own array, or its group's summary. */
-type KeySrc = TimelineKey[] | SummarySrc;
-const NO_KEYS: TimelineKey[] = [];
-
-function summaryKeys(srcs: (TimelineKey[] | undefined)[]): TimelineKey[] {
-  const ts = new Set<number>();
-  for (const s of srcs) for (const k of s || NO_KEYS) ts.add(k.t);
-  const sorted = Float64Array.from(ts).sort();
-  const keys = new Array<TimelineKey>(sorted.length);
-  for (let j = 0; j < sorted.length; j++) keys[j] = { t: sorted[j] };
-  return keys;
-}
-const keysOf = (src: KeySrc): TimelineKey[] => (Array.isArray(src) ? sortedOf(src) : (src.keys ??= summaryKeys(src.srcs)));
-
-interface Row {
-  tr: TimelineTrack;
-  id: string;
-  d: number;
-  /** Its keys sorted by frame; worked out on first read, so a rig's off-screen rows cost nothing. */
-  readonly keys: TimelineKey[];
-  src: KeySrc;
-  kids: TimelineTrack[] | null;
-  summary: boolean;
-}
-
-function makeRow(tr: TimelineTrack, d: number, src: KeySrc, kids: TimelineTrack[] | null, summary: boolean): Row {
-  return {
-    tr,
-    id: tr.id,
-    d,
-    src,
-    kids,
-    summary,
-    get keys() {
-      return keysOf(this.src);
-    },
-  };
-}
-
-/**
- * One key's glyph by its interpolation, which is fixed for a key (read once): a square for hold,
- * a circle for linear, a diamond otherwise. The shape is template; only the selection-dependent
- * fill, border and glow are bindings.
- */
-function KeyShape(props: { interp?: string; sel: boolean; dim?: boolean }): JSX.Element {
-  const fill = () => (props.sel ? "var(--accent-tick)" : props.dim ? "var(--ink-caption)" : "var(--ink-cell)");
-  const edge = () => (props.sel ? "1px solid var(--accent-latch-shade)" : "1px solid rgba(0,0,0,0.8)");
-  const glow = () => (props.sel ? "0 0 6px var(--accent-glow)" : "inset 0 1px 0 rgba(255,255,255,0.35)");
-  const interp = untrack(() => props.interp);
-  if (interp === "hold")
-    return (
-      <span
-        style={{ "box-sizing": "border-box", width: "7px", height: "7px", "border-radius": "1px", background: fill(), border: edge(), "box-shadow": glow() }}
-      />
-    );
-  if (interp === "linear")
-    return (
-      <span
-        style={{ "box-sizing": "border-box", width: "8px", height: "8px", "border-radius": "50%", background: fill(), border: edge(), "box-shadow": glow() }}
-      />
-    );
-  return (
-    <span
-      style={{
-        "box-sizing": "border-box",
-        width: "7px",
-        height: "7px",
-        transform: "rotate(45deg)",
-        "border-radius": "1px",
-        background: fill(),
-        border: edge(),
-        "box-shadow": glow(),
-      }}
-    />
-  );
-}
+/** Read by a screen reader, not shown. */
+const UNSEEN = sx({ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" });
 
 function MarkerInput(props: { text: string; onText: (t: string) => void; onCommit: () => void; onCancel: () => void }): JSX.Element {
   let el!: HTMLInputElement;
@@ -280,7 +186,7 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
   };
   const [loop, setLoop] = createSignal(props.loop);
   const [ppf, setPpf] = createSignal(props.zoom);
-  const [sel, setSel] = createSignal<Set<string>>(new Set());
+  const [sel, setSel] = createSignal<KeySel>(NO_SEL);
   const [df, setDf] = createSignal(0);
   const [marq, setMarq] = createSignal<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [collapsed, setCollapsed] = createSignal<Record<string, boolean>>({});
@@ -290,6 +196,15 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
   const [mDrag, setMDrag] = createSignal<{ i: number; t: number } | null>(null);
   const [mEdit, setMEdit] = createSignal<{ i: number; text: string } | null>(null);
   const [scrubbing, setScrubbing] = createSignal(false);
+  /** The key under the pointer. */
+  const [over, setOver] = createSignal<{ id: string; k: TimelineKey } | null>(null, {
+    equals: (a, b) => a === b || (!!a && !!b && a.id === b.id && a.k === b.k),
+  });
+  /** The track the keyboard is on (↑ ↓), and the row it would start from: the one last pressed. */
+  const [active, setActive] = createSignal<string | null>(null);
+  let pressed: string | null = null;
+  const [said, setSaid] = createSignal("");
+  const helpId = createUniqueId();
   const [ring, fp] = useFocusRing();
   let box!: HTMLDivElement;
   let content!: HTMLDivElement;
@@ -302,7 +217,7 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
   // Frame t is a cell [X(t), X(t+1)); keys sit at its centre Xc(t), grid lines on its edges.
   const W = () => LPAD * 2 + (props.length + 1) * ppf();
   const X = (t: number) => LPAD + t * ppf();
-  const Xc = (t: number) => LPAD + (t + 0.5) * ppf();
+  const Xc = (t: number) => centreOf(t, ppf());
 
   // A row is reused (same object) while its track, its keys and its group's children are; a group's
   // summary keys are rebuilt only when one of its children's key arrays changed. An edit therefore
@@ -365,7 +280,7 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
   const locked = createMemo(() => new Set(props.tracks.filter((t) => t.locked).map((t) => t.id)), undefined, {
     equals: (a, b) => a.size === b.size && [...a].every((x) => b.has(x)),
   });
-  const selCount = () => sel().size;
+  const selCount = createMemo(() => selSize(sel()));
   const trackCount = createMemo(() => props.tracks.filter((t) => !t.group).length);
 
   // playback
@@ -456,94 +371,80 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
     const lk = locked();
     props.onChange?.(props.tracks.map((tr) => (lk.has(tr.id) || !tr.keys ? tr : fn(tr))));
   };
-  const commitMove = (ids: Set<string>, d: number) => {
+  /** The first and last frame of the selected keys that can move; null when none can. */
+  const movable = (s: KeySel) => {
     const lk = locked();
-    const by = new Map<string, Set<number>>();
-    for (const s of ids) {
-      const k = split(s);
-      if (lk.has(k.tr)) continue;
-      let set = by.get(k.tr);
-      if (!set) by.set(k.tr, (set = new Set()));
-      set.add(k.t);
+    let min = Infinity;
+    let max = -Infinity;
+    for (const [id, ts] of s) {
+      if (lk.has(id)) continue;
+      for (const t of ts) {
+        if (t < min) min = t;
+        if (t > max) max = t;
+      }
     }
+    return min === Infinity ? null : { min, max };
+  };
+  /** Moves the selected keys by `d` frames, over whatever stands there, and keeps them selected. */
+  const commitMove = (s: KeySel, d: number) => {
+    const lk = locked();
     edit((tr) => {
-      const ss = by.get(tr.id);
-      if (!ss || !tr.keys) return tr;
-      const moved = tr.keys.filter((k) => ss.has(k.t)).map((k) => ({ ...k, t: k.t + d }));
+      const ts = s.get(tr.id);
+      if (!ts || !tr.keys) return tr;
+      const moved = tr.keys.filter((k) => ts.has(k.t)).map((k) => ({ ...k, t: k.t + d }));
       const land = new Set(moved.map((k) => k.t));
-      return { ...tr, keys: [...tr.keys.filter((k) => !ss.has(k.t) && !land.has(k.t)), ...moved].sort((a, b) => a.t - b.t) };
+      return { ...tr, keys: [...tr.keys.filter((k) => !ts.has(k.t) && !land.has(k.t)), ...moved].sort((a, b) => a.t - b.t) };
     });
-    setSel(
-      new Set(
-        [...ids].map((s) => {
-          const k = split(s);
-          return lk.has(k.tr) ? s : kid(k.tr, k.t + d);
-        }),
-      ),
-    );
+    setSel(new Map([...s].map(([id, ts]) => [id, lk.has(id) ? ts : new Set([...ts].map((t) => t + d))])));
   };
   const del = () => {
-    if (!selCount()) return;
-    const by = new Map<string, Set<number>>();
-    for (const s of sel()) {
-      const k = split(s);
-      let set = by.get(k.tr);
-      if (!set) by.set(k.tr, (set = new Set()));
-      set.add(k.t);
-    }
+    const s = sel();
     const lk = locked();
     batch(() => {
       edit((tr) => {
-        const set = by.get(tr.id);
-        return set && tr.keys ? { ...tr, keys: tr.keys.filter((k) => !set.has(k.t)) } : tr;
+        const ts = s.get(tr.id);
+        return ts && tr.keys ? { ...tr, keys: tr.keys.filter((k) => !ts.has(k.t)) } : tr;
       });
-      setSel(new Set([...sel()].filter((s) => lk.has(split(s).tr))));
+      setSel(new Map([...s].filter(([id]) => lk.has(id))));
     });
+  };
+  /** Selects the row's key at `t`, or with `extend` adds it (takes it off when it was on). Returns whether it was selected. */
+  const pick = (row: Row, t: number, extend: boolean): boolean => {
+    const ids = keysAt(row, t);
+    const cur = sel();
+    const was = ids.every(([id, x]) => cur.get(id)?.has(x));
+    if (extend || !was) {
+      const next = selFrom(extend ? cur : NO_SEL);
+      for (const [id, x] of ids) {
+        if (extend && was) next.delete(id, x);
+        else next.add(id, x);
+      }
+      setSel(next.done());
+    }
+    return was;
   };
   const setTrack = (id: string, patch: Partial<TimelineTrack>) =>
     props.onChange?.(props.tracks.map((t) => (t.id === id ? { ...t, ...patch } : t)));
 
   const keyDown = (e: MouseEvent, row: Row, t: number) => {
-    if (e.button !== 0) return;
     stopAtSurface(e);
     e.preventDefault();
     box.focus({ preventScroll: true });
     setMSel(null);
-    const ids = row.summary
-      ? (row.kids || []).filter((k) => (k.keys || []).some((x) => x.t === t)).map((k) => kid(k.id, t))
-      : [kid(row.id, t)];
-    const cur = sel();
-    const allIn = ids.every((i) => cur.has(i));
-    let next = cur;
-    if (e.shiftKey || e.ctrlKey || e.metaKey) {
-      next = new Set(cur);
-      for (const i of ids) {
-        if (allIn) next.delete(i);
-        else next.add(i);
-      }
-    } else if (!allIn) next = new Set(ids);
-    setSel(next);
-    const lk = locked();
-    let minT = Infinity;
-    let maxT = -Infinity;
-    for (const s of next) {
-      const k = split(s);
-      if (lk.has(k.tr)) continue;
-      if (k.t < minT) minT = k.t;
-      if (k.t > maxT) maxT = k.t;
-    }
-    if (minT === Infinity || (e.shiftKey && allIn)) return;
+    const was = pick(row, t, e.shiftKey || e.ctrlKey || e.metaKey);
+    const next = sel();
+    const ends = movable(next);
+    if (!ends || (e.shiftKey && was)) return;
     const x0 = e.clientX;
     let d = 0;
     const move = (ev: MouseEvent) => {
-      d = Math.max(-minT, Math.min(props.length - maxT, Math.round((ev.clientX - x0) / ppf())));
+      d = Math.max(-ends.min, Math.min(props.length - ends.max, Math.round((ev.clientX - x0) / ppf())));
       setDf(d);
     };
     const up = () => {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
-      // One batch: the drag offset, the edit and the new selection land as one update, so each
-      // moved key restyles once instead of snapping back, then moving, then re-selecting.
+      // One batch: the drag offset, the edit and the new selection land as one update.
       batch(() => {
         setDf(0);
         if (d) commitMove(next, d);
@@ -553,20 +454,30 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
     window.addEventListener("mouseup", up);
   };
 
-  const laneDown = (e: MouseEvent) => {
+  /** The key of `row` under the pointer. */
+  const keyUnder = (e: MouseEvent, row: Row) =>
+    keyAt(row.keys, e.clientX - lane0.getBoundingClientRect().left, ppf(), selOf(row, sel()));
+  const laneDown = (e: MouseEvent, row: Row) => {
     if (e.button !== 0) return;
+    setActive(null);
+    pressed = row.id;
+    const k = keyUnder(e, row);
+    if (k) {
+      keyDown(e, row, k.t);
+      return;
+    }
     box.focus({ preventScroll: true });
     setMSel(null);
     const r = content.getBoundingClientRect();
     const add = e.shiftKey || e.ctrlKey || e.metaKey;
-    const base = add ? new Set(sel()) : new Set<string>();
+    const base = add ? sel() : NO_SEL;
     const p0 = { x: e.clientX - r.left, y: e.clientY - r.top };
     const hit = (m: { x0: number; y0: number; x1: number; y1: number }) => {
       const x0 = Math.min(m.x0, m.x1);
       const x1 = Math.max(m.x0, m.x1);
       const y0 = Math.min(m.y0, m.y1);
       const y1 = Math.max(m.y0, m.y1);
-      const out = new Set(base);
+      const out = selFrom(base);
       const rs = rows();
       const hw = props.headerWidth;
       // Rows whose centre RULER + i·ROW + ROW/2 lies in [y0, y1].
@@ -590,17 +501,17 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
           if (lo2 >= keys.length || hw + Xc(keys[lo2].t) > x1) continue;
           for (const c of row.kids || []) {
             const ks = sortedOf(c.keys || []);
-            for (let j = lowerKey(ks, keys[lo2].t); j < ks.length && hw + Xc(ks[j].t) <= x1; j++) out.add(kid(c.id, ks[j].t));
+            for (let j = lowerKey(ks, keys[lo2].t); j < ks.length && hw + Xc(ks[j].t) <= x1; j++) out.add(c.id, ks[j].t);
           }
           continue;
         }
         for (let j = lo2; j < keys.length; j++) {
           const kt = keys[j].t;
           if (hw + Xc(kt) > x1) break;
-          out.add(kid(row.id, kt));
+          out.add(row.id, kt);
         }
       }
-      return out;
+      return out.done();
     };
     let m: { x0: number; y0: number; x1: number; y1: number } | null = null;
     const move = (ev: MouseEvent) => {
@@ -621,11 +532,17 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   };
-  const laneDbl = (e: MouseEvent, row: Row) => {
-    if (row.summary || row.tr.locked || !row.tr.keys) return;
-    const t = Math.max(0, Math.min(props.length, Math.floor(frameAt(e))));
+  /** Adds a key to the row at frame `t` unless one is there, and selects it. */
+  const addKey = (row: Row, t: number) => {
+    if (row.summary || row.tr.locked || !row.tr.keys) return false;
     if (!row.tr.keys.some((k) => k.t === t)) setTrack(row.id, { keys: [...row.tr.keys, { t }].sort((a, b) => a.t - b.t) });
-    setSel(new Set([kid(row.id, t)]));
+    setSel(new Map([[row.id, new Set([t])]]));
+    return true;
+  };
+  const laneDbl = (e: MouseEvent, row: Row) => addKey(row, Math.max(0, Math.min(props.length, Math.floor(frameAt(e)))));
+  const laneMove = (e: MouseEvent, row: Row) => {
+    const k = keyUnder(e, row);
+    setOver(k ? { id: row.id, k } : null);
   };
 
   const rulerDown = (e: MouseEvent) => {
@@ -659,13 +576,17 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
     window.addEventListener("mouseup", up);
   };
 
-  // Previous / next key over every track's keys: a bisection per track, nothing built or kept, so
-  // an edit costs nothing here and a press costs O(tracks · log keys).
+  // Previous / next key over every track's keys, or the active track's: a bisection per track,
+  // nothing built or kept, so an edit costs nothing here and a press costs O(tracks · log keys).
+  function* steppedKeys(): Generator<TimelineKey[]> {
+    const row = activeRow()?.row;
+    if (row) yield row.keys;
+    else for (const tr of props.tracks) yield sortedOf(tr.keys || NO_KEYS);
+  }
   const prevKey = () => {
     const f = frame();
     let best = -Infinity;
-    for (const tr of props.tracks) {
-      const ks = sortedOf(tr.keys || []);
+    for (const ks of steppedKeys()) {
       const i = lowerKey(ks, f);
       if (i > 0 && ks[i - 1].t > best) best = ks[i - 1].t;
     }
@@ -674,8 +595,7 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
   const nextKey = () => {
     const f = frame();
     let best = Infinity;
-    for (const tr of props.tracks) {
-      const ks = sortedOf(tr.keys || []);
+    for (const ks of steppedKeys()) {
       const i = upperKey(ks, f);
       if (i < ks.length && ks[i].t < best) best = ks[i].t;
     }
@@ -687,7 +607,8 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
     e.preventDefault();
     box.focus({ preventScroll: true });
     setMSel(i);
-    setSel(new Set<string>());
+    setActive(null);
+    setSel(NO_SEL);
     const m = props.markers[i];
     const x0 = e.clientX;
     let t = m.t;
@@ -722,7 +643,7 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
     props.onMarkers([...ms, { t: frame(), label }]);
     setMSel(ms.length);
     setMEdit({ i: ms.length, text: label });
-    setSel(new Set<string>());
+    setSel(NO_SEL);
   };
   const commitName = () => {
     const me = mEdit();
@@ -737,27 +658,115 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
     props.onMarkers?.(props.markers.filter((_, j) => j !== ms));
     setMSel(null);
   };
+  // The keyboard's way to single keys: a track (↑ ↓) and the playhead name one cell.
+  const activeRow = () => {
+    const id = active();
+    return id == null ? undefined : rowById().get(id);
+  };
+  /** What the cell under the keyboard holds, for the live region. */
+  const cellText = () => {
+    const at = activeRow();
+    if (!at) return `Frame ${frame()}`;
+    const k = keyOn(at.row.keys, frame());
+    if (!k) return `Frame ${frame()}, no key`;
+    const on = keysAt(at.row, k.t).every(([id, t]) => sel().get(id)?.has(t));
+    return `Frame ${frame()}, ${at.row.summary ? "" : `${k.interp ?? "ease"} `}key${on ? ", selected" : ""}`;
+  };
+  const trackText = ({ row, i }: { row: Row; i: number }) =>
+    [
+      row.tr.label,
+      ...(row.tr.group ? [collapsed()[row.id] ? "group, closed" : "group, open"] : []),
+      ...(row.tr.muted ? ["muted"] : []),
+      ...(row.tr.locked ? ["locked"] : []),
+      `track ${i + 1} of ${rows().length}`,
+      plural(row.keys.length, "key"),
+      cellText(),
+    ].join(", ");
+  const stepTrack = (d: 1 | -1) => {
+    const n = rows().length;
+    if (!n) return;
+    const from = rowById().get(active() ?? pressed ?? "")?.i;
+    // The first press shows where the keyboard is; the next ones move it.
+    const i = active() != null && from != null ? from + d : (from ?? Math.ceil(box.scrollTop / ROW));
+    const row = rows()[Math.max(0, Math.min(n - 1, i))];
+    setActive(row.id);
+    const at = activeRow();
+    if (!at) return;
+    const top = at.i * ROW;
+    const room = box.clientHeight - RULER;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (top + ROW > box.scrollTop + room) box.scrollTop = top + ROW - room;
+    setSaid(trackText(at));
+  };
+  const nudge = (d: number) => {
+    const s = sel();
+    const ends = movable(s);
+    if (!ends) return;
+    const by = Math.max(-ends.min, Math.min(props.length - ends.max, d));
+    if (!by) return;
+    const at = activeRow();
+    // The playhead stays on the key it was on, so the next press moves the same one.
+    const follow = !!at && keysAt(at.row, frame()).some(([id, t]) => s.get(id)?.has(t) && !locked().has(id));
+    batch(() => {
+      commitMove(s, by);
+      if (follow) setFrame(frame() + by);
+    });
+    setSaid(`${plural(selCount(), "key")} moved ${by < 0 ? "back" : "on"} ${plural(Math.abs(by), "frame")}`);
+  };
+  const setOpen = (open: boolean) => {
+    const at = activeRow();
+    if (!at?.row.tr.group || !collapsed()[at.row.id] === open) return;
+    setCollapsed({ ...collapsed(), [at.row.id]: !open });
+    setSaid(trackText({ row: at.row, i: at.i }));
+  };
+  const pickCell = (extend: boolean) => {
+    const at = activeRow();
+    if (!at || !keyOn(at.row.keys, frame())) return;
+    setMSel(null);
+    pick(at.row, frame(), extend);
+    setSaid(cellText());
+  };
+  const HELP =
+    "Left and right move the playhead, comma and full stop step to the previous and next key. " +
+    "Up and down choose a track, Enter selects its key at the playhead, Shift Enter adds to the selection, K adds a key. " +
+    "Alt with left and right moves the selected keys, Alt with up and down closes and opens a group.";
   const onKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
     const k = e.key;
     const step = e.shiftKey ? 10 : 1;
-    if (k === "ArrowLeft") setFrame(frame() - step);
-    else if (k === "ArrowRight") setFrame(frame() + step);
-    else if (k === "Home") setFrame(lo());
-    else if (k === "End") setFrame(hi());
-    else if (k === ",") prevKey();
-    else if (k === ".") nextKey();
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+    const move = (to: () => void) => {
+      to();
+      if (active() != null) setSaid(cellText());
+    };
+    if (e.altKey && (k === "ArrowLeft" || k === "ArrowRight")) nudge(k === "ArrowLeft" ? -step : step);
+    else if (e.altKey && (k === "ArrowUp" || k === "ArrowDown")) setOpen(k === "ArrowDown");
+    else if (k === "ArrowUp" || k === "ArrowDown") stepTrack(k === "ArrowUp" ? -1 : 1);
+    else if (k === "ArrowLeft") move(() => setFrame(frame() - step));
+    else if (k === "ArrowRight") move(() => setFrame(frame() + step));
+    else if (k === "Home") move(() => setFrame(lo()));
+    else if (k === "End") move(() => setFrame(hi()));
+    else if (k === ",") move(prevKey);
+    else if (k === ".") move(nextKey);
     else if (k === " ") setPlaying(!playing());
-    else if (k === "Delete" || k === "Backspace") {
-      if (selCount()) del();
-      else if (mSel() != null) delMarker();
-    } else if (k === "Escape" && (selCount() || mSel() != null)) {
-      setSel(new Set<string>());
+    else if (k === "Enter" && active() != null) pickCell(e.shiftKey || e.ctrlKey || e.metaKey);
+    else if ((k === "k" || k === "K") && plain && active() != null) {
+      const at = activeRow();
+      if (at && addKey(at.row, frame())) setSaid(cellText());
+    } else if (k === "Delete" || k === "Backspace") {
+      if (selCount()) {
+        const n = selCount();
+        del();
+        setSaid(`${plural(n - selCount(), "key")} deleted`);
+      } else if (mSel() != null) delMarker();
+    } else if (k === "Escape" && (selCount() || mSel() != null || active() != null)) {
+      if (!selCount() && mSel() == null) setActive(null);
+      setSel(NO_SEL);
       setMSel(null);
-    } else if ((k === "m" || k === "M") && !e.ctrlKey && !e.metaKey && !e.altKey) addMarker();
+    } else if ((k === "m" || k === "M") && plain) addMarker();
     else if ((k === "a" || k === "A") && (e.ctrlKey || e.metaKey)) {
-      const all = new Set<string>();
-      for (const t of props.tracks) if (!t.group || t.keys) for (const x of t.keys || []) all.add(kid(t.id, x.t));
-      setSel(all);
+      setSel(new Map(props.tracks.filter((t) => t.keys?.length).map((t) => [t.id, new Set(t.keys?.map((x) => x.t))])));
+      setSaid(`${plural(selCount(), "key")} selected`);
     } else if (k === "=" || k === "+") zoomTo(ppf() * 1.25);
     else if (k === "-") zoomTo(ppf() / 1.25);
     else return;
@@ -786,10 +795,6 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
     });
     return [layer(major(), 0.085), layer(fine(), 0.035)].filter((_, i) => i === 0 || fine() !== major());
   };
-  const isSel = (row: Row, t: number) =>
-    row.summary ? (row.kids || []).some((c) => sel().has(kid(c.id, t))) : sel().has(kid(row.id, t));
-  // Reads the drag offset only for a selected key, so a drag repaints the keys it moves, not every key.
-  const shown = (row: Row, t: number) => (row.summary || locked().has(row.id) || !sel().has(kid(row.id, t)) ? t : t + df());
   // Current-frame column: a lit cell between its two edges; a solid line when cells are too thin to read as a column.
   const col = (): SxStyle =>
     ppf() >= 4
@@ -806,13 +811,72 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
   const offsets = createMemo(() => uniformOffsets(rowIds().length, ROW));
   const win = createVirtualWindow({ el: rowsEl, offsets });
   const mountedIds = createMemo(() => rowIds().slice(win.start(), win.end()), [], { equals: sameIds });
-  /** Frames [a, b] whose keys a row mounts; null = all (no layout). */
-  const frameWindow = createMemo(() => {
-    const v = view();
-    if (!(v.vw > 0)) return null;
-    const p = ppf();
-    const m = OVERSCAN / p;
-    return { a: (v.sl - LPAD) / p - m - 1, b: (v.sl + v.vw - LPAD) / p + m };
+  // The lanes' canvas holds the view and a margin. Its edges fall on multiples of the margin, so
+  // a scroll repaints only when it has used one up, and until then just moves the canvas along.
+  let canvas!: HTMLCanvasElement;
+  const region = createMemo(
+    () => {
+      const { sl, vw } = view();
+      const { top, bottom } = win.view();
+      const out = (v: number) => Math.max(0, Math.floor(v / OVERSCAN) - 1) * OVERSCAN;
+      const beyond = (v: number, max: number) => Math.min(max, (Math.ceil(v / OVERSCAN) + 1) * OVERSCAN);
+      return { x0: out(sl), y0: out(top), x1: beyond(sl + vw, W()), y1: beyond(bottom, rows().length * ROW) };
+    },
+    undefined,
+    { equals: (a, b) => a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1 },
+  );
+  let painter: LanePainter | undefined;
+  const paint = () => {
+    const r = region();
+    const w = Math.max(0, r.x1 - r.x0);
+    const h = Math.max(0, r.y1 - r.y0);
+    const ctx = view().vw > 0 ? canvas.getContext("2d") : null;
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    painter ??= createLanePainter({
+      key: resolveColour(box, "var(--ink-cell)"),
+      quiet: resolveColour(box, "var(--ink-caption)"),
+      selected: resolveColour(box, "var(--accent-tick)"),
+      selectedEdge: resolveColour(box, "var(--accent-latch-shade)"),
+      glow: resolveColour(box, "var(--accent-glow)"),
+    });
+    const cw = Math.round(w * dpr);
+    const ch = Math.round(h * dpr);
+    if (canvas.width !== cw) canvas.width = cw;
+    if (canvas.height !== ch) canvas.height = ch;
+    canvas.style.left = `${props.headerWidth + r.x0}px`;
+    canvas.style.top = `${RULER + r.y0}px`;
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    const s = sel();
+    const lk = locked();
+    const inRegion: LaneRow[] = rows()
+      .slice(Math.floor(r.y0 / ROW), Math.ceil(r.y1 / ROW))
+      .map((row, i) => ({ row, index: Math.floor(r.y0 / ROW) + i, sets: selOf(row, s), locked: lk.has(row.id) }));
+    painter.paint(ctx, { ...r, ppf: ppf(), dpr, drag: df() }, inRegion);
+  };
+  // Once a frame, however many of the things it shows changed: scroll and pointer events come
+  // before the frame's callbacks, so the picture is never a frame behind.
+  let paintFrame = 0;
+  const repaint = () => {
+    paintFrame ||= requestAnimationFrame(() => {
+      paintFrame = 0;
+      untrack(paint);
+    });
+  };
+  createEffect(on([region, rows, sel, locked, df, ppf], repaint));
+  onMount(() => {
+    const unwatch = watchTheme(box, () => {
+      painter = undefined;
+      repaint();
+    });
+    // A page zoom changes the pixel ratio without always resizing the timeline.
+    window.addEventListener("resize", repaint);
+    onCleanup(() => {
+      unwatch();
+      window.removeEventListener("resize", repaint);
+      cancelAnimationFrame(paintFrame);
+    });
   });
 
   const renderRow = (id: string) => {
@@ -825,48 +889,9 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
     const row = () => entry().row;
     const h = () => hov() === id;
     const dim = () => !!row().tr.muted;
-    const visible = createMemo(
-      () => {
-        const keys = row().keys;
-        const fw = frameWindow();
-        if (!fw) return keys;
-        const slice = keys.slice(lowerKey(keys, fw.a), lowerKey(keys, fw.b + 1e-9 + 1));
-        if (ppf() >= 1) return slice;
-        // Below 1 px per frame: one key per pixel, the one upstream draws on top.
-        const out: TimelineKey[] = [];
-        let bucket = Number.NaN;
-        let pickSel = false;
-        for (const k of slice) {
-          const b = Math.round(Xc(k.t));
-          const s = isSel(row(), k.t);
-          if (b !== bucket) {
-            out.push(k);
-            bucket = b;
-            pickSel = s;
-          } else if (s || !pickSel) {
-            out[out.length - 1] = k;
-            pickSel = pickSel || s;
-          }
-        }
-        return out;
-      },
-      [],
-      { equals: sameRefs },
-    );
-    // A memo by value: a selection change elsewhere reruns it but not the bar's style.
-    const span = createMemo(
-      () => {
-        const keys = row().keys;
-        if (keys.length < 2) return null;
-        const a = shown(row(), keys[0].t);
-        const b = shown(row(), keys[keys.length - 1].t);
-        return { l: Xc(a), w: (b - a) * ppf() };
-      },
-      undefined,
-      { equals: (p, q) => p === q || (!!p && !!q && p.l === q.l && p.w === q.w) },
-    );
+    const hit = () => (over()?.id === id ? over()?.k : undefined);
     const flag = (p: "muted" | "locked", g: string, tip: string) => (
-      <Show when={(h() || row().tr[p]) && props.onChange} fallback={<span style={sx({ width: "15px", flex: "none" })} />}>
+      <Show when={(h() || active() === id || row().tr[p]) && props.onChange} fallback={<span style={sx({ width: "15px", flex: "none" })} />}>
         <Key
           tone={row().tr[p] ? "latch" : "ghost"}
           size={15}
@@ -888,7 +913,10 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
         data-vrow
         data-track={id}
         onMouseEnter={() => setHov(id)}
-        onMouseLeave={() => setHov(null)}
+        onMouseLeave={() => {
+          setHov(null);
+          setOver(null);
+        }}
         style={sx({ display: "flex", height: `${ROW}px`, boxShadow: "inset 0 -1px 0 rgba(0,0,0,0.32)" })}
       >
         <div
@@ -903,7 +931,7 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
             gap: "5px",
             padding: `0 4px 0 ${6 + row().d * 12}px`,
             boxSizing: "border-box",
-            background: `${h() ? "linear-gradient(var(--row-hover), var(--row-hover)), " : ""}${row().tr.group ? LABEL_BG_GROUP : LABEL_BG}`,
+            background: `${active() === id ? "linear-gradient(var(--accent-ring), var(--accent-ring)), " : h() ? "linear-gradient(var(--row-hover), var(--row-hover)), " : ""}${row().tr.group ? LABEL_BG_GROUP : LABEL_BG}`,
             borderRight: "1px solid rgba(0,0,0,0.6)",
           })}
         >
@@ -945,106 +973,19 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
           {flag("locked", "L", "Lock track")}
         </div>
         <div
-          onMouseDown={laneDown}
+          data-tl-lane=""
+          onMouseDown={(e) => laneDown(e, row())}
+          onMouseMove={(e) => laneMove(e, row())}
           onDblClick={(e) => laneDbl(e, row())}
+          title={hit() && `${row().tr.label} · ${hit()?.t}${hit()?.interp ? ` · ${hit()?.interp}` : ""}`}
           style={sx({
             position: "relative",
             flex: "none",
             width: `${W()}px`,
+            cursor: hit() && !row().tr.locked ? "ew-resize" : undefined,
             background: row().tr.group ? "rgba(255,255,255,0.025)" : entry().i % 2 ? "var(--row-zebra)" : "transparent",
           })}
-        >
-          <Show when={span()}>
-            {(s) => (
-              <span
-                style={sx({
-                  position: "absolute",
-                  top: "50%",
-                  left: `${s().l}px`,
-                  width: `${s().w}px`,
-                  height: "1px",
-                  marginTop: "-0.5px",
-                  background:
-                    dim() || row().tr.locked
-                      ? "rgba(255,255,255,0.08)"
-                      : row().summary
-                        ? "rgba(255,255,255,0.16)"
-                        : "rgba(255,255,255,0.28)",
-                })}
-              />
-            )}
-          </Show>
-          <For each={visible()}>
-            {(k) => {
-              const next = () => {
-                if (k.interp !== "hold") return undefined;
-                const keys = row().keys;
-                let j = lowerKey(keys, k.t);
-                while (j < keys.length && keys[j] !== k && keys[j].t === k.t) j++;
-                return keys[j] === k ? keys[j + 1] : undefined;
-              };
-              const s = createMemo(() => isSel(row(), k.t));
-              const at = () => (s() && !row().summary && !locked().has(row().id) ? k.t + df() : k.t);
-              // A rig view mounts thousands of keys, so each is lean: the constant style is part of
-              // the cloned template, each changing property is its own binding, and a key that
-              // isn't a hold gets no hold bar at all (a key's interp is fixed; an edit makes a new key).
-              const hold =
-                k.interp === "hold" ? (
-                  <Show when={next()}>
-                    {(n) => (
-                      <span
-                        style={{
-                          position: "absolute",
-                          top: "50%",
-                          "margin-top": "-1.5px",
-                          height: "3px",
-                          "border-radius": "1px",
-                          left: `${Xc(at())}px`,
-                          width: `${Math.max(0, (shown(row(), n().t) - at()) * ppf())}px`,
-                          background: dim() || row().tr.locked ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.36)",
-                        }}
-                      />
-                    )}
-                  </Show>
-                ) : undefined;
-              return (
-                <>
-                  {hold}
-                  <span
-                    data-key={k.t}
-                    onMouseDown={(e) => keyDown(e, row(), k.t)}
-                    title={`${row().tr.label} · ${k.t}${k.interp ? ` · ${k.interp}` : ""}`}
-                    style={{
-                      position: "absolute",
-                      top: "0",
-                      width: "12px",
-                      height: `${ROW}px`,
-                      display: "flex",
-                      "align-items": "center",
-                      "justify-content": "center",
-                      left: `${Xc(at()) - 6}px`,
-                      cursor: row().tr.locked ? "default" : "ew-resize",
-                      opacity: dim() ? "0.45" : "1",
-                      "z-index": s() ? "1" : "0",
-                    }}
-                  >
-                    <Show when={row().summary} fallback={<KeyShape interp={k.interp} sel={s()} dim={row().tr.locked} />}>
-                      <span
-                        style={{
-                          width: "5px",
-                          height: "5px",
-                          transform: "rotate(45deg)",
-                          border: "1px solid rgba(0,0,0,0.75)",
-                          background: s() ? "var(--accent-tick)" : "var(--ink-caption)",
-                        }}
-                      />
-                    </Show>
-                  </span>
-                </>
-              );
-            }}
-          </For>
-        </div>
+        />
       </div>
     );
   };
@@ -1141,6 +1082,7 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
         tabIndex={0}
         role="application"
         aria-label="Timeline"
+        aria-describedby={helpId}
         onFocus={fp.onFocus}
         onBlur={fp.onBlur}
         onKeyDown={onKey}
@@ -1402,6 +1344,13 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
             <For each={mountedIds()}>{(id) => renderRow(id)}</For>
             <div style={sx({ height: `${offsets()[rowIds().length] - offsets()[win.end()]}px` })} />
           </div>
+          <canvas ref={canvas} data-tl-lanes="" aria-hidden="true" style={sx({ position: "absolute", pointerEvents: "none" })} />
+          <span id={helpId} style={UNSEEN}>
+            {HELP}
+          </span>
+          <span aria-live="polite" style={UNSEEN}>
+            {said()}
+          </span>
           <div
             style={sx({
               position: "absolute",
@@ -1438,6 +1387,23 @@ export function Timeline(rawProps: TimelineProps): JSX.Element {
               )}
             </Index>
             <span style={sx({ position: "absolute", top: 0, bottom: 0, left: `${X(frame())}px` }, col())} />
+            <Show when={activeRow()}>
+              {(at) => (
+                <span
+                  data-tl-cell=""
+                  style={sx({
+                    position: "absolute",
+                    boxSizing: "border-box",
+                    left: `${Xc(frame()) - Math.max(14, ppf()) / 2}px`,
+                    width: `${Math.max(14, ppf())}px`,
+                    top: `${at().i * ROW + 2}px`,
+                    height: `${ROW - 5}px`,
+                    border: "1px solid var(--accent)",
+                    borderRadius: "2px",
+                  })}
+                />
+              )}
+            </Show>
           </div>
           <Show when={rows().length === 0}>
             <div

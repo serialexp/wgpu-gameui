@@ -394,7 +394,7 @@ land; move whole phases to Done once everything inside them is checked.
   quickselect p99; ZoneTimeline paints zones on one canvas and hover, selection
   and measure on an overlay, and skips merged sub-pixel runs by binary search
   (`depthRuns`, pixel-identical to upstream's loop across seeds, zooms and
-  offsets); Timeline windows rows and keys, decimates keys below 1 px per
+  offsets); Timeline windows rows, paints keys, decimates them below 1 px per
   frame, reuses unchanged rows and batches a drop. The Chromium tests caught
   a port bug: Timeline's playhead-follow ran on every scroll and pulled the
   view back (it now follows the frame only). 50 jsdom tests (graph geometry against upstream's walk,
@@ -475,20 +475,22 @@ land; move whole phases to Done once everything inside them is checked.
     widths summed per character), so scrolling never moves a group across.
     Positions within a column use the measured heights.
   - Accepted: the browser's find-in-page misses rows out of view.
-- [ ] **Open — Timeline rig whole-view jumps** (`TODO.md`). Wheel steps fit
-  (vstep 10 ms, hstep 14 ms), but mount (76 ms) and a jump to a new region
-  (50–65 ms) rebuild about 3 200 key elements, and their layout alone takes
-  about 17 ms. There are four options:
-  - canvas-painted lanes;
-  - row and key DOM pooled by slot;
-  - one element per key, which still leaves a jump over budget;
-  - accept a jump costing 3–4 frames.
+- [x] **Timeline's lanes are painted on a canvas** (Bart, 2026-12-30). A jump
+  to a new region rebuilt about 3 200 key elements: mount took 76 ms, jumps
+  50–65 ms. They now take about 16 ms and 6 ms (`timeline/lanes.ts`).
+  - A press finds its key by bisection. Rows stay elements, for their
+    headers, titles and drop targets.
+  - Keys being no elements, the timeline has its own keyboard path to them and
+    a live region (see the package README).
+  - Evenly spaced keys are stamped 32 at a time. A key on every frame at 1 px a
+    frame would otherwise be 100 000 stamps and 50 ms per drag step; it is 4 ms.
+    Dense keys of mixed shapes still go one by one.
 - [ ] **Note — CodeView at 100 000 lines** mounts in 45 ms (8 ms at 10 000)
   because the whole text stays in the document for find-in-page and
   selection. Windowing the chunks would lose find-in-page.
-- [ ] **Note — theme switch over a heavy page** takes 33 ms. The switch is one
-  attribute write with no rerender, as designed, but Chromium restyles the
-  whole page and the canvases repaint.
+- [x] **Theme switch over a heavy page** took 33 ms and takes 15 now that
+  Timeline's keys are no elements to restyle. The switch is one attribute write
+  with no rerender.
 - [ ] **Defer — live presets in the browser** (gameui's preset code as wasm),
   until a web theme designer or user-picked presets are wanted (Bart, 2026-12-18).
 - [ ] **Defer — Studio (voxbuild/www) on the package**: a separate task after
@@ -1074,8 +1076,8 @@ Chromium, load average 15–30, so ranges): NodeCanvas over a 2 000-node graph
 moves a dragged node in about 0.1 ms and pans in 15–19 ms with 572 nodes
 mounted at 25% zoom. ZoneTimeline over a 2 000-frame capture (about 208 000
 zones) repaints a wheel zoom in about 9 ms and a hover in about 1.3 ms. The
-Timeline rig story (2 200 tracks, about 1.3 M keys) mounts 40 rows and
-about 3 200 keys; a 40 px scroll step costs about 6 ms vertically and 1 ms
+Timeline rig story (2 200 tracks, about 1.3 M keys) mounted 40 rows and
+about 3 200 keys, before its lanes were a canvas; a 40 px scroll step costs about 6 ms vertically and 1 ms
 horizontally, next key 5.5 ms, a key-drag move 0.1 ms. A drop took 130–140 ms
 until each row's entry, the locked set and the span bar compared by value and
 the drop became one batch: it now restyles only the edited rows (a channel:
@@ -1126,40 +1128,42 @@ Commands, from `web/`:
   function, mapped back to source lines through Vite's sourcemaps. A
   function's self time includes any layout it forces.
 
-Baseline (2026-12-19, leviticus, Ryzen 9 9900X, Chromium 160, starting load 4;
+Baseline (2026-12-30, leviticus, Ryzen 9 9900X, Chromium 160, starting load 5;
 medians in ms, **bold** = over 16.7 ms):
 
 | Component (scale) | Mount | Operations |
 |---|---|---|
-| ListView (10k) | 1.9 | select 0.7, scrollToIndex 1.6, filter 1.8 |
-| Tree (10k) | 2.8 | select 0.9, scrollToIndex 2.4, toggle 0.4 |
-| Table (10k) | 1.8 | select 0.7, scrollToIndex 1.5, sort 1.6 |
-| Console (10k) | 4.5 | append 1 line 1.7, append 100 6.3, filter 2.8, scroll 2.3 |
-| DragList (10k) | 1.8 | auto-scroll frame 1.2 |
-| LineChart (10k) | 2.6 | hover 0.7, data change 3.1 |
-| BarChart (10k) | 6.4 | hover 1.0, legend fade 3.5, data change 4.8 |
-| ScatterPlot (10k) | 7.9 | hover 0.6, data change 8.3 |
-| FileDialog (10k) | **17.4** | filter 7.4, sort 6.1 |
-| ProgressDialog (10k log) | open 3.5 | append 100 2.7 |
-| CommandPalette (10k) | 4.3 | filter 3.9 |
-| HotkeySheet (300 / 2k) | 16.8 / **104** | filter 10.6 / **70** |
-| SettingsPanel (2k / 10k) | 4.1 / 5.4 | search all 5.6 / 8.0, narrow 4.4 / 4.2, clear 4.0 / 3.6 |
-| CodeView (10k / 100k) | 8.0 / **44.8** | scroll (100k) 6.7 |
-| CodeEditor (10k / 100k) | **44.0** / **441** | keystroke 5.5 / **58.6** |
-| bare textarea (10k / 100k) | **42.0** / **418** | keystroke 5.0 / **62.0** |
-| NodeCanvas (2k nodes) | 6.9 | node drag 2.8, pan 6.7 |
-| ZoneTimeline (2k frames) | 9.3 | zoom 3.8, hover 1.1 |
-| Timeline rig (200 groups) | **76** | vstep 10.3, hstep 13.9, vscroll **65**, hscroll **50**, drop 8.3 |
-| Theme switch (heavy page) | — | **33** |
+| ListView (10k) | 2.2 | select 0.8, scrollToIndex 1.7, filter 1.9 |
+| Tree (10k) | 3.0 | select 0.8, scrollToIndex 2.7, toggle 0.3 |
+| Table (10k) | 2.0 | select 0.7, scrollToIndex 1.6, sort 1.8 |
+| Console (10k) | 4.7 | append 1 line 1.6, append 100 6.0, filter 2.4, scroll 2.3 |
+| DragList (10k) | 2.2 | auto-scroll frame 1.2 |
+| LineChart (10k) | 2.4 | hover 0.6, data change 3.1 |
+| BarChart (10k) | 6.0 | hover 0.8, legend fade 3.2, data change 4.7 |
+| ScatterPlot (10k) | 7.6 | hover 0.4, data change 7.8 |
+| FileDialog (10k) | 11.9 | filter 7.2, sort 6.1 |
+| ProgressDialog (10k log) | open 2.7 | append 100 2.2 |
+| CommandPalette (10k) | 4.1 | filter 3.7 |
+| HotkeySheet (300 / 2k) | 6.8 / 8.0 | filter 5.3 / 5.7 |
+| SettingsPanel (2k / 10k) | 3.4 / 5.6 | search all 5.5 / 8.1, narrow 4.5 / 4.4, clear 3.8 / 4.0 |
+| CodeView (10k / 100k) | 7.7 / **46.5** | scroll (100k) 7.0 |
+| CodeEditor (10k / 100k) | **42.8** / **421** | keystroke 4.4 / **58.4** |
+| bare textarea (10k / 100k) | **40.2** / **407** | keystroke 4.8 / **63.0** |
+| NodeCanvas (2k nodes) | 10.5 | node drag 3.8, pan 7.0 |
+| ZoneTimeline (2k frames) | 8.3 | zoom 3.0, hover 0.5 |
+| Timeline rig (200 groups) | 15.6 | vstep 1.6, hstep 2.2, vscroll 5.9, hscroll 6.0, drop 2.4 |
+| Timeline, a key every px | — | drag 4.1, hscroll 7.2 |
+| Theme switch (heavy page) | — | 14.8 |
 
 What is over budget, and why:
 
-- FileDialog's mount sits at the edge: 13 ms in a quiet run, 17 ms in this
-  one.
+- FileDialog's mount sits near the edge: 12 to 17 ms from run to run.
 - CodeEditor is within a few ms of the bare textarea at both sizes, so the
   cost belongs to the textarea (accepted, see Outstanding).
-- HotkeySheet, the Timeline rig's jumps, CodeView at 100k and the theme switch
-  are covered under Outstanding.
+- CodeView at 100k is covered under Outstanding.
+- Timeline's mount sits near the edge too: 15 to 20 ms from run to run. Dense
+  keys that alternate in shape are drawn one by one, so a view full of them can
+  still take a few frames.
 
 ## Phasing
 

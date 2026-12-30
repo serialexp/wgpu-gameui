@@ -136,13 +136,41 @@ test("Timeline rig", async ({ bench }) => {
   // through onChange, as an app holding the tracks would see it.
   let t = 10;
   await measure(bench, "timeline.rig.drop.frame", () => {
-    const key = m?.el.querySelector(`[data-track="b0.0"] [data-key="${t}"]`) as HTMLElement;
-    const p = centre(key);
+    const lane = m?.el.querySelector('[data-track="b0.0"] [data-tl-lane]') as HTMLElement;
+    const b = lane.getBoundingClientRect();
+    // Frame t's centre: 10 px of padding, 6 px a frame.
+    const p = { x: b.left + 10 + (t + 0.5) * 6, y: b.top + b.height / 2 };
     const d = t === 10 ? 1 : -1;
-    mouse(key, "mousedown", p.x, p.y);
+    mouse(lane, "mousedown", p.x, p.y);
     mouse(window, "mousemove", p.x + 6 * d, p.y);
     mouse(window, "mouseup", p.x + 6 * d, p.y);
     t += d;
+  });
+  m.dispose();
+});
+
+// The most keys a view can hold: one on every frame, a pixel apart. Dragging one redraws them all.
+test("Timeline dense", async ({ bench }) => {
+  const m = mount(() => (
+    <div style={{ width: "900px" }}>
+      <Timeline tracks={timelineRig(20, 2400, 1)} length={2400} height={320} zoom={1} onChange={() => {}} />
+    </div>
+  ));
+  await settle();
+  const lane = m.el.querySelector('[data-track="b0.0"] [data-tl-lane]') as HTMLElement;
+  const b = lane.getBoundingClientRect();
+  const x = b.left + 10 + 300.5;
+  mouse(lane, "mousedown", x, b.top + b.height / 2);
+  let step = 0;
+  await measure(bench, "timeline.dense.drag.frame", () => {
+    step++;
+    mouse(window, "mousemove", x + 20 + (step % 2), b.top);
+  });
+  mouse(window, "mouseup", x, b.top);
+  const box = m.el.querySelector('[role="application"]') as HTMLElement;
+  await measure(bench, "timeline.dense.hscroll.frame", () => {
+    step++;
+    scrollTo(box, 0, step % 2 ? 1200 : 0);
   });
   m.dispose();
 });

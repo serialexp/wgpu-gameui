@@ -301,16 +301,25 @@ the source says why. The list:
   (a test compares it with upstream's loop). A zone's self time (tooltip)
   comes from prefix sums over the next depth. Tokens are re-read on a theme
   switch (`watchTheme`), so Forge ↔ Overlay repaints.
-- **`timeline/Timeline` mounts the rows and keys in view.** Rows are windowed
-  and keyed by track id; a row mounts only the keys within the visible frames
-  (plus `OVERSCAN` px each side), found by binary search. Below 1 px per
+- **`timeline/Timeline` paints its lanes on one canvas** (upstream mounts an
+  element per key). Rows are windowed and keyed by track id. The canvas covers
+  the view and a margin, and is painted again only when a scroll uses the
+  margin up. Runs of evenly spaced keys are stamped as strips. Below 1 px per
   frame, keys landing on the same pixel keep only the one upstream would
-  show on top (the last, or the last selected). Marquee selection bisects the
+  show on top (the last, or the last selected). A press grabs the nearest key
+  within 6 px, where upstream takes the last one that covers the pointer.
+- **`timeline/Timeline` can be edited from the keyboard**, which upstream can't.
+  ↑ ↓ choose a track; `,` and `.` then step through that track's keys; Enter
+  selects the key at the playhead (with Shift, adds it); K adds a key; Alt+← →
+  move the selected keys (Shift: by 10); Alt+↑ ↓ close and open a group;
+  Escape clears. A live region says what each press did. A key pressed on a
+  track's M or L switch is the switch's alone.
+- **`timeline/Timeline` costs what an edit touches.** Marquee selection bisects the
   keys of the rows under the marquee (upstream tests every key of every row
   per mousemove); previous/next key bisect each track's sorted keys (upstream
   sorts every key time on each press); a key drag's bounds are one pass
   (upstream spreads the selection into `Math.min`, which overflows past
-  ~100k keys) and repaints only the selected keys. Rows are reused while
+  ~100k keys). Rows are reused while
   their track and keys are, a group's summary is rebuilt only when a child's
   keys changed, and a drop applies the edit and the new selection in one
   batch, so an edit costs the rows it touched. Key arrays that arrive out of
@@ -414,8 +423,10 @@ Exports upstream doesn't have, each small and used by the ports:
   `data-side` and `data-type` (a port), `data-row`, `data-field`,
   `data-wire`, and `data-i` (a NodeSearch row); `data-fg-bar`, `-wash` and
   `-tip` (FrameGraph); `data-zt-base`, `-overlay` and `-tip`
-  (ZoneTimeline); `data-track`, `data-key`, `data-tl-ruler`, `-tick`,
-  `-frame`, `-range`, `-marker` and `-marquee` (Timeline).
+  (ZoneTimeline); `data-track`, `data-tl-lane` (a track's lane),
+  `data-tl-lanes` (the canvas over them), `data-tl-cell` (where the keyboard
+  is), `data-tl-ruler`, `-tick`, `-frame`, `-range`, `-marker` and `-marquee`
+  (Timeline).
 - The `*Props` interfaces, and `KeyTone`, `IconWeight`, `MenuItem`,
   `ToolbarTool`, `RadioOption`, `SearchScope`, `NormalOption`,
   `WellOptions`, `StatusTone`, `PagerCell`, `SegmentedTab`, `SpanTab`,

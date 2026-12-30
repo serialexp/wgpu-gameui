@@ -7,6 +7,19 @@ then the dated batches in the order they were written.
 
 ---
 
+## Forge web: Timeline paints its lanes (2026-12-30)
+
+- [x] **Timeline rig whole-view jumps.** The lanes are one canvas
+      (`timeline/lanes.ts`: `createLanePainter`, `keyAt`) over windowed rows,
+      covering the view and a margin. Mount went from 76 to 16 ms, jumps from
+      50–65 to 6 ms, a drop from 8 to 2 ms. Runs of evenly spaced keys are
+      stamped as strips, so a key on every px costs 4 ms per drag step, not 50.
+      Tests use `data-tl-lane` and a position instead of `data-key`.
+- [x] **Timeline's keyboard path to single keys**, with a live region: ↑ ↓
+      choose a track, `,` `.` step through its keys, Enter selects, K adds,
+      Alt+arrows move keys and open or close a group.
+- [x] **Theme switch over a heavy page**: 33 to 15 ms, from the same change.
+
 ## Forge web: HotkeySheet draws only what is in view (2026-12-30)
 
 - [x] **HotkeySheet at 2 000 rows** took 104 ms to open and 70 ms to filter;
