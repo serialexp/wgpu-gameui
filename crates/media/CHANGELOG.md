@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 (2026-12-30)
+
+### Bug Fixes
+
+- the sound comes back after its device fails, and stops without a click
+- a damaged video can't exhaust memory as it opens
+- H.264 video decodes with rust_h264 0.6.1, without a patched copy
+
 ## 0.6.0 (2026-11-19)
 
 ### BREAKING CHANGES

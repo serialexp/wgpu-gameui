@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.10.0 (2026-12-30)
+
+### BREAKING CHANGES
+
+- feat!: forge banner, skeleton and slim progress bar
+- fix(text)!: a full glyph atlas makes room instead of panicking
+- perf(render)!: upload only a sprite atlas' new sprites, and compact one whose slots were reused
+- fix(text)!: measuring text asks for its font, and font handles clone for free
+- feat!: a list row keeps its focus and hover fade when others are inserted or moved
+- fix(ui)!: a widget drawn under another no longer reacts to its clicks
+- feat(theme)!: a theme colours the span tabs, asset grid, count bubble, viewport marks, scrollbar gutter and code editor
+- feat(keys)!: a key can show a tooltip with its name and shortcut
+- fix(lua)!: a click in a Lua UI reaches only the widget on top
+
+### Features
+
+- handles in their own ink, with a resolver for their text, ink and link
+- a line's key in its own ink, and a glyph ink apart from the status
+- a header can carry an image mark in place of its chip
+- the renderer says when its text needs another frame
+- a strip can be reached with Tab and driven by keys or a gamepad
+- a slider and a checkbox can show that a selection disagrees
+
+### Bug Fixes
+
+- raise objc2-app-kit floor to 0.3.2 for safe AppKit calls
+- measure text in the theme's font, and free a drag whose widget is gone
+- a checkbox or filter chip under another widget no longer takes its click
+- a horizontal HudBar draws its separators
+- caption keys, file field keys and a low toggle's knob fit their row
+- the debug report no longer flags shadows, floating windows and scrolled content
+
+### Performance Improvements
+
+- a badge's text makes one allocation fewer
+- a layer stack made without a font system builds one, not one a layer
+
+### Tests
+
+- let text settle before comparing frames, and show the gallery's popover
+- measure frame_render with every button moved
+- the allocation counter builds without the bundled font
+- ten GPU tests share one sRGB target to draw on and read back
+- the dock panel's gallery cell hovers the tab named Hover in both themes
+- split the widget gallery into a file per area
+
+### Documentation
+
+- report the window's state every frame, not on a resize
+
+### Refactoring
+
+- VStack and HStack are one Stack, and arranging measured children sizes each once
+- arranging measured children sizes each in one place
+- the six UI pipelines are built by one function
+- split text.rs, and move the tests out of ui_context.rs and draw_list.rs
+
 ## 0.9.0 (2026-12-22)
 
 ### Features
