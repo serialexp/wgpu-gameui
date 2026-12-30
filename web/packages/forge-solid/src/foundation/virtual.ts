@@ -73,13 +73,17 @@ export interface VirtualWindow {
   scrollToIndex(index: number): void;
 }
 
-/** The window of rows of `el` (the element holding the spacers and rows) the viewport shows. */
-export function createVirtualWindow(opts: {
-  el: () => HTMLElement | undefined;
-  offsets: Accessor<ArrayLike<number>>;
-  overscan?: number;
-}): VirtualWindow {
-  const overscan = opts.overscan ?? OVERSCAN;
+export interface Viewport {
+  /** What the scroller (or the document) shows of the element, px from the element's top. */
+  view: Accessor<{ top: number; bottom: number }>;
+  /** Re-read it (after a scroll the component made itself). */
+  measure(): void;
+  /** The scrolling ancestor found at mount; null when the document scrolls. */
+  parent(): HTMLElement | null;
+}
+
+/** The part of `el` its nearest scrolling ancestor shows, kept current as either scrolls or resizes. */
+export function createViewport(opts: { el: () => HTMLElement | undefined }): Viewport {
   const [view, setView] = createSignal({ top: 0, bottom: NO_LAYOUT_VIEW }, {
     equals: (a, b) => a.top === b.top && a.bottom === b.bottom,
   });
@@ -106,10 +110,6 @@ export function createVirtualWindow(opts: {
     setView({ top, bottom: top + height });
   };
 
-  const count = () => opts.offsets().length - 1;
-  const start = createMemo(() => (count() > 0 ? rowAt(opts.offsets(), view().top - overscan) : 0));
-  const end = createMemo(() => (count() > 0 ? Math.min(count(), rowAt(opts.offsets(), view().bottom + overscan) + 1) : 0));
-
   onMount(() => {
     const el = opts.el();
     if (!el) return;
@@ -128,8 +128,25 @@ export function createVirtualWindow(opts: {
     });
   });
 
+  return { view, measure, parent: () => parent };
+}
+
+/** The window of rows of `el` (the element holding the spacers and rows) the viewport shows. */
+export function createVirtualWindow(opts: {
+  el: () => HTMLElement | undefined;
+  offsets: Accessor<ArrayLike<number>>;
+  overscan?: number;
+}): VirtualWindow {
+  const overscan = opts.overscan ?? OVERSCAN;
+  const { view, measure, parent: scroller } = createViewport(opts);
+
+  const count = () => opts.offsets().length - 1;
+  const start = createMemo(() => (count() > 0 ? rowAt(opts.offsets(), view().top - overscan) : 0));
+  const end = createMemo(() => (count() > 0 ? Math.min(count(), rowAt(opts.offsets(), view().bottom + overscan) + 1) : 0));
+
   const scrollToIndex = (index: number) => {
     const el = opts.el();
+    const parent = scroller();
     const off = opts.offsets();
     if (!el || index < 0 || index >= off.length - 1) return;
     const er = el.getBoundingClientRect();
@@ -153,30 +170,28 @@ export function createVirtualWindow(opts: {
   return { start, end, measure, scrollToIndex };
 }
 
-/** Offsets for rows of differing heights, each measured once it is mounted. */
-export interface MeasuredOffsets {
-  /** offsets[i] = top of row i; a row not yet measured counts its estimate. */
-  offsets: Accessor<Float64Array>;
-  /** Measure `el` as the row with `key` while it stays mounted; stop when its owner is disposed. */
-  observe(el: HTMLElement, key: string): void;
+/** Heights only layout can tell, read while their element is mounted and kept after it is gone. */
+export interface MeasuredHeights<K> {
+  /** The height last measured for `key`; undefined before it was ever mounted. Tracks `version`. */
+  get(key: K): number | undefined;
+  /** Changes when heights do. */
+  version: Accessor<number>;
+  /** Measure `el` as `key` while it stays mounted; stop when its owner is disposed. */
+  observe(el: HTMLElement, key: K): void;
+  /** Drop the heights of keys that aren't mounted: what they were measured under (a width, a theme) changed. */
+  forgetUnmounted(): void;
 }
 
 /**
- * Row geometry for lists whose rows differ in height and can only be known by laying them out
- * (SettingsPanel: section headers, rows with and without descriptions, custom page bodies). A row
- * counts `estimate(i)` until it is mounted; one ResizeObserver then reads its border box, keyed by
- * the row's stable `key`, so the height survives the row scrolling away and a new list order.
- * Recomputing the prefix sums is one pass over the keys per batch of measurements, not per row.
+ * One ResizeObserver reads the border box of every observed element, keyed by a stable `key`, so the
+ * height survives the row scrolling away and a new list order.
  *
  * Measure an element that contains its children's margins (`display: flow-root`), or the margins
  * fall outside the measured height.
  */
-export function createMeasuredOffsets(opts: {
-  keys: Accessor<readonly string[]>;
-  estimate: (index: number) => number;
-}): MeasuredOffsets {
-  const heights = new Map<string, number>();
-  const els = new Map<Element, string>();
+export function createMeasuredHeights<K>(): MeasuredHeights<K> {
+  const heights = new Map<K, number>();
+  const els = new Map<Element, K>();
   const [version, setVersion] = createSignal(0);
   const record = (el: Element, h: number): boolean => {
     const key = els.get(el);
@@ -186,7 +201,7 @@ export function createMeasuredOffsets(opts: {
   };
   // New heights move rows and mount others; doing that inside the observer's callback would
   // ask it to report the new rows in the same frame (the browser's "ResizeObserver loop"
-  // error), so the offsets update on the next frame, once per batch.
+  // error), so the heights update on the next frame, once per batch.
   let frame = 0;
   const ro =
     typeof ResizeObserver === "undefined"
@@ -208,22 +223,56 @@ export function createMeasuredOffsets(opts: {
     ro?.disconnect();
     if (frame) cancelAnimationFrame(frame);
   });
+  return {
+    version,
+    get(key) {
+      version();
+      return heights.get(key);
+    },
+    observe(el, key) {
+      els.set(el, key);
+      ro?.observe(el);
+      onCleanup(() => {
+        els.delete(el);
+        ro?.unobserve(el);
+      });
+    },
+    forgetUnmounted() {
+      const live = new Set(els.values());
+      let changed = false;
+      for (const k of heights.keys()) if (!live.has(k)) changed = heights.delete(k) || changed;
+      if (changed) setVersion((v) => v + 1);
+    },
+  };
+}
+
+/** Offsets for rows of differing heights, each measured once it is mounted. */
+export interface MeasuredOffsets {
+  /** offsets[i] = top of row i; a row not yet measured counts its estimate. */
+  offsets: Accessor<Float64Array>;
+  /** Measure `el` as the row with `key` while it stays mounted; stop when its owner is disposed. */
+  observe(el: HTMLElement, key: string): void;
+}
+
+/**
+ * Row geometry for lists whose rows differ in height and can only be known by laying them out
+ * (SettingsPanel: section headers, rows with and without descriptions, custom page bodies). A row
+ * counts `estimate(i)` until it is mounted, then its measured height (`createMeasuredHeights`).
+ * Recomputing the prefix sums is one pass over the keys per batch of measurements, not per row.
+ */
+export function createMeasuredOffsets(opts: {
+  keys: Accessor<readonly string[]>;
+  estimate: (index: number) => number;
+}): MeasuredOffsets {
+  const heights = createMeasuredHeights<string>();
   const offsets = createMemo(() => {
-    version();
+    heights.version();
     const keys = opts.keys();
     const o = new Float64Array(keys.length + 1);
     for (let i = 0; i < keys.length; i++) o[i + 1] = o[i] + (heights.get(keys[i]) ?? opts.estimate(i));
     return o;
   });
-  const observe = (el: HTMLElement, key: string) => {
-    els.set(el, key);
-    ro?.observe(el);
-    onCleanup(() => {
-      els.delete(el);
-      ro?.unobserve(el);
-    });
-  };
-  return { offsets, observe };
+  return { offsets, observe: heights.observe };
 }
 
 /**

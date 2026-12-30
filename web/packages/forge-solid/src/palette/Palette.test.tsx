@@ -1,6 +1,7 @@
 import { fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
+import { hotkeyGroups } from "../scale.test-util.ts";
 import type { SettingsTab } from "../settings/SettingsPanel.tsx";
 import { CommandPalette, type PaletteCommand, paletteMatch } from "./CommandPalette.tsx";
 import { type HotkeyGroup, HotkeySheet } from "./HotkeySheet.tsx";
@@ -147,7 +148,6 @@ describe("HotkeySheet", () => {
     },
   ];
   const rows = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>("[data-hotkey-row]")];
-  const visible = (c: HTMLElement) => rows(c).filter((r) => r.style.display !== "none").map((r) => r.textContent);
 
   test("lists every group; clashes are flagged and counted; unbound reads so", () => {
     const { container, getByText, getAllByText, getByTitle } = render(() => <HotkeySheet groups={groups} />);
@@ -162,26 +162,33 @@ describe("HotkeySheet", () => {
     getByTitle("Changed from default");
   });
 
-  test("filters by name, by key (with spaces or +) and by group title, without rebuilding rows", () => {
+  test("filters by name, by key (with spaces or +) and by group title; a row that stays isn't rebuilt", () => {
     const { container, getByText } = render(() => <HotkeySheet groups={groups} />);
-    const before = rows(container);
+    const open = rows(container)[1];
     const input = container.querySelector("input") as HTMLInputElement;
     fireEvent.input(input, { target: { value: "ope" } });
-    expect(visible(container).length).toBe(1);
+    expect(rows(container)).toEqual([open]);
     getByText("1 / 5");
     fireEvent.input(input, { target: { value: "shift s" } });
-    expect(visible(container).length).toBe(1);
+    expect(rows(container).length).toBe(1);
     fireEvent.input(input, { target: { value: "ctrl+s" } });
-    expect(visible(container).length).toBe(2);
+    expect(rows(container).length).toBe(2);
     fireEvent.input(input, { target: { value: "view" } });
-    expect(visible(container).length).toBe(3);
-    const groupsShown = [...container.querySelectorAll<HTMLElement>("[data-hotkey-group]")].map(
-      (g) => g.style.display !== "none",
-    );
-    expect(groupsShown).toEqual([false, true]);
-    expect(rows(container)).toEqual(before);
+    expect(rows(container).length).toBe(3);
+    expect([...container.querySelectorAll('[role="list"]')].map((g) => g.getAttribute("aria-label"))).toEqual(["View"]);
     fireEvent.input(input, { target: { value: "nothing" } });
     getByText("No shortcuts match “nothing”");
+    expect(rows(container).length).toBe(0);
+  });
+
+  test("scale: 2 000 bindings mount a bounded window of rows, each placed in its group's whole list", () => {
+    const { container, getByText } = render(() => <HotkeySheet groups={hotkeyGroups(2000)} />);
+    getByText("2000");
+    const mounted = rows(container);
+    expect(mounted.length).toBeGreaterThan(30);
+    expect(mounted.length).toBeLessThan(130);
+    expect(mounted[0].getAttribute("aria-setsize")).toBe("40");
+    expect(mounted[5].getAttribute("aria-posinset")).toBe("6");
   });
 
   test("holding a modifier dims every binding it doesn't unlock", () => {

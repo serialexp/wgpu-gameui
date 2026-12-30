@@ -107,8 +107,7 @@ test("CommandPalette", async ({ bench }) => {
   m.dispose();
 });
 
-// HotkeySheet mounts every row, in CSS columns; its stated budget is 2 000 rows. 300 is the size
-// of a real app's keymap.
+// 300 is the size of a real app's keymap; 2 000 shows that only the rows in view cost anything.
 for (const total of [300, 2000]) {
   test(`HotkeySheet at ${total}`, async ({ bench }) => {
     const k = total >= 1000 ? `${total / 1000}k` : `${total}`;

@@ -207,10 +207,12 @@ the source says why. The list:
   scroll the active row in with `scrollToIndex`, and moving onto a group's
   first item also reveals its header (upstream scrolls 22px above any row).
   Hovering doesn't scroll.
-- **`palette/HotkeySheet` is bounded, not windowed**: every row is mounted in
-  CSS columns, which a windowed list can't flow into; the budget is 2 000
-  rows. Filtering toggles each row's and group's visibility rather than
-  rebuilding them (not a behaviour change).
+- **`palette/HotkeySheet` mounts only the rows in view.** A windowed list can't
+  flow through CSS columns, so the columns are computed
+  (`foundation/columns.ts`): the same groups in the same places, but
+  positioned. The browser's find-in-page sees only the mounted rows; the
+  sheet's own filter covers them all. Rows are `listitem`s with their place in
+  the whole group.
 - **`chrome/DockPanel`: a `DockTab`'s `label` is any element**, not only a
   string, so SettingsPanel's tabs can carry the dirty dot.
 - **`media/VideoPlayer`: the player ignores a key a control inside already

@@ -7,6 +7,16 @@ then the dated batches in the order they were written.
 
 ---
 
+## Forge web: HotkeySheet draws only what is in view (2026-12-30)
+
+- [x] **HotkeySheet at 2 000 rows** took 104 ms to open and 70 ms to filter;
+      now 8 and 6 ms. The groups stand in computed columns, balanced like CSS
+      columns (`balanceColumns`, `columnFit` in `foundation/columns.ts`), and
+      mount only their rows in view. `foundation/virtual.ts` gained
+      `createViewport` and `createMeasuredHeights`, which the window and the
+      measured offsets are now built from. Find-in-page misses rows out of
+      view, which Bart accepted.
+
 ## `rust_h264` without a patch (2026-12-30)
 
 - [x] **Offer the `rust_h264` chroma DC fix upstream.** Not needed: upstream

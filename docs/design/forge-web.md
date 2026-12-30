@@ -311,8 +311,8 @@ land; move whole phases to Done once everything inside them is checked.
   keeps focus), reconciling a replaced item in place (SettingList's live
   item), and cloning children (DockStack's sections register through
   context). CommandPalette is windowed over its headers and commands;
-  HotkeySheet keeps every row mounted in CSS columns to a 2 000-row budget
-  (Phase 5 measured that as over a frame: see Outstanding);
+  HotkeySheet kept every row mounted in CSS columns (Phase 5 measured that as
+  over a frame; windowed since, see Outstanding);
   SettingsPanel mounts its search results (the open question in
   `TODO.md`). 62 jsdom tests (Inspector 12, Settings 29, Sidebar 6, Palette
   15: each component's roles, keys and callbacks)
@@ -467,13 +467,14 @@ land; move whole phases to Done once everything inside them is checked.
   textarea upstream draws over costs Chromium itself time in proportion to the
   document (see Performance). Accepted instead of building an input of our
   own: past 5 000 000 characters or 150 000 lines the user decides.
-- [ ] **Open — HotkeySheet past a real keymap** (`TODO.md`). It mounts every
-  row in CSS columns: at 300 rows a mount takes 17 ms and a filter 11 ms, but
-  at the stated budget of 2 000 rows a mount takes 104 ms and a filter 70 ms.
-  There are three options:
-  - window it with in-house masonry columns;
-  - use `content-visibility` on the groups, which leaves the scripting cost;
-  - lower the budget to about 300 rows.
+- [x] **HotkeySheet draws only the rows in view** (Bart, 2026-12-30). It
+  mounted every row in CSS columns: 104 ms to open 2 000 rows, 70 ms to filter
+  them. The columns are now computed (`foundation/columns.ts`), balanced as CSS
+  balances them, and each group mounts its rows in view: 8 ms and 6 ms.
+  - Which column a group stands in comes from estimated heights only (label
+    widths summed per character), so scrolling never moves a group across.
+    Positions within a column use the measured heights.
+  - Accepted: the browser's find-in-page misses rows out of view.
 - [ ] **Open — Timeline rig whole-view jumps** (`TODO.md`). Wheel steps fit
   (vstep 10 ms, hstep 14 ms), but mount (76 ms) and a jump to a new region
   (50–65 ms) rebuild about 3 200 key elements, and their layout alone takes

@@ -47,13 +47,6 @@ still open.
 See `docs/design/forge-web.md` → Performance → Benchmarks. The numbers come
 from `web/bench/baseline.json`, and `pnpm bench:compare` reruns them.
 
-- [ ] **HotkeySheet at 2 000 rows**: every row stays mounted in CSS columns.
-      Mount takes 104 ms and a filter 70 ms; at 300 rows they take 17 and
-      11 ms. Bart's call between:
-      - (a) in-house masonry columns, windowed per column;
-      - (b) `content-visibility: auto` on each group, which cuts layout but not
-        the scripting;
-      - (c) lowering the documented budget to a real keymap (about 300 rows).
 - [ ] **Timeline rig whole-view jumps**: mount takes 76 ms, a jump to a new
       vertical region 65 ms and a horizontal one 50 ms. Each jump replaces
       about 3 200 key elements, and their layout alone takes about 17 ms.
